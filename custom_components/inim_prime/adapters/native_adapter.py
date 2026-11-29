@@ -823,7 +823,7 @@ class NativeAdapter:
         await self._call_command(_do, ("scenario", scenario_id))
         self._current_scenario = scenario_id
 
-    async def _last_activated_scenario(self, records: int = 16) -> int | None:
+    async def _last_activated_scenario(self, records: int = 64) -> int | None:
         """The scenario of the newest "scenario activated" event, if recent."""
         from ..const import NATIVE_EVENT_OBJECT_KINDS, NATIVE_LOG_INFO_LENGTH, NATIVE_LOG_INFO_OPERATION
         types = await self._load_event_types()
