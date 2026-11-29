@@ -32,6 +32,9 @@ def _fake_client(active=d.SCENARIOS_ACTIVE_SPENTO, status=d.SYSTEM_STATUS_OK):
             if start <= address < start + len(data):
                 chunk = data[address - start:address - start + length]
                 return chunk + bytes(length - len(chunk))
+            if address < start < address + length:   # a read ending inside a table
+                chunk = data[:address + length - start]
+                return bytes(start - address) + chunk + bytes(length - (start - address) - len(chunk))
         return bytes(length)
 
     async def exchange_payload(payload, operation, response_payload_length):
@@ -174,3 +177,33 @@ def test_scan_form_minimum_and_typos_in_seconds():
     assert by_name["system_faults"] == (10000, 1000)
     assert by_name["panel_log_events"] == (10000, 1000)
     assert by_name["zones"][1] == 1
+
+
+def _mask(*ids):
+    raw = bytearray(d.SCENARIOS_ACTIVE_SPENTO)
+    value = sum(1 << i for i in ids)
+    raw[20:27] = value.to_bytes(7, "little")
+    return bytes(raw)
+
+
+async def test_overlapping_scenarios_keep_the_one_activated():
+    # The panel marks every scenario whose areas match (here 2 and 8):
+    # the one activated is the current one, not the first.
+    from custom_components.inim_prime.models.scenarios import current_scenario
+    client, _ = _fake_client(active = _mask(2, 3, 8))
+    gateway = InimPrimeGateway(native = na.NativeAdapter(client))
+
+    await gateway.activate_scenario(8)
+    scenarios = await gateway.update_scenarios()
+
+    assert [s.scenario_id for s in scenarios.values() if s.active] == [2, 3, 8]
+    assert current_scenario(scenarios).scenario_id == 8
+
+
+async def test_the_event_log_says_which_scenario_was_activated():
+    client, _ = _fake_client(active = _mask(0, 5))
+    adapter = na.NativeAdapter(client)
+
+    assert await adapter._last_activated_scenario() == 0      # "ScenarioAttivato Spento"
+    scenarios = await adapter.update_scenarios()
+    assert [s.scenario_id for s in scenarios.values() if s.current] == [0]
