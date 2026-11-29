@@ -1,3 +1,7 @@
+## Novità 1.3.1
+
+- Fix Prime Native: in alcuni casi lo scenario attivo non veniva riportato correttamente.
+
 ## Novità 1.3.0
 
 - Nuovo nome: Inim Prime & SmartLiving.
