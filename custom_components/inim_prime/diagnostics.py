@@ -76,7 +76,7 @@ async def async_get_config_entry_diagnostics(
     scenarios = gateway.scenarios
     if scenarios is not None:
         diagnostics["scenarios"] = {
-            scenario_id: {"label": scenario.label, "active": scenario.active}
+            scenario_id: {"label": scenario.label, "active": scenario.active, "current": getattr(scenario, "current", False)}
             for scenario_id, scenario in scenarios.items()
         }
     system_faults = gateway.system_faults

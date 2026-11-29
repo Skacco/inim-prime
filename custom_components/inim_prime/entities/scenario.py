@@ -8,7 +8,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .panel import create_panel_device_info
 from ..coordinators import InimPrimeScenariosUpdateCoordinator
-from ..models.scenarios import UnifiedScenario
+from ..models.scenarios import UnifiedScenario, current_scenario
 
 
 class ScenarioButton(
@@ -62,10 +62,7 @@ class ActiveScenarioSensor(
         self._attr_device_info = create_panel_device_info(self.coordinator.serial_number)
 
     def _active(self) -> UnifiedScenario | None:
-        for scenario in (self.coordinator.gateway.scenarios or {}).values():
-            if scenario.active:
-                return scenario
-        return None
+        return current_scenario(self.coordinator.gateway.scenarios)
 
     @property
     def native_value(self) -> str | None:

@@ -25,6 +25,7 @@ from ..coordinators import (
 from ..const import DOMAIN
 from ..models.partitions import UnifiedArmingStatus, UnifiedPartitionState
 from ..models.zones import UnifiedZoneState
+from ..models.scenarios import current_scenario
 
 # Fired when the panel doesn't switch to the requested scenario
 # (typically because some zones are open and not bypassed).
@@ -205,10 +206,8 @@ class ScenarioAlarmPanel(
 
     def _read_active_scenario_id(self) -> int | None:
         """The active scenario as last read from the panel."""
-        for scenario in (self.coordinator.gateway.scenarios or {}).values():
-            if scenario.active:
-                return scenario.scenario_id
-        return None
+        scenario = current_scenario(self.coordinator.gateway.scenarios)
+        return scenario.scenario_id if scenario else None
 
     @property
     def available(self) -> bool:
@@ -764,10 +763,8 @@ class HybridAlarmPanel(
 
     def _read_active_scenario_id(self) -> int | None:
         """The active scenario as last read from the panel."""
-        for scenario in (self.coordinator.gateway.scenarios or {}).values():
-            if scenario.active:
-                return scenario.scenario_id
-        return None
+        scenario = current_scenario(self.coordinator.gateway.scenarios)
+        return scenario.scenario_id if scenario else None
 
     def _current_armed(self) -> dict[int, "UnifiedArmingStatus"]:
         return {
