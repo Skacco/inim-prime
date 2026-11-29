@@ -13,6 +13,7 @@ from ..const import (
     NATIVE_FAULTS_OFFSET,
     NATIVE_MASTER_PIN,
     NATIVE_SCENARIOS_MASK_OFFSET,
+    NATIVE_SCENARIO_CURRENT_OFFSET,
     NATIVE_SCENARIOS_MASK_SIZE,
     NATIVE_SCENARIOS_OPERATION,
     NATIVE_SCENARIOS_PARTITION_MASK,
@@ -44,6 +45,11 @@ def parse_scenario_mask(response: bytes) -> frozenset[int]:
     raw = response[NATIVE_SCENARIOS_MASK_OFFSET:NATIVE_SCENARIOS_MASK_OFFSET + NATIVE_SCENARIOS_MASK_SIZE]
     mask = int.from_bytes(raw, "little")
     return frozenset(i for i in range(len(raw) * 8) if mask >> i & 1)
+
+
+def parse_current_scenario(response: bytes) -> int:
+    """The scenario the panel reports as active (0-based)."""
+    return int.from_bytes(response[NATIVE_SCENARIO_CURRENT_OFFSET:NATIVE_SCENARIO_CURRENT_OFFSET + 4], "little")
 
 
 def scenario_prepare_payload(scenario_id: int) -> bytes:

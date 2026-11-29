@@ -51,7 +51,7 @@ async def test_entry_diagnostics_lists_zones_and_partitions(monkeypatch):
     assert result["options"]["alarm_pin"] == REDACTED
     assert result["options"]["webhook_id"] == REDACTED
     assert result["options"]["alarm_panel_native"] == {"arm_away": {"total": [0, 1]}}
-    assert result["scenarios"][2] == {"label": "Totale", "active": True, "current": False}
+    assert result["scenarios"][2] == {"label": "Totale", "active": True, "current": None}
     assert "123456" not in json_bytes(result).decode()
 
 

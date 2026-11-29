@@ -179,31 +179,35 @@ def test_scan_form_minimum_and_typos_in_seconds():
     assert by_name["zones"][1] == 1
 
 
-def _mask(*ids):
+
+def _active(current, *ids):
     raw = bytearray(d.SCENARIOS_ACTIVE_SPENTO)
-    value = sum(1 << i for i in ids)
-    raw[20:27] = value.to_bytes(7, "little")
+    raw[4:8] = current.to_bytes(4, "little")
+    raw[20:27] = sum(1 << i for i in ids).to_bytes(7, "little")
     return bytes(raw)
 
 
-async def test_overlapping_scenarios_keep_the_one_activated():
-    # The panel marks every scenario whose areas match (here 2 and 8):
-    # the one activated is the current one, not the first.
-    from custom_components.inim_prime.models.scenarios import current_scenario
-    client, _ = _fake_client(active = _mask(2, 3, 8))
-    gateway = InimPrimeGateway(native = na.NativeAdapter(client))
+def test_current_scenario_field():
+    # as captured: Spento, Acceso giorno and (29 Nov) Acceso notte
+    assert extras.parse_current_scenario(d.SCENARIOS_ACTIVE_SPENTO) == 0
+    assert extras.parse_current_scenario(d.SCENARIOS_ACTIVE_ACCESO_GIORNO) == 2
+    assert extras.parse_current_scenario(bytes.fromhex(
+        "faffffff030000000100ff0f0000ffffffffffff08000000000000")) == 3
 
-    await gateway.activate_scenario(8)
-    scenarios = await gateway.update_scenarios()
+
+async def test_overlapping_scenarios_use_the_panel_current_one():
+    # The panel marks every scenario whose areas match (2, 3, 8):
+    # the active one is the one it reports, not the first.
+    from custom_components.inim_prime.models.scenarios import current_scenario
+    client, _ = _fake_client(active = _active(8, 2, 3, 8))
+    scenarios = await InimPrimeGateway(native = na.NativeAdapter(client)).update_scenarios()
 
     assert [s.scenario_id for s in scenarios.values() if s.active] == [2, 3, 8]
     assert current_scenario(scenarios).scenario_id == 8
 
 
-async def test_the_event_log_says_which_scenario_was_activated():
-    client, _ = _fake_client(active = _mask(0, 5))
-    adapter = na.NativeAdapter(client)
-
-    assert await adapter._last_activated_scenario() == 0      # "ScenarioAttivato Spento"
-    scenarios = await adapter.update_scenarios()
-    assert [s.scenario_id for s in scenarios.values() if s.current] == [0]
+async def test_unknown_current_scenario_leaves_it_empty():
+    from custom_components.inim_prime.models.scenarios import current_scenario
+    client, _ = _fake_client(active = _active(40, 2))
+    scenarios = await InimPrimeGateway(native = na.NativeAdapter(client)).update_scenarios()
+    assert current_scenario(scenarios) is None

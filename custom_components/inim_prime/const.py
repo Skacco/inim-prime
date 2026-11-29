@@ -170,6 +170,7 @@ NATIVE_SCENARIOS_OPERATION: Final[int] = 5
 NATIVE_SCENARIOS_PARTITION_MASK: Final[bytes] = b"\xff\xff\x0f\x00"
 NATIVE_SCENARIOS_LENGTH: Final[int] = 27
 NATIVE_SCENARIOS_MASK_OFFSET: Final[int] = 20
+NATIVE_SCENARIO_CURRENT_OFFSET: Final[int] = 4  # the active scenario, as the Inim app shows it
 NATIVE_SCENARIOS_MASK_SIZE: Final[int] = 7
 # op 60 then op 59 activate a scenario (0-based), as the app does.
 NATIVE_SCENARIO_PREPARE_OPERATION: Final[int] = 60
