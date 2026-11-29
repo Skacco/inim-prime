@@ -1,3 +1,7 @@
+## Novità 1.3.2
+
+- Fix Prime Native: scenario attivo non riconosciuto con la 1.3.1.
+
 ## Novità 1.3.1
 
 - Fix Prime Native: in alcuni casi lo scenario attivo non veniva riportato correttamente.
