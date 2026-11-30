@@ -1,15 +1,22 @@
 ## Novità 1.4.0
 
+> **🛡️ Nuova plancia automatica dell'allarme.** Crea una plancia vuota, apri l'*Editor di configurazione grezza* e incolla:
+> ```yaml
+> strategy:
+>   type: custom:inim-prime
+> ```
+> Home Assistant costruisce da solo la vista **Allarme** e, se la lettura delle resistenze è attiva, la vista **Terminali**. Istruzioni passo passo nel [README](https://github.com/Skacco/inim-prime#plancia-automatica).
+
+- **Plancia automatica**: con `strategy: type: custom:inim-prime` Home Assistant genera da solo la plancia dell'allarme e la tiene aggiornata quando cambiano zone, terminali o nomi (istruzioni nel README).
+  - Vista **Allarme**: pannello con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi.
+  - Vista **Terminali**, solo se la lettura delle resistenze è attiva: tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
+  - Le due viste si possono aggiungere anche a una plancia esistente (`custom:inim-allarme`, `custom:inim-terminali`).
 - **Terminali (solo Prime Native)**: lettura in tempo reale della resistenza di ogni terminale cablato, sulla centrale e sulle espansioni: lo stesso valore del "Tempo reale" di Prime/STUDIO.
   - Si attiva da *Configura → Intervalli di scansione → "Intervallo lettura resistenze terminali"*: **consigliato 30000 ms**, 0 = disattivato (default), minimo 5000 ms.
   - Nuovo dispositivo **Terminali**: per ogni terminale un sensore in kΩ, con grafico storico, e un sensore diagnostico **Configurazione** con il tipo di bilanciamento.
   - Lo stato della linea (riposo, allarme, aperto, corto, taglio, sabotaggio) è ricavato dalle soglie e dal bilanciamento programmati nella centrale; per le zone doppie c'è lo stato di ciascuna delle due zone.
   - Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL. Normalmente aperto e singolo bilanciamento risultano "sconosciuto".
   - Verificato su Prime120 firmware 4.07: su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
-- **Plancia automatica**: con `strategy: type: custom:inim-prime` Home Assistant genera da solo la plancia dell'allarme e la tiene aggiornata quando cambiano zone, terminali o nomi (istruzioni nel README).
-  - Vista **Allarme**: pannello con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi.
-  - Vista **Terminali**, solo se la lettura delle resistenze è attiva: tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
-  - Le due viste si possono aggiungere anche a una plancia esistente (`custom:inim-allarme`, `custom:inim-terminali`).
 - **Card `inim-zone-gauge`**: la barra colorata di Prime/STUDIO per un terminale, con soglie, valore e stato; versione compatta con `compact: true`. La registra l'integrazione, non va aggiunta tra le risorse.
 
 ## Novità 1.3.2
