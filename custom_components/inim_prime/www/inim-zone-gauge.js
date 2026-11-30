@@ -37,7 +37,7 @@ const STATE_LABELS = {
 const STATE_COLORS = {
   riposo: COLORS.ok,
   allarme: COLORS.alarm,
-  aperto: "#e67e22",
+  aperto: COLORS.alarm,
   corto: "#c9a800",
   taglio: "#c9a800",
   sabotaggio: "#c9a800",
