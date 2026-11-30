@@ -148,7 +148,9 @@ class InimZoneGauge extends HTMLElement {
         svg += `<text x="${barX - 6}" y="${y(k) + 4}" text-anchor="end" class="axis">${fmt(k, k % 1 ? 1 : 0)}</text>`;
       }
     }
-    for (const k of t) {
+    // only the thresholds the balancing type uses (NC: the second one only)
+    const used = { 1: [1], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[a.tipo_bilanciamento] || [];
+    for (const k of used.map((i) => t[i]).filter((k) => k !== undefined)) {
       if (k > max) continue;
       const x0 = scaleX + 13;
       svg += `<line x1="${x0}" x2="${x0 + (compact ? 22 : 34)}" y1="${y(k)}" y2="${y(k)}" stroke="var(--primary-text-color)"/>`;
@@ -177,7 +179,6 @@ class InimZoneGauge extends HTMLElement {
         </div>
         <div class="body">
           <svg viewBox="0 0 ${W} ${H}" class="gauge" role="img" aria-label="${name}: ${hasValue ? value : "?"} kΩ">
-            <text x="${barX + barW / 2}" y="9" text-anchor="middle" class="axis">kΩ</text>
             ${svg}
           </svg>
           <div class="side">
