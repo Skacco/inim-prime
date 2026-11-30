@@ -155,7 +155,7 @@
               "panel_log_events": "How often Home Assistant fetches new panel log events.",
               "outputs": "How often Home Assistant reads the outputs status.",
               "scenarios": "How often Home Assistant reads which scenario is active.",
-              "line_resistances": "0 = off (default). Reads the resistance (kΩ) of every wired terminal and works out its state (standby, alarm, short, cut) from the panel thresholds, on the «Terminali» device. At least 5000 ms; 30000 ms is enough for line diagnostics."
+              "line_resistances": "Recommended 30000 ms. 0 = off, at least 5000 ms. Creates the «Terminali» device with the resistance (kΩ) and state of every wired terminal."
             }
           },
           "alarm_panel": {
@@ -414,7 +414,7 @@
           "panel_log_events": "How often Home Assistant fetches new panel log events.",
           "outputs": "How often Home Assistant reads the outputs status.",
           "scenarios": "How often Home Assistant reads which scenario is active.",
-          "line_resistances": "0 = off (default). Reads the resistance (kΩ) of every wired terminal and works out its state (standby, alarm, short, cut) from the panel thresholds, on the «Terminali» device. At least 5000 ms; 30000 ms is enough for line diagnostics."
+          "line_resistances": "Recommended 30000 ms. 0 = off, at least 5000 ms. Creates the «Terminali» device with the resistance (kΩ) and state of every wired terminal."
         }
       },
       "shutters": {

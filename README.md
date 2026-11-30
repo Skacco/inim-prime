@@ -258,38 +258,61 @@ Device unico con le tapparelle configurate (cover con Apri/Chiudi ed eventuale p
 Device unico con i sensori di temperatura dei termostati (solo modalità Native, se presenti sulla centrale).
 
 ## Terminali (resistenza in tempo reale)
-Solo modalità Native, **disattivato di default**. Si attiva in *Intervalli di scansione* con "Intervallo lettura resistenze terminali" maggiore di 0 (minimo 5000 ms; per la sola diagnostica bastano 30000 ms).
+**Consigliato: 30000 ms.** Solo modalità Native, disattivato di default.
 
-Per ogni terminale cablato (centrale ed espansioni) crea, nel device **Terminali**:
-- un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, e per le zone doppie `zona_2` e `stato_zona_2`;
+Per attivarlo: *Configura → Intervalli di scansione → "Intervallo lettura resistenze terminali"*.
+- `0` = disattivato (default);
+- `30000` = consigliato, basta per la diagnostica delle linee;
+- minimo `5000`: valori più bassi rallentano la lettura delle zone.
+
+Per ogni terminale cablato (centrale ed espansioni) crea, nel dispositivo **Terminali**:
+- un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, `aperto` al fondo scala e, per le zone doppie, `zona_2` e `stato_zona_2`;
 - un sensore diagnostico **Configurazione** con il tipo di bilanciamento, il terminale fisico e le soglie.
 
-Le soglie e il bilanciamento vengono letti dalla centrale all'avvio. Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL (normalmente aperto e singolo bilanciamento risultano `sconosciuto`). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
+Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL (normalmente aperto e singolo bilanciamento risultano `sconosciuto`). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
 
-La card **`custom:inim-zone-gauge`** (registrata dall'integrazione, nessuna risorsa da aggiungere) disegna la barra come Prime/STUDIO; con `compact: true` è bassa e ne stanno due per colonna. Al fondo scala (linea aperta) mostra "aperto":
+Card singola, se vuoi metterla in una tua plancia (registrata dall'integrazione, nessuna risorsa da aggiungere):
 ```yaml
 type: custom:inim-zone-gauge
 entity: sensor.terminali_vol_garage
-compact: true
+compact: true        # facoltativo: card bassa, due per colonna
 ```
 
 ## Plancia automatica
-L'integrazione fornisce una strategia che genera da sola la plancia dell'allarme e si aggiorna se cambiano zone, terminali o nomi. Crea una plancia (*Impostazioni → Plance → Aggiungi plancia → Nuova da zero*), poi *Modifica → Editor YAML* e incolla:
-```yaml
-strategy:
-  type: custom:inim-prime
-```
-Viste generate:
-- **Allarme**: pannello allarme con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi e zone escluse;
-- **Terminali** (se la lettura resistenze è attiva): tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
+L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere entità né scrivere card: la plancia legge le entità dell'integrazione ogni volta che la apri, quindi resta aggiornata se aggiungi zone o espansioni o se rinomini qualcosa.
 
-Le singole viste si possono usare anche dentro una plancia esistente:
+### Come crearla
+1. *Impostazioni → Plance → **Aggiungi plancia** → **Nuova plancia da zero***, dai un nome (es. "Allarme") e crea.
+2. Apri la plancia appena creata e premi la **matita** (Modifica plancia) in alto a destra.
+3. Dal menu **⋮** scegli **Editor di configurazione grezza** (in inglese *Raw configuration editor*).
+4. Cancella tutto il contenuto e incolla:
+   ```yaml
+   strategy:
+     type: custom:inim-prime
+   ```
+5. **Salva** e chiudi l'editor.
+
+### Cosa contiene
+- **Allarme** (sempre): pannello allarme con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi e zone escluse.
+- **Terminali** (solo se la lettura delle resistenze è attiva): tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni. Se la lettura è disattivata questa vista non compare; se la attivi dopo, compare da sola alla riapertura della plancia.
+
+### Usare solo una vista in una plancia che hai già
+Nell'editor di configurazione grezza della tua plancia aggiungi, tra le altre viste:
 ```yaml
 views:
   - strategy:
       type: custom:inim-allarme      # oppure custom:inim-terminali
 ```
-Opzioni: `entry_id` (con più centrali), `compact: false` (card dei terminali grandi).
+
+### Opzioni (facoltative)
+```yaml
+strategy:
+  type: custom:inim-prime
+  compact: false       # card dei terminali grandi (default: compatte)
+  entry_id: 01ABC...   # solo con più centrali: quale usare
+```
+
+Per personalizzarla a mano: *⋮ → Prendi il controllo*. La plancia diventa normale e modificabile, ma da quel momento non si aggiorna più da sola.
 
 ## Timer
 Device unico con i timer della centrale: un binary sensor "attivo" e uno switch "abilitato" per ciascuno. Creato **solo se la centrale ha dei timer** (come Termostati, Tapparelle e Uscite).
