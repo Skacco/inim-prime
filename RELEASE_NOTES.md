@@ -11,7 +11,6 @@
   - Vista **Terminali**, solo se la lettura delle resistenze è attiva: tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
   - Le due viste si possono aggiungere anche a una plancia esistente (`custom:inim-allarme`, `custom:inim-terminali`).
 - **Card `inim-zone-gauge`**: la barra colorata di Prime/STUDIO per un terminale, con soglie, valore e stato; versione compatta con `compact: true`. La registra l'integrazione, non va aggiunta tra le risorse.
-- **Zone**: nuovo attributo `stato` (Aperto, Chiuso, Sabotaggio, Corto).
 
 ## Novità 1.3.2
 
