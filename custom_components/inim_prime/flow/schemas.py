@@ -350,6 +350,22 @@ def build_scan_intervals_schema(
             unit_of_measurement = "ms",
         ))
 
+    if has_native:
+        # zone line resistances: 0 = off (the default), else at least
+        # LINE_RESISTANCES_SCAN_INTERVAL_MIN
+        line_default = 0
+        if current_options is not None and current_options.line_resistances_scan_interval is not None:
+            line_default = current_options.line_resistances_scan_interval
+        scan_interval_fields[vol.Required(
+            OptionsKey.ScanIntervals.LINE_RESISTANCES,
+            default = line_default,
+        )] = NumberSelector(NumberSelectorConfig(
+            min = 0,
+            max = SCAN_INTERVAL_MAX,
+            mode = NumberSelectorMode.BOX,
+            unit_of_measurement = "ms",
+        ))
+
     if has_primelan:
         scan_interval_fields[vol.Required(
             OptionsKey.ScanIntervals.GSM,

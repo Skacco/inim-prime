@@ -57,6 +57,7 @@ from .coordinators import (
     InimPrimeScenariosUpdateCoordinator,
     InimPrimeTimersUpdateCoordinator,
     InimPrimeThermostatsUpdateCoordinator,
+    InimPrimeLineResistancesUpdateCoordinator,
 )
 from .entry_data import (
     get_entry_options,
@@ -66,6 +67,7 @@ from .entry_data import (
 )
 from .gateway import InimPrimeGateway
 from .cover import discover_shutters
+from .models.line_resistances import LINE_RESISTANCES_SCAN_INTERVAL_MIN
 from .runtime_data import (
     InimPrimeConfigEntry,
     InimPrimeCoordinators,
@@ -367,6 +369,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
     )
 
     thermostats_probe: dict = {}
+    lines_probe: dict = {}
+    # Zone line resistances: off unless an interval is set (never faster
+    # than LINE_RESISTANCES_SCAN_INTERVAL_MIN).
+    lines_interval = int(scan_intervals.get("line_resistances") or 0)
+    if 0 < lines_interval < LINE_RESISTANCES_SCAN_INTERVAL_MIN:
+        lines_interval = LINE_RESISTANCES_SCAN_INTERVAL_MIN
 
     async def _timed_first_refresh(coordinator) -> None:
         started = time.monotonic()
@@ -397,6 +405,27 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
             )
             if probe.last_update_success and inim_gateway.thermostats:
                 thermostats_probe["coordinator"] = probe
+        # Line resistances: kept only if the panel memory has the expected
+        # layout (on another firmware no terminal is recognised).
+        if lines_interval and inim_gateway.supports_line_resistances:
+            probe = InimPrimeLineResistancesUpdateCoordinator(
+                hass = hass,
+                update_interval = timedelta(milliseconds = lines_interval),
+                entry = entry,
+                gateway = inim_gateway,
+            )
+            probe_started = time.monotonic()
+            await probe.async_refresh()
+            _LOGGER.debug(
+                "Setup: line resistances probe took %.2fs", time.monotonic() - probe_started
+            )
+            if probe.last_update_success and inim_gateway.line_resistances:
+                lines_probe["coordinator"] = probe
+            else:
+                _LOGGER.warning(
+                    "Zone line resistances enabled, but the panel memory layout "
+                    "was not recognised: no line sensor created"
+                )
 
     async def _run_primelan() -> None:
         for coordinator in primelan_chain:
@@ -435,6 +464,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
         "Setup: all first reads done in %.2fs", time.monotonic() - reads_started
     )
     thermostats_coordinator = thermostats_probe.get("coordinator")
+    line_resistances_coordinator = lines_probe.get("coordinator")
 
     # Typed, no hass.data[DOMAIN][entry.entry_id] bookkeeping, no manual
     # cleanup of a dict key on unload -- HA clears runtime_data for us.
@@ -450,6 +480,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
             scenarios = scenarios_coordinator,
             timers = timers_coordinator,
             thermostats = thermostats_coordinator,
+            line_resistances = line_resistances_coordinator,
         ),
     )
 
@@ -465,6 +496,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
     )
 
     _link_child_devices(hass, entry)
+    if line_resistances_coordinator is not None:
+        from .frontend_card import async_register_card
+        await async_register_card(hass)
     debug_services.async_register(hass)
     connection_drops.async_register(hass)
     # the port check now runs only in the connection form
@@ -480,6 +514,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
     _remove_stale_number_entities(hass, entry)
     _remove_old_grouped_devices(hass, entry)
     _remove_unmapped_shutter_covers(hass, entry, inim_gateway)
+    _remove_stale_line_entities(hass, entry)
     # After the stale-entity cleanups above, drop any optional grouping device
     # (Timer, Uscite, Tapparelle, Termostati) now left without entities.
     _remove_empty_group_devices(hass, entry)
@@ -594,6 +629,24 @@ def _remove_unmapped_shutter_covers(hass: HomeAssistant, entry: InimPrimeConfigE
             entity_registry.async_remove(entity.entity_id)
 
 
+def _remove_stale_line_entities(hass: HomeAssistant, entry: InimPrimeConfigEntry) -> None:
+    """Drop the line resistance sensors no longer read (feature turned off,
+    or a terminal not recognised any more), so the Terminali device goes away
+    with them instead of holding unavailable entities."""
+    serial_number = entry.data["serial_number"]
+    prefix = f"{serial_number}_line_"
+    coordinator = entry.runtime_data.coordinators.line_resistances
+    keep = {
+        f"{prefix}{terminal_id}{suffix}"
+        for terminal_id in (coordinator.data or {})
+        for suffix in ("", "_config")
+    } if coordinator is not None else set()
+    entity_registry = er.async_get(hass)
+    for entity in er.async_entries_for_config_entry(entity_registry, entry.entry_id):
+        if entity.unique_id.startswith(prefix) and entity.unique_id not in keep:
+            entity_registry.async_remove(entity.entity_id)
+
+
 def _remove_empty_group_devices(hass: HomeAssistant, entry: InimPrimeConfigEntry) -> None:
     """Drop optional grouping devices left without any entity.
 
@@ -604,7 +657,7 @@ def _remove_empty_group_devices(hass: HomeAssistant, entry: InimPrimeConfigEntry
     serial_number = entry.data["serial_number"]
     optional_ids = {
         f"{serial_number}_{kind}"
-        for kind in ("timers", "outputs", "shutters", "thermostats")
+        for kind in ("timers", "outputs", "shutters", "thermostats", "terminals")
     }
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)

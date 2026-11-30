@@ -84,5 +84,6 @@ class OptionsKey:
         PANEL_LOG_EVENTS: Final[str] = "panel_log_events"
         OUTPUTS: Final[str] = "outputs"
         SCENARIOS: Final[str] = "scenarios"
+        LINE_RESISTANCES: Final[str] = "line_resistances"
 
 

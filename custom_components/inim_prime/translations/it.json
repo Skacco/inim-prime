@@ -144,7 +144,8 @@
               "system_faults": "Intervallo scansione guasti di sistema",
               "panel_log_events": "Intervallo scansione eventi registro",
               "outputs": "Intervallo scansione uscite",
-              "scenarios": "Intervallo scansione scenari"
+              "scenarios": "Intervallo scansione scenari",
+              "line_resistances": "Intervallo lettura resistenze terminali"
             },
             "data_description": {
               "zones": "Ogni quanto Home Assistant richiede lo stato delle zone.",
@@ -153,7 +154,8 @@
               "system_faults": "Ogni quanto Home Assistant richiede i guasti di sistema.",
               "panel_log_events": "Ogni quanto Home Assistant scarica i nuovi eventi del registro.",
               "outputs": "Ogni quanto Home Assistant legge lo stato delle uscite.",
-              "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo."
+              "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo.",
+              "line_resistances": "0 = disattivato (default). Legge la resistenza (kΩ) di ogni terminale cablato e ne ricava lo stato (riposo, allarme, corto, taglio) dalle soglie della centrale, nel dispositivo «Terminali». Minimo 5000 ms; per la sola diagnostica delle linee bastano 30000 ms."
             }
           },
           "alarm_panel": {
@@ -401,7 +403,8 @@
           "system_faults": "Intervallo scansione guasti di sistema",
           "panel_log_events": "Intervallo scansione eventi registro",
           "outputs": "Intervallo scansione uscite",
-          "scenarios": "Intervallo scansione scenari"
+          "scenarios": "Intervallo scansione scenari",
+          "line_resistances": "Intervallo lettura resistenze terminali"
         },
         "data_description": {
           "zones": "Ogni quanto Home Assistant richiede lo stato delle zone.",
@@ -410,7 +413,8 @@
           "system_faults": "Ogni quanto Home Assistant richiede i guasti di sistema.",
           "panel_log_events": "Ogni quanto Home Assistant scarica i nuovi eventi del registro.",
           "outputs": "Ogni quanto Home Assistant legge lo stato delle uscite.",
-          "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo."
+          "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo.",
+          "line_resistances": "0 = disattivato (default). Legge la resistenza (kΩ) di ogni terminale cablato e ne ricava lo stato (riposo, allarme, corto, taglio) dalle soglie della centrale, nel dispositivo «Terminali». Minimo 5000 ms; per la sola diagnostica delle linee bastano 30000 ms."
         }
       },
       "shutters": {
@@ -450,7 +454,8 @@
       }
     },
     "error": {
-      "alarm_pin_not_numeric": "Il PIN può contenere solo cifre: il pannello con PIN ha solo il tastierino numerico."
+      "alarm_pin_not_numeric": "Il PIN può contenere solo cifre: il pannello con PIN ha solo il tastierino numerico.",
+      "line_resistances_too_low": "Minimo 5000 ms (oppure 0 per disattivare)."
     }
   },
   "services": {

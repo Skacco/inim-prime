@@ -37,6 +37,15 @@ from inim.prime.native.models.terminals import (
     Terminal as NativeTerminal,
 )
 from ..models.timers import UnifiedTimer
+from ..models.line_resistances import (
+    LINE_RECORD_SIZE,
+    TerminalLine,
+    line_settings_address,
+    parse_line_setting,
+    parse_resistances,
+    resistance_reads,
+    terminal_location,
+)
 from ..models.scenarios import UnifiedScenario
 from ..models.system_faults import UnifiedSystemFaults
 from ..models.log_events import UnifiedLogEvent
@@ -282,6 +291,7 @@ class NativeAdapter:
         "_timers",
         "_thermostat_names",
         "_thermostats",
+        "_lines",
         "_label_pointers",
         "_labels",
         "_scenario_labels",
@@ -328,6 +338,7 @@ class NativeAdapter:
         self._timers: dict[int, UnifiedTimer] = {}
         self._thermostat_names: tuple[dict[int, str], dict[int, str]] | None = None
         self._thermostats: dict = {}
+        self._lines: dict[int, TerminalLine] | None = None
         self._label_pointers: dict[str, int] | None = None
         self._labels: dict[tuple[str, int], str] = {}
         self._scenario_labels: dict[int, str] | None = None
@@ -720,6 +731,54 @@ class NativeAdapter:
     @property
     def thermostats(self) -> dict:
         return self._thermostats
+
+    # ------------------------------------------------------------------
+    # Zone line resistances (kΩ) and line state (see models.line_resistances)
+    # ------------------------------------------------------------------
+    async def _load_lines(self) -> dict[int, TerminalLine]:
+        """Thresholds and balancing of every wired zone terminal (read once).
+
+        Only terminals whose record looks right are kept: on a firmware with a
+        different layout nothing is kept and the feature stays off.
+        """
+        zone_ids_by_terminal: dict[int, list[int]] = {}
+        for zone in sorted(self._zones.values(), key = lambda z: z.zone_id):
+            if terminal_location(zone.terminal_id) is None:
+                continue
+            zone_ids_by_terminal.setdefault(zone.terminal_id, []).append(zone.zone_id)
+        if not zone_ids_by_terminal:
+            return {}
+        first, last = min(zone_ids_by_terminal), max(zone_ids_by_terminal)
+        data = await self._read_stable(
+            line_settings_address(first), (last - first + 1) * LINE_RECORD_SIZE,
+        )
+        lines: dict[int, TerminalLine] = {}
+        for terminal_id, zone_ids in zone_ids_by_terminal.items():
+            offset = (terminal_id - first) * LINE_RECORD_SIZE
+            setting = parse_line_setting(terminal_id, data[offset:offset + LINE_RECORD_SIZE])
+            if setting is None:
+                _LOGGER.debug("Line settings of terminal %s not recognised", terminal_id)
+                continue
+            lines[terminal_id] = TerminalLine(terminal_id, setting, tuple(zone_ids))
+        return lines
+
+    async def update_line_resistances(self) -> dict[int, TerminalLine]:
+        async def _do() -> dict[int, TerminalLine]:
+            if self._lines is None:
+                self._lines = await self._load_lines()
+            ohms: dict[int, int] = {}
+            for expansion, (address, length) in resistance_reads(self._lines).items():
+                ohms.update(parse_resistances(expansion, await self._read_memory(address, length)))
+            self._lines = {
+                terminal_id: replace(line, ohm = ohms.get(terminal_id))
+                for terminal_id, line in self._lines.items()
+            }
+            return self._lines
+        return await self._on_link(_do, "line_resistances")
+
+    @property
+    def lines(self) -> dict[int, TerminalLine]:
+        return self._lines or {}
 
     # ------------------------------------------------------------------
     # Scenarios, system faults and event log (see native_extras)

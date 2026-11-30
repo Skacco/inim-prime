@@ -76,6 +76,7 @@ class ConfigOptions:
     panel_log_events_scan_interval: int | None = None
     outputs_scan_interval: int | None = None
     scenarios_scan_interval: int | None = None
+    line_resistances_scan_interval: int | None = None
     panel_log_events_fetch_limit: int | None = None
     alarm_panel: dict[str, int] | None = None
     alarm_panel_type: str | None = None
@@ -106,6 +107,8 @@ class ConfigOptions:
             scan_intervals["outputs"] = self.outputs_scan_interval
         if self.scenarios_scan_interval is not None:
             scan_intervals["scenarios"] = self.scenarios_scan_interval
+        if self.line_resistances_scan_interval is not None:
+            scan_intervals["line_resistances"] = self.line_resistances_scan_interval
 
         options: InimPrimeOptionsData = {"scan_intervals": scan_intervals}
         if self.panel_log_events_fetch_limit is not None:

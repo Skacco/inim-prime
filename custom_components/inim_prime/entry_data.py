@@ -48,6 +48,7 @@ class ScanIntervalsData(TypedDict):
     panel_log_events: NotRequired[int]
     outputs: NotRequired[int]
     scenarios: NotRequired[int]
+    line_resistances: NotRequired[int]
 
 
 class InimPrimeOptionsData(TypedDict):

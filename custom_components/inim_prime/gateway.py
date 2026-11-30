@@ -271,6 +271,21 @@ class InimPrimeGateway:
             return self.thermostats
         return await self._native.update_thermostats()
 
+    @property
+    def supports_line_resistances(self) -> bool:
+        return self._native is not None
+
+    @property
+    def line_resistances(self) -> dict:
+        return self._native.lines if self._native is not None else {}
+
+    async def update_line_resistances(self) -> dict:
+        if self._native is None:
+            return {}
+        if self._polling_held() and self.line_resistances:
+            return self.line_resistances
+        return await self._native.update_line_resistances()
+
     async def module_labels(self, count: int) -> dict[int, str]:
         """Domotic-module names from native memory ({module_number: name}).
 
