@@ -179,31 +179,50 @@ def test_scan_form_minimum_and_typos_in_seconds():
     assert by_name["zones"][1] == 1
 
 
+
 def _mask(*ids):
     raw = bytearray(d.SCENARIOS_ACTIVE_SPENTO)
-    value = sum(1 << i for i in ids)
-    raw[20:27] = value.to_bytes(7, "little")
+    raw[20:27] = sum(1 << i for i in ids).to_bytes(7, "little")
     return bytes(raw)
 
 
-async def test_overlapping_scenarios_keep_the_one_activated():
-    # The panel marks every scenario whose areas match (here 2 and 8):
-    # the one activated is the current one, not the first.
+def _gateway(mask):
+    client, _ = _fake_client(active = mask)
+    return client, InimPrimeGateway(native = na.NativeAdapter(client))
+
+
+async def test_a_scenario_activated_here_stays_the_current_one():
+    # The panel marks every scenario whose areas match: INS.TOTALE (1) leaves
+    # INS.SENZA TAPP (8) and the smaller ones active too, and logs them all.
     from custom_components.inim_prime.models.scenarios import current_scenario
-    client, _ = _fake_client(active = _mask(2, 3, 8))
-    gateway = InimPrimeGateway(native = na.NativeAdapter(client))
-
-    await gateway.activate_scenario(8)
+    _, gateway = _gateway(_mask(1, 2, 3, 4, 5, 6, 7, 8))
+    await gateway.activate_scenario(1)
     scenarios = await gateway.update_scenarios()
-
-    assert [s.scenario_id for s in scenarios.values() if s.active] == [2, 3, 8]
-    assert current_scenario(scenarios).scenario_id == 8
+    assert current_scenario(scenarios, [8]).scenario_id == 1
 
 
-async def test_the_event_log_says_which_scenario_was_activated():
-    client, _ = _fake_client(active = _mask(0, 5))
-    adapter = na.NativeAdapter(client)
+async def test_another_activation_drops_the_one_from_here():
+    from custom_components.inim_prime.models.scenarios import current_scenario
+    client, gateway = _gateway(_mask(2, 3, 8))
+    await gateway.activate_scenario(8)
+    await gateway.update_scenarios()
+    # from the keypad: INS.TOTALE turns active as well
+    async def exchange(payload, operation, response_payload_length):
+        if int.from_bytes(payload[:4], "little") == 5:
+            return d.SCENARIOS_PROGRAMMED if payload[-1] == 1 else _mask(1, 2, 3, 8)
+        return bytes(response_payload_length)
+    client._protocol.exchange_payload = exchange
+    scenarios = await gateway.update_scenarios()
+    assert current_scenario(scenarios, [1, 8]).scenario_id == 1
 
-    assert await adapter._last_activated_scenario() == 0      # "ScenarioAttivato Spento"
-    scenarios = await adapter.update_scenarios()
-    assert [s.scenario_id for s in scenarios.values() if s.current] == [0]
+
+async def test_without_a_command_the_strongest_mode_wins():
+    from custom_components.inim_prime.models.scenarios import current_scenario, scenario_preference
+    preference = scenario_preference({"disarm": 0, "arm_home": 8, "arm_away": 1})
+    assert preference == [1, 8]
+    _, gateway = _gateway(_mask(1, 2, 3, 8))
+    assert current_scenario(await gateway.update_scenarios(), preference).scenario_id == 1
+    _, gateway = _gateway(_mask(2, 3, 8))
+    assert current_scenario(await gateway.update_scenarios(), preference).scenario_id == 8
+    _, gateway = _gateway(_mask(2, 3))
+    assert current_scenario(await gateway.update_scenarios(), preference).scenario_id == 2
