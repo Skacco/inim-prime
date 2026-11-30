@@ -2,9 +2,10 @@
 
 - **Terminali (Prime Native)**: nuova lettura in tempo reale della resistenza di ogni terminale cablato, centrale ed espansioni, la stessa del "Tempo reale" di Prime/STUDIO. È disattivata di default: si attiva da *Intervalli di scansione* → "Intervallo lettura resistenze terminali" (0 = spento, minimo 5000 ms).
   - Nuovo dispositivo **Terminali**, con un sensore in kΩ per ogni terminale (con grafico storico) e un sensore diagnostico **Configurazione** con il bilanciamento.
-  - Stato della linea (riposo, allarme, corto, taglio, sabotaggio) ricavato dalle soglie e dal bilanciamento programmati nella centrale. Per le zone doppie c'è lo stato di ciascuna delle due zone.
+  - Stato della linea (riposo, allarme, aperto, corto, taglio, sabotaggio) ricavato dalle soglie e dal bilanciamento programmati nella centrale. Per le zone doppie c'è lo stato di ciascuna delle due zone.
   - Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL. Normalmente aperto e singolo bilanciamento risultano "sconosciuto".
 - **Card `inim-zone-gauge`**: barra colorata come Prime/STUDIO, con soglie, valore attuale e stato; "aperto" al fondo scala; variante `compact`. La registra l'integrazione, non va aggiunta tra le risorse.
+- **Zone**: nuovo attributo `stato` (Aperto, Chiuso, Sabotaggio, Corto), mostrato dalla plancia automatica al posto di "Acceso/Spento".
 - **Plancia automatica** (`strategy: custom:inim-prime`): genera le viste Allarme e Terminali dalle entità dell'integrazione e si aggiorna da sola. Le viste si possono usare anche singolarmente (`custom:inim-allarme`, `custom:inim-terminali`).
 - Verificato su Prime120 firmware 4.07. Su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
 
