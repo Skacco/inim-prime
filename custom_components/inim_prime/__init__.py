@@ -496,9 +496,11 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
     )
 
     _link_child_devices(hass, entry)
-    if line_resistances_coordinator is not None:
-        from .frontend_card import async_register_card
-        await async_register_card(hass)
+    # card and dashboard strategies (inim-zone-gauge, custom:inim-prime, ...)
+    from .frontend_card import async_register_card
+    from .websocket import async_register as async_register_websocket
+    await async_register_card(hass)
+    async_register_websocket(hass)
     debug_services.async_register(hass)
     connection_drops.async_register(hass)
     # the port check now runs only in the connection form

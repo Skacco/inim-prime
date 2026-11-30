@@ -266,11 +266,30 @@ Per ogni terminale cablato (centrale ed espansioni) crea, nel device **Terminali
 
 Le soglie e il bilanciamento vengono letti dalla centrale all'avvio. Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL (normalmente aperto e singolo bilanciamento risultano `sconosciuto`). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
 
-La card **`custom:inim-zone-gauge`** (registrata dall'integrazione, nessuna risorsa da aggiungere) disegna la barra come Prime/STUDIO:
+La card **`custom:inim-zone-gauge`** (registrata dall'integrazione, nessuna risorsa da aggiungere) disegna la barra come Prime/STUDIO; con `compact: true` è bassa e ne stanno due per colonna. Al fondo scala (linea aperta) mostra "aperto":
 ```yaml
 type: custom:inim-zone-gauge
 entity: sensor.terminali_vol_garage
+compact: true
 ```
+
+## Plancia automatica
+L'integrazione fornisce una strategia che genera da sola la plancia dell'allarme e si aggiorna se cambiano zone, terminali o nomi. Crea una plancia (*Impostazioni → Plance → Aggiungi plancia → Nuova da zero*), poi *Modifica → Editor YAML* e incolla:
+```yaml
+strategy:
+  type: custom:inim-prime
+```
+Viste generate:
+- **Allarme**: pannello allarme con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi e zone escluse;
+- **Terminali** (se la lettura resistenze è attiva): tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
+
+Le singole viste si possono usare anche dentro una plancia esistente:
+```yaml
+views:
+  - strategy:
+      type: custom:inim-allarme      # oppure custom:inim-terminali
+```
+Opzioni: `entry_id` (con più centrali), `compact: false` (card dei terminali grandi).
 
 ## Timer
 Device unico con i timer della centrale: un binary sensor "attivo" e uno switch "abilitato" per ciascuno. Creato **solo se la centrale ha dei timer** (come Termostati, Tapparelle e Uscite).

@@ -1,0 +1,92 @@
+"""Websocket command for the dashboard strategies (inim-prime, inim-allarme,
+inim-terminali): which entity plays which part, found by unique id, so the
+generated dashboards keep working when entities are renamed."""
+from __future__ import annotations
+
+import re
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+
+from .const import DOMAIN
+
+_REGISTERED = f"{DOMAIN}_ws_registered"
+
+# unique id suffix (after "<serial>_") -> role
+_PANEL_ROLES = {
+    "alarm_panel": "alarm_panel",
+    "alarm_panel_native": "alarm_panel_native",
+    "alarm_panel_pin": "alarm_panel_pin",
+    "alarm_panel_native_pin": "alarm_panel_pin",
+    "active_scenario": "active_scenario",
+    "panel_supply_voltage": "supply_voltage",
+    "count_bypassed_zones": "bypassed_zones",
+    "count_zone_alarm_memories": "zone_alarm_memories",
+    "count_partition_alarm_memories": "partition_alarm_memories",
+    "disable_all_zone_bypasses": "reset_bypasses",
+    "reset_all_partition_memories": "reset_memories",
+    "panel_log_events": "log_events",
+}
+_ZONE = re.compile(r"^zone_(\d+)_(triggered|esclusione|alarm_memory)$")
+_LINE = re.compile(r"^line_(\d+)(_config)?$")
+_FAULT_PREFIX = "panel_system_fault_"
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    if hass.data.get(_REGISTERED):
+        return
+    websocket_api.async_register_command(hass, ws_dashboard_entities)
+    hass.data[_REGISTERED] = True
+
+
+def entities_for_entry(hass: HomeAssistant, entry) -> dict:
+    serial = entry.data["serial_number"]
+    prefix = f"{serial}_"
+    registry = er.async_get(hass)
+    panel: dict[str, str] = {}
+    faults: list[str] = []
+    zones: dict[int, dict] = {}
+    lines: dict[int, dict] = {}
+    for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
+            continue
+        key = entity.unique_id[len(prefix):]
+        if key in _PANEL_ROLES:
+            panel[_PANEL_ROLES[key]] = entity.entity_id
+        elif key.startswith(_FAULT_PREFIX):
+            faults.append(entity.entity_id)
+        elif match := _ZONE.match(key):
+            zone = zones.setdefault(int(match[1]), {"zone_id": int(match[1])})
+            zone[{"triggered": "state", "esclusione": "bypass", "alarm_memory": "alarm_memory"}[match[2]]] = entity.entity_id
+        elif match := _LINE.match(key):
+            line = lines.setdefault(int(match[1]), {"terminal_id": int(match[1])})
+            line["configuration" if match[2] else "resistance"] = entity.entity_id
+    native_panel = panel.pop("alarm_panel_native", None)
+    if "alarm_panel" not in panel and native_panel:
+        panel["alarm_panel"] = native_panel
+    return {
+        "entry_id": entry.entry_id,
+        "title": entry.title,
+        "panel": panel,
+        "faults": sorted(faults),
+        "zones": [zones[k] for k in sorted(zones) if "state" in zones[k]],
+        "terminals": [lines[k] for k in sorted(lines) if "resistance" in lines[k]],
+    }
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/dashboard_entities",
+    vol.Optional("entry_id"): str,
+})
+@callback
+def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> None:
+    entries = [
+        entry for entry in hass.config_entries.async_entries(DOMAIN)
+        if entry.state is ConfigEntryState.LOADED
+        and ("entry_id" not in msg or entry.entry_id == msg["entry_id"])
+    ]
+    connection.send_result(msg["id"], {"panels": [entities_for_entry(hass, e) for e in entries]})

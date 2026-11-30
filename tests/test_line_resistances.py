@@ -294,6 +294,18 @@ async def test_sensors_created_on_terminali(hass):
     assert state.attributes["terminale"] == "Espans. 02 T01"
     assert ent.async_get(config).entity_category == "diagnostic"
 
+    # the dashboard strategies find every part by unique id
+    from custom_components.inim_prime.websocket import entities_for_entry
+    found = entities_for_entry(hass, entry)
+    assert [z["zone_id"] for z in found["zones"]] == [] or found["zones"][0]["state"].startswith("binary_sensor.")
+    assert found["terminals"] == [
+        {"terminal_id": 0, "resistance": garage, "configuration": ent.async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_line_0_config")},
+        {"terminal_id": 15, "resistance": casetta, "configuration": config},
+        {"terminal_id": 38, "resistance": ent.async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_line_38"),
+         "configuration": ent.async_get_entity_id("sensor", DOMAIN, f"{SERIAL}_line_38_config")},
+    ]
+    assert hass.states.get(garage).attributes["aperto"] is False
+
     device = dr.async_get(hass).async_get_device_by_identifier((DOMAIN, f"{SERIAL}_terminals"), config_entry_id = entry.entry_id)
     assert device is not None and device.name == "Terminali"
 
@@ -343,3 +355,13 @@ async def test_options_form_refuses_a_too_short_interval(hass):
     )
     assert result["type"] == "menu"          # accepted, back to the menu
     hass.config_entries.options.async_abort(result["flow_id"])
+
+
+def test_open_line_at_full_scale():
+    from custom_components.inim_prime.models.line_resistances import TerminalLine
+    nc = _setting(BalanceType.NORMALLY_CLOSED)
+    assert TerminalLine(6, nc, (6,), 450000).is_open        # panel full scale
+    assert TerminalLine(39, nc, (39,), 45000).is_open       # expansion full scale
+    assert TerminalLine(29, nc, (29,), 40380).is_open       # Esp.05 / 07 full scale
+    assert not TerminalLine(0, nc, (0,), 18000).is_open
+    assert not TerminalLine(0, nc, (0,), None).is_open
