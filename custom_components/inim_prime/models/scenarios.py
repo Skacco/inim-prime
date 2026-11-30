@@ -7,7 +7,7 @@ class UnifiedScenario:
     label: str
     active: bool | None
     # The panel can report several scenarios as active at once (all those
-    # whose areas match); `current` marks the one last activated.
+    # whose areas match); `current` marks the one known to be activated.
     current: bool = False
 
     ### Special methods
@@ -21,7 +21,34 @@ class UnifiedScenario:
         return self.scenario_id == other.scenario_id
 
 
-def current_scenario(scenarios) -> UnifiedScenario | None:
-    """The scenario marked current, else the first active one."""
-    active = [s for s in (scenarios or {}).values() if s.active]
-    return next((s for s in active if getattr(s, "current", False)), active[0] if active else None)
+def current_scenario(scenarios, preferred=()) -> UnifiedScenario | None:
+    """The active scenario.
+
+    The one known to be activated; otherwise, of the active ones, the first in
+    `preferred` (the alarm panel modes, strongest first: a stronger scenario
+    leaves the weaker ones active too); otherwise the first active one.
+    """
+    values = list((scenarios or {}).values())
+    known = next((s for s in values if s.active and getattr(s, "current", False)), None)
+    if known is not None:
+        return known
+    active = {s.scenario_id: s for s in values if s.active}
+    for scenario_id in preferred:
+        if scenario_id in active:
+            return active[scenario_id]
+    return next(iter(active.values()), None)
+
+
+# Alarm panel commands, strongest first.
+_STRENGTH = ("arm_vacation", "arm_away", "arm_night", "arm_home", "arm_custom_bypass")
+
+
+def scenario_preference(commands) -> list[int]:
+    """Scenario ids of the alarm panel commands, strongest first."""
+    commands = commands or {}
+    result = []
+    for command in _STRENGTH:
+        value = commands.get(command)
+        if value is not None and str(value).strip() != "":
+            result.append(int(value))
+    return result

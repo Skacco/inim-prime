@@ -289,8 +289,8 @@ class NativeAdapter:
         "_scenarios",
         "_system_faults",
         "_event_types",
-        "_active_mask",
-        "_current_scenario",
+        "_commanded_scenario",
+        "_commanded_mask",
     )
 
     def __init__(self, client: NativeClient, *, connected: bool = False) -> None:
@@ -335,8 +335,8 @@ class NativeAdapter:
         self._scenarios: dict[int, UnifiedScenario] = {}
         self._system_faults: UnifiedSystemFaults | None = None
         self._event_types: list | None = None
-        self._active_mask: frozenset[int] | None = None
-        self._current_scenario: int | None = None
+        self._commanded_scenario: int | None = None
+        self._commanded_mask: frozenset[int] | None = None
 
     @property
     def password_rejected(self) -> bool:
@@ -789,21 +789,22 @@ class NativeAdapter:
                 self._scenario_labels = labels
             answer = await self._command(extras.scenarios_payload(programmed = False), NATIVE_SCENARIOS_LENGTH)
             active = extras.parse_scenario_mask(answer)
-            if active != self._active_mask:
-                # The panel marks every scenario whose areas match: the one
-                # really activated is the newest in the event log.
-                self._active_mask = active
-                if len(active) > 1:
-                    try:
-                        latest = await self._last_activated_scenario()
-                    except Exception:  # noqa: BLE001 - the plain mask still works
-                        _LOGGER.debug("Native: last activated scenario not read", exc_info = True)
-                        latest = None
-                    if latest in active:
-                        self._current_scenario = latest
-            current = self._current_scenario if self._current_scenario in active else (
-                min(active) if active else None
-            )
+            # The panel marks every scenario whose areas match, and its log
+            # lists them in id order: only a scenario activated from here is
+            # known for sure. It stays the current one while active, until
+            # another scenario turns active (something else was activated).
+            commanded = self._commanded_scenario
+            if commanded is not None:
+                if commanded in active:
+                    if self._commanded_mask is None:
+                        self._commanded_mask = active
+                    elif active - self._commanded_mask:
+                        commanded = None
+                elif self._commanded_mask is not None:
+                    commanded = None
+                if commanded is None:
+                    self._commanded_scenario = self._commanded_mask = None
+            current = commanded if commanded in active else None
             self._scenarios = {
                 sid: UnifiedScenario(sid, label, sid in active, sid == current)
                 for sid, label in self._scenario_labels.items()
@@ -821,31 +822,8 @@ class NativeAdapter:
             await self._command(extras.scenario_prepare_payload(scenario_id), NATIVE_SCENARIO_PREPARE_LENGTH)
             await self._command(extras.scenario_activate_payload(scenario_id), NATIVE_SCENARIO_ACTIVATE_LENGTH)
         await self._call_command(_do, ("scenario", scenario_id))
-        self._current_scenario = scenario_id
-
-    async def _last_activated_scenario(self, records: int = 64) -> int | None:
-        """The scenario of the newest "scenario activated" event, if recent."""
-        from ..const import NATIVE_EVENT_OBJECT_KINDS, NATIVE_LOG_INFO_LENGTH, NATIVE_LOG_INFO_OPERATION
-        types = await self._load_event_types()
-        info = extras.parse_log_info(await self._command(
-            extras.command_payload(NATIVE_LOG_INFO_OPERATION), NATIVE_LOG_INFO_LENGTH,
-        ))
-        if not info.capacity or not info.record_size:
-            return None
-        indexes = extras.record_indexes(info, records)
-        raws: dict[int, bytes] = {}
-        for first, count in extras.contiguous_runs(indexes):
-            block = await self._read_memory(info.address + first * info.record_size, count * info.record_size)
-            for i in range(count):
-                raws[first + i] = block[i * info.record_size:(i + 1) * info.record_size]
-        for index in reversed(indexes):
-            record = extras.parse_record(index, raws.get(index, b""))
-            if record is None or extras.is_restore(record):
-                continue
-            found = extras.find_event_type(types, record.code)
-            if found and NATIVE_EVENT_OBJECT_KINDS.get(found[0].kind) == "scenario":
-                return found[1]
-        return None
+        self._commanded_scenario = scenario_id
+        self._commanded_mask = None
 
     @property
     def system_faults(self) -> UnifiedSystemFaults | None:

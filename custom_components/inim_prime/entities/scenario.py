@@ -8,7 +8,7 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .panel import create_panel_device_info
 from ..coordinators import InimPrimeScenariosUpdateCoordinator
-from ..models.scenarios import UnifiedScenario, current_scenario
+from ..models.scenarios import UnifiedScenario, current_scenario, scenario_preference
 
 
 class ScenarioButton(
@@ -62,7 +62,9 @@ class ActiveScenarioSensor(
         self._attr_device_info = create_panel_device_info(self.coordinator.serial_number)
 
     def _active(self) -> UnifiedScenario | None:
-        return current_scenario(self.coordinator.gateway.scenarios)
+        entry = self.coordinator.config_entry
+        commands = (entry.options.get("alarm_panel") if entry else None) or {}
+        return current_scenario(self.coordinator.gateway.scenarios, scenario_preference(commands))
 
     @property
     def native_value(self) -> str | None:
