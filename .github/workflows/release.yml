@@ -43,11 +43,18 @@ jobs:
             *a[0-9]|*a[0-9][0-9]|*b[0-9]|*b[0-9][0-9]|*rc[0-9]|*rc[0-9][0-9]|*-*)
               PRERELEASE="--prerelease" ;;
           esac
-          if [ -z "$PRERELEASE" ] && [ -s RELEASE_NOTES.md ]; then
-            # Stable release: the notes are the hand-written RELEASE_NOTES.md.
-            cp RELEASE_NOTES.md notes.md
-          else
-            # Pre-release: commit subjects since the previous release (no links).
+          # Notes: the "## Novità <x.y.z>" section of RELEASE_NOTES.md for this
+          # version, betas included (1.4.0b3 -> 1.4.0), so every release shows
+          # everything that version brings over the previous stable one.
+          BASE=$(echo "$VERSION" | sed -E 's/-.*$//; s/(a|b|rc)[0-9]+$//')
+          : > notes.md
+          if [ -s RELEASE_NOTES.md ]; then
+            awk -v head="## Novità $BASE" '$0 == head {found = 1; print; next} /^## / && found {exit} found' RELEASE_NOTES.md > notes.md
+            # stable release without its own section: the whole file, as before
+            [ -s notes.md ] || [ -n "$PRERELEASE" ] || cp RELEASE_NOTES.md notes.md
+          fi
+          if [ -n "$PRERELEASE" ] && [ ! -s notes.md ]; then
+            # Pre-release without its section: commit subjects since the previous release (no links).
             PREV=$(gh release list --limit 1 --json tagName --jq '.[0].tagName // empty')
             # Use the previous release only if it is in this branch's history
             # (after a history rewrite it may not be); otherwise just this commit.
