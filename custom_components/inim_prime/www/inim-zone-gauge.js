@@ -308,14 +308,27 @@ function allarmeView(hass, panel, config) {
     });
   }
   if (zones.length) {
+    // open zones: the same red tiles as the zone grid, each shown only while
+    // its zone is open, and the heading only while at least one is
+    const isOpen = (z) => ({ condition: "state", entity: z.state, state: "on" });
     left.push({
-      type: "entity-filter",
-      entities: zones.map((z) => ({ type: "attribute", attribute: "stato", entity: z.state, name: friendly(hass, z.state, /^Zone\s+/) })),
-      state_filter: ["on"],
-      show_empty: false,
-      card: { type: "entities", title: "Zone aperte" },
-      grid_options: { columns: "full" },
+      type: "heading",
+      heading: "Zone aperte",
+      icon: "mdi:door-open",
+      heading_style: "subtitle",
+      visibility: [{ condition: "or", conditions: zones.map(isOpen) }],
     });
+    for (const z of zones) {
+      left.push({
+        type: "tile",
+        entity: z.state,
+        name: friendly(hass, z.state, /^Zone\s+/),
+        color: "red",
+        state_content: "stato",
+        grid_options: { columns: 6 },
+        visibility: [isOpen(z)],
+      });
+    }
   }
 
   const zoneCards = [{ type: "heading", heading: "Zone", icon: "mdi:motion-sensor" }];
