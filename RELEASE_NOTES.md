@@ -1,13 +1,17 @@
 ## Novità 1.4.0
 
-- **Terminali (Prime Native)**: nuova lettura in tempo reale della resistenza di ogni terminale cablato, centrale ed espansioni, la stessa del "Tempo reale" di Prime/STUDIO. È disattivata di default: si attiva da *Intervalli di scansione* → "Intervallo lettura resistenze terminali" (0 = spento, minimo 5000 ms).
-  - Nuovo dispositivo **Terminali**, con un sensore in kΩ per ogni terminale (con grafico storico) e un sensore diagnostico **Configurazione** con il bilanciamento.
-  - Stato della linea (riposo, allarme, aperto, corto, taglio, sabotaggio) ricavato dalle soglie e dal bilanciamento programmati nella centrale. Per le zone doppie c'è lo stato di ciascuna delle due zone.
+- **Terminali (solo Prime Native)**: lettura in tempo reale della resistenza di ogni terminale cablato, sulla centrale e sulle espansioni: lo stesso valore del "Tempo reale" di Prime/STUDIO.
+  - Si attiva da *Configura → Intervalli di scansione → "Intervallo lettura resistenze terminali"*: **consigliato 30000 ms**, 0 = disattivato (default), minimo 5000 ms.
+  - Nuovo dispositivo **Terminali**: per ogni terminale un sensore in kΩ, con grafico storico, e un sensore diagnostico **Configurazione** con il tipo di bilanciamento.
+  - Lo stato della linea (riposo, allarme, aperto, corto, taglio, sabotaggio) è ricavato dalle soglie e dal bilanciamento programmati nella centrale; per le zone doppie c'è lo stato di ciascuna delle due zone.
   - Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL. Normalmente aperto e singolo bilanciamento risultano "sconosciuto".
-- **Card `inim-zone-gauge`**: barra colorata come Prime/STUDIO, con soglie, valore attuale e stato; "aperto" al fondo scala; variante `compact`. La registra l'integrazione, non va aggiunta tra le risorse.
-- **Zone**: nuovo attributo `stato` (Aperto, Chiuso, Sabotaggio, Corto), mostrato dalla plancia automatica al posto di "Acceso/Spento".
-- **Plancia automatica** (`strategy: custom:inim-prime`): genera le viste Allarme e Terminali dalle entità dell'integrazione e si aggiorna da sola. Le viste si possono usare anche singolarmente (`custom:inim-allarme`, `custom:inim-terminali`).
-- Verificato su Prime120 firmware 4.07. Su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
+  - Verificato su Prime120 firmware 4.07: su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
+- **Plancia automatica**: con `strategy: type: custom:inim-prime` Home Assistant genera da solo la plancia dell'allarme e la tiene aggiornata quando cambiano zone, terminali o nomi (istruzioni nel README).
+  - Vista **Allarme**: pannello con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi.
+  - Vista **Terminali**, solo se la lettura delle resistenze è attiva: tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
+  - Le due viste si possono aggiungere anche a una plancia esistente (`custom:inim-allarme`, `custom:inim-terminali`).
+- **Card `inim-zone-gauge`**: la barra colorata di Prime/STUDIO per un terminale, con soglie, valore e stato; versione compatta con `compact: true`. La registra l'integrazione, non va aggiunta tra le risorse.
+- **Zone**: nuovo attributo `stato` (Aperto, Chiuso, Sabotaggio, Corto), usato dalla plancia al posto di "Acceso/Spento".
 
 ## Novità 1.3.2
 
