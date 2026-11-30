@@ -155,7 +155,7 @@
               "panel_log_events": "Ogni quanto Home Assistant scarica i nuovi eventi del registro.",
               "outputs": "Ogni quanto Home Assistant legge lo stato delle uscite.",
               "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo.",
-              "line_resistances": "0 = disattivato (default). Legge la resistenza (kΩ) di ogni terminale cablato e ne ricava lo stato (riposo, allarme, corto, taglio) dalle soglie della centrale, nel dispositivo «Terminali». Minimo 5000 ms; per la sola diagnostica delle linee bastano 30000 ms."
+              "line_resistances": "Consigliato 30000 ms. 0 = disattivato, minimo 5000 ms. Crea il dispositivo «Terminali» con la resistenza (kΩ) e lo stato di ogni terminale cablato."
             }
           },
           "alarm_panel": {
@@ -414,7 +414,7 @@
           "panel_log_events": "Ogni quanto Home Assistant scarica i nuovi eventi del registro.",
           "outputs": "Ogni quanto Home Assistant legge lo stato delle uscite.",
           "scenarios": "Ogni quanto Home Assistant legge quale scenario è attivo.",
-          "line_resistances": "0 = disattivato (default). Legge la resistenza (kΩ) di ogni terminale cablato e ne ricava lo stato (riposo, allarme, corto, taglio) dalle soglie della centrale, nel dispositivo «Terminali». Minimo 5000 ms; per la sola diagnostica delle linee bastano 30000 ms."
+          "line_resistances": "Consigliato 30000 ms. 0 = disattivato, minimo 5000 ms. Crea il dispositivo «Terminali» con la resistenza (kΩ) e lo stato di ogni terminale cablato."
         }
       },
       "shutters": {
