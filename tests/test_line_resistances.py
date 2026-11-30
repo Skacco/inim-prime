@@ -122,6 +122,7 @@ from homeassistant.config_entries import ConfigEntryState
 from custom_components.inim_prime.adapters import native_adapter as na
 from custom_components.inim_prime.models.zones import UnifiedZone
 
+import inim.prime.native.operations.terminals.get_terminal_resistances as gtr
 from .test_first_setup import HOST, SERIAL, _FakeNativeClient
 
 
@@ -170,6 +171,7 @@ async def test_adapter_reads_lines(monkeypatch):
     async def _no_sleep(_):
         return None
     monkeypatch.setattr(na, "_sleep", _no_sleep)
+    monkeypatch.setattr(gtr, "_sleep", _no_sleep)
     client, reads = _panel_client()
     adapter = na.NativeAdapter(client)
     adapter._zones = {

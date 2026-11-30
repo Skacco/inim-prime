@@ -37,14 +37,15 @@ from inim.prime.native.models.terminals import (
     Terminal as NativeTerminal,
 )
 from ..models.timers import UnifiedTimer
-from ..models.line_resistances import (
-    LINE_RECORD_SIZE,
-    TerminalLine,
-    line_settings_address,
-    parse_line_setting,
-    parse_resistances,
-    resistance_reads,
-    terminal_location,
+from inim.prime.native.models.line_resistances import TerminalLine, terminal_location
+from inim.prime.native.models.thermostats import Thermostat as UnifiedThermostat, thermostat_name
+from inim.prime.native.operations.terminals.get_terminal_resistances import (
+    get_line_settings,
+    get_terminal_resistances,
+)
+from inim.prime.native.operations.thermostats.get_thermostats import (
+    get_thermostat_labels,
+    get_thermostat_temperatures,
 )
 from ..models.scenarios import UnifiedScenario
 from ..models.system_faults import UnifiedSystemFaults
@@ -680,48 +681,17 @@ class NativeAdapter:
     # ------------------------------------------------------------------
     # Thermostats (temperature sensors)
     # ------------------------------------------------------------------
-    async def _read_labels(self, address: int, count: int) -> dict[int, str]:
-        from ..const import MODULE_LABEL_SIZE
-        data = await self._read_memory(address, count * MODULE_LABEL_SIZE)
-        labels: dict[int, str] = {}
-        for i in range(count):
-            raw = data[i * MODULE_LABEL_SIZE:(i + 1) * MODULE_LABEL_SIZE]
-            name = raw.split(b"\x00", 1)[0].decode("latin-1").strip()
-            if name:
-                labels[i + 1] = name
-        return labels
-
-    async def _thermostat_status(self) -> bytes:
-        from inim.prime.native.const import FrameOperation
-        from ..const import THERMOSTAT_STATUS_OPERATION, THERMOSTAT_STATUS_LENGTH
-        # operation (4 LE) + master PIN (6) + padding (2); a read-only status
-        # command (the same Prime/STUDIO uses for its thermostat page).
-        payload = THERMOSTAT_STATUS_OPERATION.to_bytes(4, "little") + b"\x74\x00\x00\x00\x00\x00\x00\x00"
-        async with self._client._lock:
-            return await self._client._protocol.exchange_payload(
-                payload = payload,
-                operation = FrameOperation.COMMAND,
-                response_payload_length = THERMOSTAT_STATUS_LENGTH,
-            )
-
     async def update_thermostats(self) -> dict:
-        from ..const import (
-            KEYPAD_LABELS_ADDRESS, KEYPAD_LABELS_COUNT,
-            SENSOR_LABELS_ADDRESS, SENSOR_LABELS_COUNT,
-        )
-        from ..models.thermostats import (
-            UnifiedThermostat, parse_temperatures, thermostat_name,
-        )
         async def _do() -> dict:
             if self._thermostat_names is None:
-                keypad = await self._read_labels(KEYPAD_LABELS_ADDRESS, KEYPAD_LABELS_COUNT)
-                sensor = await self._read_labels(SENSOR_LABELS_ADDRESS, SENSOR_LABELS_COUNT)
-                self._thermostat_names = (keypad, sensor)
+                async with self._client._lock:
+                    self._thermostat_names = await get_thermostat_labels(self._client._protocol)
             keypad, sensor = self._thermostat_names
-            status = await self._thermostat_status()
+            async with self._client._lock:
+                temperatures = await get_thermostat_temperatures(self._client._protocol)
             self._thermostats = {
                 index: UnifiedThermostat(index, thermostat_name(index, keypad, sensor), temperature)
-                for index, temperature in parse_temperatures(status).items()
+                for index, temperature in temperatures.items()
             }
             return self._thermostats
         # with the connection to itself and outside a pause, like every other
@@ -746,29 +716,19 @@ class NativeAdapter:
             if terminal_location(zone.terminal_id) is None:
                 continue
             zone_ids_by_terminal.setdefault(zone.terminal_id, []).append(zone.zone_id)
-        if not zone_ids_by_terminal:
-            return {}
-        first, last = min(zone_ids_by_terminal), max(zone_ids_by_terminal)
-        data = await self._read_stable(
-            line_settings_address(first), (last - first + 1) * LINE_RECORD_SIZE,
-        )
-        lines: dict[int, TerminalLine] = {}
-        for terminal_id, zone_ids in zone_ids_by_terminal.items():
-            offset = (terminal_id - first) * LINE_RECORD_SIZE
-            setting = parse_line_setting(terminal_id, data[offset:offset + LINE_RECORD_SIZE])
-            if setting is None:
-                _LOGGER.debug("Line settings of terminal %s not recognised", terminal_id)
-                continue
-            lines[terminal_id] = TerminalLine(terminal_id, setting, tuple(zone_ids))
-        return lines
+        settings = await get_line_settings(self._read_memory, zone_ids_by_terminal)
+        for terminal_id in zone_ids_by_terminal.keys() - settings.keys():
+            _LOGGER.debug("Line settings of terminal %s not recognised", terminal_id)
+        return {
+            terminal_id: TerminalLine(terminal_id, setting, tuple(zone_ids_by_terminal[terminal_id]))
+            for terminal_id, setting in settings.items()
+        }
 
     async def update_line_resistances(self) -> dict[int, TerminalLine]:
         async def _do() -> dict[int, TerminalLine]:
             if self._lines is None:
                 self._lines = await self._load_lines()
-            ohms: dict[int, int] = {}
-            for expansion, (address, length) in resistance_reads(self._lines).items():
-                ohms.update(parse_resistances(expansion, await self._read_memory(address, length)))
+            ohms = await get_terminal_resistances(self._read_memory, self._lines)
             self._lines = {
                 terminal_id: replace(line, ohm = ohms.get(terminal_id))
                 for terminal_id, line in self._lines.items()
