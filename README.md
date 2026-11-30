@@ -293,8 +293,39 @@ L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere
 5. **Salva** e chiudi l'editor.
 
 ### Cosa contiene
-- **Allarme** (sempre): pannello allarme con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi e zone escluse.
-- **Terminali** (solo se la lettura delle resistenze è attiva): tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni. Se la lettura è disattivata questa vista non compare; se la attivi dopo, compare da sola alla riapertura della plancia.
+La plancia ha due viste, che trovi come icone in alto.
+
+#### Vista Allarme (🛡️, sempre presente)
+| Riquadro | Cosa mostra |
+|---|---|
+| **Allarme** | Stato della centrale e pulsanti per inserire nelle modalità che supporta (casa, totale, notte…) e disinserire. Se è installato card-mod, il riquadro lampeggia in rosso quando l'impianto è inserito. |
+| **Scenario attivo, Tensione, Zone escluse, Memorie allarme** | I valori principali della centrale a colpo d'occhio. |
+| **Riattiva tutte le zone** | Annulla tutte le esclusioni, con richiesta di conferma. |
+| **Zone aperte** | Solo le zone aperte in questo momento; il riquadro sparisce quando è tutto chiuso. |
+| **Zone** | Tutte le zone: icona rossa e "Aperto" se aperta, "Chiuso" altrimenti ("Sabotaggio" o "Corto" se la centrale li segnala). |
+| **Guasti** | I guasti attivi della centrale, oppure "Nessun guasto". |
+| **Registro eventi** | Gli ultimi eventi della centrale: ora, evento, chi e come. |
+| **Zone escluse** | Le zone escluse, con l'interruttore per riattivarle una per una; altrimenti "Nessuna zona esclusa". |
+
+#### Vista Terminali (〰️, solo con la lettura delle resistenze attiva)
+In alto la tabella **Terminali non a riposo**: zona, terminale fisico e stato di ogni linea che non è a riposo (scuri e finestre aperti, volumetrici in allarme, corti, tagli). Se è tutto a posto c'è "✅ Tutti i terminali a riposo".
+
+Sotto, una card per ogni terminale, raggruppate per **Centrale** ed **Espansione 01, 02…** nell'ordine dei morsetti. Ogni card è la barra del "Tempo reale" di Prime/STUDIO:
+- la barra è divisa nelle fasce del bilanciamento programmato su quel terminale; le frecce sono le soglie della centrale (1,6 / 5,6 / 9,1 / 12,5 / 18 kΩ di default);
+- la linea rossa orizzontale è il valore misurato adesso, ripetuto in grande a destra; "∞" vuol dire linea aperta (fondo scala);
+- sotto il valore c'è lo stato; per le zone doppie quello di ciascuna delle due zone.
+
+Colori delle fasce, gli stessi di Prime/STUDIO:
+| Colore | Significato |
+|---|---|
+| 🟩 verde | riposo |
+| 🟥 rosso | allarme (nelle zone NC: aperto) |
+| 🟧 arancio | allarme della seconda zona (zone doppie) |
+| 🟨 giallo | sabotaggio: corto (in basso) o taglio (in alto) |
+
+Un terminale **normalmente chiuso** non ha giallo: con un semplice contatto la centrale non distingue un cavo tagliato da un contatto aperto, quindi sopra la soglia è tutto rosso. Con **doppio bilanciamento** e **zone doppie** il giallo c'è, sopra e sotto.
+
+Se la lettura delle resistenze è disattivata la vista Terminali non compare; se la attivi dopo, compare da sola alla riapertura della plancia.
 
 ### Usare solo una vista in una plancia che hai già
 Nell'editor di configurazione grezza della tua plancia aggiungi, tra le altre viste:
