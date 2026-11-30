@@ -144,7 +144,8 @@
               "system_faults": "System Faults Scan Interval",
               "panel_log_events": "Panel Log Events Scan Interval",
               "outputs": "Outputs Scan Interval",
-              "scenarios": "Scenarios Scan Interval"
+              "scenarios": "Scenarios Scan Interval",
+              "line_resistances": "Terminal resistance read interval"
             },
             "data_description": {
               "zones": "How often Home Assistant fetches zone status.",
@@ -153,7 +154,8 @@
               "system_faults": "How often Home Assistant fetches system faults.",
               "panel_log_events": "How often Home Assistant fetches new panel log events.",
               "outputs": "How often Home Assistant reads the outputs status.",
-              "scenarios": "How often Home Assistant reads which scenario is active."
+              "scenarios": "How often Home Assistant reads which scenario is active.",
+              "line_resistances": "0 = off (default). Reads the resistance (kΩ) of every wired terminal and works out its state (standby, alarm, short, cut) from the panel thresholds, on the «Terminali» device. At least 5000 ms; 30000 ms is enough for line diagnostics."
             }
           },
           "alarm_panel": {
@@ -401,7 +403,8 @@
           "system_faults": "System Faults Scan Interval",
           "panel_log_events": "Panel Log Events Scan Interval",
           "outputs": "Outputs Scan Interval",
-          "scenarios": "Scenarios Scan Interval"
+          "scenarios": "Scenarios Scan Interval",
+          "line_resistances": "Terminal resistance read interval"
         },
         "data_description": {
           "zones": "How often Home Assistant fetches zone status.",
@@ -410,7 +413,8 @@
           "system_faults": "How often Home Assistant fetches system faults.",
           "panel_log_events": "How often Home Assistant fetches new panel log events.",
           "outputs": "How often Home Assistant reads the outputs status.",
-          "scenarios": "How often Home Assistant reads which scenario is active."
+          "scenarios": "How often Home Assistant reads which scenario is active.",
+          "line_resistances": "0 = off (default). Reads the resistance (kΩ) of every wired terminal and works out its state (standby, alarm, short, cut) from the panel thresholds, on the «Terminali» device. At least 5000 ms; 30000 ms is enough for line diagnostics."
         }
       },
       "shutters": {
@@ -450,7 +454,8 @@
       }
     },
     "error": {
-      "alarm_pin_not_numeric": "The PIN can only contain digits: the PIN panel only has a numeric keypad."
+      "alarm_pin_not_numeric": "The PIN can only contain digits: the PIN panel only has a numeric keypad.",
+      "line_resistances_too_low": "At least 5000 ms (or 0 to turn it off)."
     }
   },
   "services": {

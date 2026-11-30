@@ -13,6 +13,7 @@ from homeassistant.helpers.selector import (
 
 from .const import OptionsKey
 from ..port_exposure import async_port_reachable, port_check_result_text
+from ..models.line_resistances import LINE_RESISTANCES_SCAN_INTERVAL_MIN
 from ..const import NATIVE_PORT_CHECK_SERVER_DEFAULT
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from ..const import SHUTTER_COMMAND_FIELDS
@@ -452,7 +453,12 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
     # --- Scan intervals (flat: its own page, no accordion) --------------
     async def async_step_scan(self, user_input: dict[str, Any] | None = None):
         self._load()
+        errors: dict[str, str] = {}
         if user_input is not None:
+            lines = int(user_input.get(OptionsKey.ScanIntervals.LINE_RESISTANCES) or 0)
+            if 0 < lines < LINE_RESISTANCES_SCAN_INTERVAL_MIN:
+                errors[OptionsKey.ScanIntervals.LINE_RESISTANCES] = "line_resistances_too_low"
+        if user_input is not None and not errors:
             # Fields are flat on this page; collect them back into scan_intervals.
             intervals = {
                 key: value for key, value in user_input.items()
@@ -473,8 +479,10 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
                 as_section=False,
             )
         )
+        if errors and user_input is not None:
+            schema = self.add_suggested_values_to_schema(schema, user_input)
         return self.async_show_form(
-            step_id="scan", data_schema=schema, last_step=False,
+            step_id="scan", data_schema=schema, last_step=False, errors=errors,
             description_placeholders={"sources": self._scan_sources_text()},
         )
 
@@ -601,6 +609,7 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             panel_log_events_scan_interval=scan.get("panel_log_events"),
             outputs_scan_interval=scan.get("outputs"),
             scenarios_scan_interval=scan.get("scenarios"),
+            line_resistances_scan_interval=scan.get("line_resistances"),
             panel_log_events_fetch_limit=o.get("panel_log_events_fetch_limit"),
             alarm_panel=o.get("alarm_panel"),
             alarm_panel_type=o.get("alarm_panel_type"),

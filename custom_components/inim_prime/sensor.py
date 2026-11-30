@@ -5,6 +5,7 @@ from .entities.partition import PartitionStateSensor
 from .entities.zone import ZoneStateSensor
 from .entities.scenario import ActiveScenarioSensor
 from .entities.thermostat import ThermostatTemperatureSensor
+from .entities.line_resistance import LineConfigurationSensor, LineResistanceSensor
 from .runtime_data import InimPrimeConfigEntry
 
 
@@ -48,5 +49,16 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
             entities.append(ThermostatTemperatureSensor(
                 thermostats_coordinator, thermostat.index, thermostat.name,
             ))
+
+    lines_coordinator = entry.runtime_data.coordinators.line_resistances
+    if lines_coordinator is not None:
+        gateway = lines_coordinator.gateway
+        for line in gateway.line_resistances.values():
+            labels = [
+                zone.label for zone in (gateway.get_zone(zone_id) for zone_id in line.zone_ids)
+                if zone is not None
+            ]
+            entities.append(LineResistanceSensor(lines_coordinator, line, labels))
+            entities.append(LineConfigurationSensor(lines_coordinator, line, labels))
 
     async_add_entities(entities)  # coordinators already refreshed before setup

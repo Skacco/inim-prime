@@ -257,6 +257,21 @@ Device unico con le tapparelle configurate (cover con Apri/Chiudi ed eventuale p
 ## Termostati
 Device unico con i sensori di temperatura dei termostati (solo modalità Native, se presenti sulla centrale).
 
+## Terminali (resistenza in tempo reale)
+Solo modalità Native, **disattivato di default**. Si attiva in *Intervalli di scansione* con "Intervallo lettura resistenze terminali" maggiore di 0 (minimo 5000 ms; per la sola diagnostica bastano 30000 ms).
+
+Per ogni terminale cablato (centrale ed espansioni) crea, nel device **Terminali**:
+- un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, e per le zone doppie `zona_2` e `stato_zona_2`;
+- un sensore diagnostico **Configurazione** con il tipo di bilanciamento, il terminale fisico e le soglie.
+
+Le soglie e il bilanciamento vengono letti dalla centrale all'avvio. Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL (normalmente aperto e singolo bilanciamento risultano `sconosciuto`). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
+
+La card **`custom:inim-zone-gauge`** (registrata dall'integrazione, nessuna risorsa da aggiungere) disegna la barra come Prime/STUDIO:
+```yaml
+type: custom:inim-zone-gauge
+entity: sensor.terminali_vol_garage
+```
+
 ## Timer
 Device unico con i timer della centrale: un binary sensor "attivo" e uno switch "abilitato" per ciascuno. Creato **solo se la centrale ha dei timer** (come Termostati, Tapparelle e Uscite).
 

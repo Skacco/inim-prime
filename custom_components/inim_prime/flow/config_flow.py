@@ -487,6 +487,7 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
         self._options.panel_log_events_scan_interval = scan_intervals.get("panel_log_events")
         self._options.outputs_scan_interval = scan_intervals.get("outputs")
         self._options.scenarios_scan_interval = scan_intervals.get("scenarios")
+        self._options.line_resistances_scan_interval = scan_intervals.get("line_resistances")
         self._options.panel_log_events_fetch_limit = options.get("panel_log_events_fetch_limit")
         self._options.alarm_panel = options.get("alarm_panel")
         self._options.show_hidden_outputs = options.get("show_hidden_outputs")
