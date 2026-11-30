@@ -4,7 +4,8 @@
   - Nuovo dispositivo **Terminali**, con un sensore in kΩ per ogni terminale (con grafico storico) e un sensore diagnostico **Configurazione** con il bilanciamento.
   - Stato della linea (riposo, allarme, corto, taglio, sabotaggio) ricavato dalle soglie e dal bilanciamento programmati nella centrale. Per le zone doppie c'è lo stato di ciascuna delle due zone.
   - Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL. Normalmente aperto e singolo bilanciamento risultano "sconosciuto".
-- **Card `inim-zone-gauge`**: barra colorata come Prime/STUDIO, con soglie, valore attuale e stato. La registra l'integrazione, non va aggiunta tra le risorse.
+- **Card `inim-zone-gauge`**: barra colorata come Prime/STUDIO, con soglie, valore attuale e stato; "aperto" al fondo scala; variante `compact`. La registra l'integrazione, non va aggiunta tra le risorse.
+- **Plancia automatica** (`strategy: custom:inim-prime`): genera le viste Allarme e Terminali dalle entità dell'integrazione e si aggiorna da sola. Le viste si possono usare anche singolarmente (`custom:inim-allarme`, `custom:inim-terminali`).
 - Verificato su Prime120 firmware 4.07. Su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
 
 ## Novità 1.3.2

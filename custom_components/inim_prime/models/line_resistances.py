@@ -39,6 +39,9 @@ EXPANSIONS_MAX: Final[int] = 40                 # wired expansions read at most
 RESISTANCE_UNIT_OHM: Final[int] = 10
 
 LINE_RESISTANCES_SCAN_INTERVAL_MIN: Final[int] = 5000   # ms; 0 = disabled
+# An open line reads the board's full scale: 450 kΩ on the panel, 45 kΩ (about
+# 40 kΩ on some expansions) elsewhere. No real line reads that much.
+OPEN_LINE_OHM: Final[int] = 39000
 
 
 class BalanceType(IntEnum):
@@ -216,6 +219,10 @@ class TerminalLine:
     setting: LineSetting
     zone_ids: tuple[int, ...]           # first zone, then the second of a double zone
     ohm: int | None = None
+
+    @property
+    def is_open(self) -> bool:
+        return self.ohm is not None and self.ohm >= OPEN_LINE_OHM
 
     @property
     def states(self) -> tuple[LineState, LineState | None] | None:

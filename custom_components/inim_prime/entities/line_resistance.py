@@ -97,6 +97,7 @@ class LineResistanceSensor(
             "soglie_kohm": setting.thresholds_kohm,
             "zona": self._zone_labels[0] if self._zone_labels else None,
             "stato": states[0].value if states else None,
+            "aperto": line.is_open,
         }
         if is_double_zone(setting):
             attributes["zona_2"] = self._zone_labels[1] if len(self._zone_labels) > 1 else None

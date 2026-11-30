@@ -1,14 +1,20 @@
 /*
- * inim-zone-gauge: the Prime/STUDIO "Tempo reale" bar for a zone terminal.
+ * Inim Prime frontend: served and registered by the inim_prime integration.
  *
+ * Card – the Prime/STUDIO "Tempo reale" bar for a terminal:
  *   type: custom:inim-zone-gauge
- *   entity: sensor.terminali_vol_garage     # a "Terminali" resistance sensor
- *   name: Garage                           # optional
- *   max: 20                                # optional, top of the scale in kΩ
+ *   entity: sensor.terminali_vol_garage   # a "Terminali" resistance sensor
+ *   name: Garage                          # optional
+ *   max: 20                               # optional, top of the scale in kΩ
+ *   compact: true                         # optional, low card, two per column
  *
- * The bands come from the sensor attributes (soglie_kohm, tipo_bilanciamento),
- * coloured like Prime/STUDIO: green standby, red/orange alarm, yellow tamper.
- * Served and registered by the inim_prime integration.
+ * Dashboard strategies (the dashboard builds itself from the integration):
+ *   strategy:                 # whole dashboard: Allarme + Terminali views
+ *     type: custom:inim-prime
+ *   views:                    # or a single view inside any dashboard
+ *     - strategy:
+ *         type: custom:inim-allarme      # or custom:inim-terminali
+ * Options: entry_id (several panels), compact (Terminali cards).
  */
 const COLORS = {
   ok: "#1e8a1e",
@@ -34,6 +40,8 @@ const STATE_COLORS = {
   taglio: "#c9a800",
   sabotaggio: "#c9a800",
 };
+
+const fmt = (v, d) => v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // Bands for each balancing type: [from threshold index, colour]; index -1 = 0.
 function bandsFor(type, t, max) {
@@ -62,6 +70,7 @@ function bandsFor(type, t, max) {
   }));
 }
 
+// ── Card ────────────────────────────────────────────────────────────────────
 class InimZoneGauge extends HTMLElement {
   setConfig(config) {
     if (!config || !config.entity) {
@@ -83,7 +92,13 @@ class InimZoneGauge extends HTMLElement {
   }
 
   getCardSize() {
-    return 5;
+    return this._config && this._config.compact ? 3 : 5;
+  }
+
+  getGridOptions() {
+    return this._config && this._config.compact
+      ? { columns: 6, rows: 4, min_columns: 6 }
+      : { columns: 12, rows: 6, min_columns: 6 };
   }
 
   static getStubConfig(hass) {
@@ -96,9 +111,10 @@ class InimZoneGauge extends HTMLElement {
   _render() {
     if (!this.shadowRoot || !this._config) return;
     const hass = this._hass;
+    const compact = !!this._config.compact;
     const stateObj = hass ? hass.states[this._config.entity] : undefined;
     if (!stateObj) {
-      this.shadowRoot.innerHTML = `<ha-card><div class="warn">Entità non trovata: ${this._config.entity}</div></ha-card>${this._style()}`;
+      this.shadowRoot.innerHTML = `<ha-card><div class="warn">Entità non trovata: ${this._config.entity}</div></ha-card>${this._style(compact)}`;
       return;
     }
     const a = stateObj.attributes;
@@ -106,12 +122,16 @@ class InimZoneGauge extends HTMLElement {
     const t = Array.isArray(a.soglie_kohm) ? a.soglie_kohm.map(Number) : [];
     const value = parseFloat(stateObj.state);
     const hasValue = !Number.isNaN(value);
+    const open = a.aperto === true;
     // the device name ("Terminali") is prefixed by Home Assistant: drop it
     const name = this._config.name || (a.friendly_name || this._config.entity).replace(/^Terminali\s+/, "");
 
     // geometry
-    const H = 260, top = 14, bottom = H - 14, barX = 62, barW = 26, scaleX = barX + barW + 4;
+    const H = compact ? 170 : 260;
+    const top = 14, bottom = H - 10, barX = 40, barW = compact ? 20 : 26, scaleX = barX + barW + 4;
+    const W = compact ? 110 : 160;
     const y = (k) => bottom - (Math.min(Math.max(k, 0), max) / max) * (bottom - top);
+    const labelEvery = compact ? 5 : 2.5;
 
     let svg = "";
     for (const band of bandsFor(a.tipo_bilanciamento, t, max)) {
@@ -119,55 +139,51 @@ class InimZoneGauge extends HTMLElement {
       svg += `<rect x="${barX}" y="${y(band.to)}" width="${barW}" height="${y(band.from) - y(band.to)}" fill="${band.color}"/>`;
     }
     svg += `<rect x="${barX}" y="${top}" width="${barW}" height="${bottom - top}" fill="none" stroke="var(--divider-color)"/>`;
-    // scale: a tick per 0.5 kΩ, labels every 2.5
-    for (let k = 0; k <= max + 1e-9; k += 0.5) {
-      const major = Math.abs(k / 2.5 - Math.round(k / 2.5)) < 1e-9;
-      svg += `<line x1="${scaleX}" x2="${scaleX + (major ? 12 : 7)}" y1="${y(k)}" y2="${y(k)}" stroke="var(--primary-text-color)" stroke-width="1"/>`;
+    for (let k = 0; k <= max + 1e-9; k += compact ? 1 : 0.5) {
+      const major = Math.abs(k / labelEvery - Math.round(k / labelEvery)) < 1e-9;
+      svg += `<line x1="${scaleX}" x2="${scaleX + (major ? 10 : 6)}" y1="${y(k)}" y2="${y(k)}" stroke="var(--primary-text-color)" stroke-width="1"/>`;
       if (major) {
-        svg += `<text x="${barX - 8}" y="${y(k) + 4}" text-anchor="end" class="axis">${k.toLocaleString("it-IT", { minimumFractionDigits: k % 1 ? 1 : 0 })}</text>`;
+        svg += `<text x="${barX - 6}" y="${y(k) + 4}" text-anchor="end" class="axis">${fmt(k, k % 1 ? 1 : 0)}</text>`;
       }
     }
-    // threshold arrows
     for (const k of t) {
       if (k > max) continue;
-      svg += `<line x1="${scaleX + 16}" x2="${scaleX + 54}" y1="${y(k)}" y2="${y(k)}" stroke="var(--primary-text-color)"/>`;
-      svg += `<path d="M${scaleX + 14},${y(k)} l7,-3.5 v7 z" fill="var(--primary-text-color)"/>`;
-      svg += `<text x="${scaleX + 58}" y="${y(k) + 4}" class="thr">${k.toLocaleString("it-IT", { minimumFractionDigits: 1 })}</text>`;
+      const x0 = scaleX + 13;
+      svg += `<line x1="${x0}" x2="${x0 + (compact ? 22 : 34)}" y1="${y(k)}" y2="${y(k)}" stroke="var(--primary-text-color)"/>`;
+      svg += `<path d="M${x0 - 2},${y(k)} l7,-3.5 v7 z" fill="var(--primary-text-color)"/>`;
+      if (!compact) svg += `<text x="${x0 + 38}" y="${y(k) + 4}" class="thr">${fmt(k, 1)}</text>`;
     }
-    // current value
     if (hasValue) {
-      const over = value > max;
       const vy = y(value);
-      svg += `<line x1="${barX - 6}" x2="${scaleX + 54}" y1="${vy}" y2="${vy}" stroke="var(--error-color, #db4437)" stroke-width="1.5"/>`;
-      if (over) svg += `<path d="M${barX + barW / 2},${top - 9} l-5,7 h10 z" fill="var(--error-color, #db4437)"/>`;
+      svg += `<line x1="${barX - 6}" x2="${scaleX + (compact ? 38 : 50)}" y1="${vy}" y2="${vy}" stroke="var(--error-color, #db4437)" stroke-width="1.5"/>`;
+      if (value > max) svg += `<path d="M${barX + barW / 2},${top - 9} l-5,7 h10 z" fill="var(--error-color, #db4437)"/>`;
     }
 
     const chip = (label, state) =>
       state
-        ? `<div class="chip"><span class="dot" style="background:${STATE_COLORS[state] || COLORS.unknown}"></span>${label ? `${label}: ` : ""}<b>${STATE_LABELS[state] || state}</b></div>`
+        ? `<div class="chip"><span class="dot" style="background:${STATE_COLORS[state] || COLORS.unknown}"></span>${label ? `<span>${label}:</span>` : ""}<b>${STATE_LABELS[state] || state}</b></div>`
         : "";
     const double = a.zona_2 !== undefined;
-    const chips = double
-      ? chip(a.zona, a.stato) + chip(a.zona_2, a.stato_zona_2)
-      : chip("", a.stato);
+    const chips = double ? chip(a.zona, a.stato) + chip(a.zona_2, a.stato_zona_2) : chip("", a.stato);
+    const valueText = !hasValue ? "—" : open ? "aperto" : `${fmt(value, 2)}<span> kΩ</span>`;
 
     this.shadowRoot.innerHTML = `
-      <ha-card>
+      <ha-card class="${compact ? "compact" : ""}">
         <div class="head">
-          <div class="name">${name}</div>
-          <div class="sub">${[a.terminale, a.bilanciamento].filter(Boolean).join(" · ")}</div>
+          <div class="name" title="${name}">${name}</div>
+          <div class="sub">${[a.terminale, compact ? null : a.bilanciamento].filter(Boolean).join(" · ")}</div>
         </div>
         <div class="body">
-          <svg viewBox="0 0 200 ${H}" class="gauge" role="img" aria-label="${name}: ${hasValue ? value : "?"} kΩ">
-            <text x="${barX - 30}" y="10" text-anchor="middle" class="axis">kΩ</text>
+          <svg viewBox="0 0 ${W} ${H}" class="gauge" role="img" aria-label="${name}: ${hasValue ? value : "?"} kΩ">
+            <text x="${barX - 20}" y="10" text-anchor="middle" class="axis">kΩ</text>
             ${svg}
           </svg>
           <div class="side">
-            <div class="value">${hasValue ? value.toLocaleString("it-IT", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—"}<span> kΩ</span></div>
+            <div class="value${open ? " open" : ""}">${valueText}</div>
             ${chips}
           </div>
         </div>
-      </ha-card>${this._style()}`;
+      </ha-card>${this._style(compact)}`;
     this.shadowRoot.querySelector("ha-card").addEventListener("click", () => {
       const ev = new Event("hass-more-info", { bubbles: true, composed: true });
       ev.detail = { entityId: this._config.entity };
@@ -175,23 +191,25 @@ class InimZoneGauge extends HTMLElement {
     });
   }
 
-  _style() {
+  _style(compact) {
     return `<style>
-      ha-card { padding: 12px 16px 16px; cursor: pointer; }
-      .head .name { font-size: 1.1em; font-weight: 500; }
-      .head .sub { color: var(--secondary-text-color); font-size: 0.85em; margin-top: 2px; }
-      .body { display: flex; align-items: center; gap: 12px; margin-top: 8px; }
-      .gauge { width: 200px; max-width: 60%; flex: none; }
+      ha-card { padding: 12px 16px 14px; cursor: pointer; height: 100%; box-sizing: border-box; }
+      ha-card.compact { padding: 8px 10px 10px; }
+      .head .name { font-size: 1.05em; font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .compact .head .name { font-size: 0.95em; }
+      .head .sub { color: var(--secondary-text-color); font-size: 0.8em; margin-top: 2px; }
+      .body { display: flex; align-items: center; gap: ${compact ? 4 : 12}px; margin-top: 6px; }
+      .gauge { width: ${compact ? 92 : 160}px; flex: none; }
       .gauge text { font-family: var(--paper-font-body1_-_font-family, sans-serif); fill: var(--primary-text-color); }
-      .gauge .axis { font-size: 10px; }
+      .gauge .axis { font-size: ${compact ? 11 : 10}px; }
       .gauge .thr { font-size: 10px; fill: var(--error-color, #db4437); }
-      .gauge .val { font-size: 10px; fill: var(--error-color, #db4437); }
-      .side { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-      .value { font-size: 1.8em; font-weight: 300; }
+      .side { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+      .value { font-size: ${compact ? 1.3 : 1.8}em; font-weight: 300; white-space: nowrap; }
+      .value.open { color: var(--secondary-text-color); font-style: italic; }
       .value span { font-size: 0.5em; color: var(--secondary-text-color); }
-      .chip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 6px; font-size: 0.9em; }
-      .chip .dot { align-self: center; }
-      .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+      .chip { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 5px; font-size: ${compact ? 0.8 : 0.9}em; }
+      .chip span:not(.dot) { overflow: hidden; text-overflow: ellipsis; }
+      .dot { width: 9px; height: 9px; border-radius: 50%; flex: none; align-self: center; }
       .warn { padding: 8px; color: var(--error-color); }
     </style>`;
   }
@@ -205,4 +223,280 @@ if (!customElements.get("inim-zone-gauge")) {
     name: "Inim – Terminale (tempo reale)",
     description: "Resistenza del terminale con le fasce di Prime/STUDIO",
   });
+}
+
+// ── Strategies ──────────────────────────────────────────────────────────────
+async function inimPanel(hass, config) {
+  const msg = { type: "inim_prime/dashboard_entities" };
+  if (config && config.entry_id) msg.entry_id = config.entry_id;
+  const result = await hass.callWS(msg);
+  const panel = (result.panels || [])[0];
+  if (!panel) throw new Error("Nessuna centrale Inim Prime caricata");
+  return panel;
+}
+
+const friendly = (hass, id, strip) => {
+  const s = hass.states[id];
+  const name = (s && s.attributes.friendly_name) || id;
+  return strip ? name.replace(strip, "").trim() : name;
+};
+
+const errorView = (title, err) => ({
+  title,
+  type: "sections",
+  sections: [{ type: "grid", cards: [{ type: "markdown", content: `**Inim Prime**: ${err.message || err}` }] }],
+});
+
+// Alarm panel modes the entity supports (AlarmControlPanelEntityFeature bits)
+function alarmModes(hass, id) {
+  const features = (hass.states[id] && hass.states[id].attributes.supported_features) || 0;
+  const modes = [];
+  if (features & 1) modes.push("armed_home");
+  if (features & 2) modes.push("armed_away");
+  if (features & 4) modes.push("armed_night");
+  if (features & 32) modes.push("armed_vacation");
+  if (features & 16) modes.push("armed_custom_bypass");
+  modes.push("disarmed");
+  return modes;
+}
+
+const BLINK = (id) => `
+@keyframes inim-blink { 0%, 100% { background-color: transparent; } 50% { background-color: rgba(255, 0, 0, 0.55); } }
+ha-card {
+  {% if states('${id}') in ['armed_home', 'armed_away', 'armed_night', 'armed_vacation', 'armed_custom_bypass', 'triggered'] %}
+  animation: inim-blink 1.2s infinite;
+  {% endif %}
+}`;
+
+function allarmeView(hass, panel, config) {
+  const p = panel.panel;
+  const zones = panel.zones;
+  const left = [{ type: "heading", heading: "Allarme", icon: "mdi:shield-home" }];
+  if (p.alarm_panel) {
+    left.push({
+      type: "tile",
+      entity: p.alarm_panel,
+      name: "Allarme",
+      grid_options: { columns: "full" },
+      features: [{ type: "alarm-modes", modes: alarmModes(hass, p.alarm_panel) }],
+      card_mod: { style: BLINK(p.alarm_panel) },
+    });
+  }
+  const tile = (entity, name, extra = {}) => (entity ? [{ type: "tile", entity, name, grid_options: { columns: 6 }, ...extra }] : []);
+  left.push(
+    ...tile(p.active_scenario, "Scenario attivo"),
+    ...tile(p.supply_voltage, "Tensione"),
+    ...tile(p.bypassed_zones, "Zone escluse"),
+    ...tile(p.zone_alarm_memories, "Memorie allarme"),
+  );
+  if (p.reset_bypasses) {
+    left.push({
+      type: "tile",
+      entity: p.reset_bypasses,
+      name: "Riattiva tutte le zone",
+      icon: "mdi:shield-refresh",
+      hide_state: true,
+      grid_options: { columns: "full" },
+      tap_action: {
+        action: "perform-action",
+        perform_action: "button.press",
+        target: { entity_id: p.reset_bypasses },
+        confirmation: { text: "Riattivare tutte le zone escluse?" },
+      },
+    });
+  }
+  if (zones.length) {
+    left.push({
+      type: "entity-filter",
+      entities: zones.map((z) => ({ entity: z.state, name: friendly(hass, z.state, /^Zone\s+/) })),
+      state_filter: ["on"],
+      show_empty: false,
+      card: { type: "entities", title: "Zone aperte" },
+      grid_options: { columns: "full" },
+    });
+  }
+
+  const zoneCards = [{ type: "heading", heading: "Zone", icon: "mdi:motion-sensor" }];
+  for (const z of zones) {
+    zoneCards.push({
+      type: "tile",
+      entity: z.state,
+      name: friendly(hass, z.state, /^Zone\s+/),
+      color: "red",
+      vertical: false,
+      grid_options: { columns: 6 },
+    });
+  }
+
+  const faultList = JSON.stringify(panel.faults);
+  const right = [
+    { type: "heading", heading: "Guasti", icon: "mdi:alert" },
+    {
+      type: "markdown",
+      content:
+        `{%- set attivi = ${faultList} | select('is_state', 'on') | list -%}\n` +
+        `{%- if attivi -%}{%- for e in attivi %}\n⚠️ **{{ state_attr(e, 'friendly_name') | replace('Centrale Inim ', '') }}**\n{%- endfor %}` +
+        `{%- else -%}✅ Nessun guasto{%- endif -%}`,
+    },
+  ];
+  if (p.log_events) {
+    right.push(
+      { type: "heading", heading: "Registro eventi", icon: "mdi:history" },
+      {
+        type: "markdown",
+        grid_options: { columns: "full", rows: 7 },
+        entity_id: [p.log_events],
+        content:
+          "| Ora | Evento | Chi | Come |\n|---|---|---|---|\n" +
+          `{% for e in state_attr('${p.log_events}', 'events') or [] -%}\n` +
+          "| {{ as_timestamp(e.timestamp) | timestamp_custom('%d/%m %H:%M:%S') }} | {{ e.type }} | {{ e.location or '' }} | {{ e.agent or '' }} |\n" +
+          "{% endfor %}",
+        card_mod: { style: "ha-card { height: 100%; display: flex; flex-direction: column; }\nha-card .card-content { overflow-y: auto; }" },
+      },
+    );
+  }
+
+  const bypassed = zones.filter((z) => z.bypass);
+  const bypassCards = [{ type: "heading", heading: "Zone escluse", icon: "mdi:cancel" }];
+  if (bypassed.length) {
+    bypassCards.push({
+      type: "entity-filter",
+      entities: bypassed.map((z) => ({ entity: z.bypass, name: friendly(hass, z.state, /^Zone\s+/) })),
+      state_filter: ["on"],
+      show_empty: false,
+      card: { type: "entities" },
+    });
+  }
+  if (p.bypassed_zones) {
+    bypassCards.push({
+      type: "markdown",
+      content: "✅ Nessuna zona esclusa",
+      visibility: [{ condition: "numeric_state", entity: p.bypassed_zones, below: 1 }],
+    });
+  }
+
+  return {
+    title: config.title || "Allarme",
+    path: config.path || "allarme",
+    icon: "mdi:shield-home",
+    type: "sections",
+    max_columns: 4,
+    sections: [
+      { type: "grid", cards: left },
+      { type: "grid", column_span: 2, cards: zoneCards },
+      { type: "grid", cards: right },
+      { type: "grid", cards: bypassCards },
+    ],
+  };
+}
+
+function terminaliView(hass, panel, config) {
+  const ids = panel.terminals.map((t) => t.resistance);
+  const groups = new Map();
+  for (const id of ids) {
+    const term = (hass.states[id] && hass.states[id].attributes.terminale) || "";
+    const exp = term.match(/^Espans\.\s*(\d+)/);
+    const key = exp ? `Espansione ${exp[1]}` : "Centrale";
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push({ id, term });
+  }
+  const order = [...groups.keys()].sort((a, b) => (a === "Centrale" ? -1 : b === "Centrale" ? 1 : a.localeCompare(b)));
+  const compact = config.compact !== false;
+  const sections = order.map((key) => ({
+    type: "grid",
+    cards: [
+      { type: "heading", heading: key, icon: key === "Centrale" ? "mdi:shield-home" : "mdi:expansion-card" },
+      ...groups
+        .get(key)
+        .sort((a, b) => a.term.localeCompare(b.term))
+        .map(({ id }) => ({
+          type: "custom:inim-zone-gauge",
+          entity: id,
+          compact,
+          grid_options: { columns: compact ? 6 : 12 },
+        })),
+    ],
+  }));
+  const list = JSON.stringify(ids);
+  const header = {
+    layout: "start",
+    card: {
+      type: "markdown",
+      text_only: true,
+      content:
+        "{%- set ns = namespace(rows=[]) -%}\n" +
+        `{%- for e in ${list} if states(e) not in ['unknown', 'unavailable'] -%}\n` +
+        "  {%- set st = [state_attr(e, 'stato'), state_attr(e, 'stato_zona_2')] | reject('none') | list -%}\n" +
+        "  {%- if st | reject('eq', 'riposo') | list | count > 0 -%}\n" +
+        "    {%- set v = 'aperto' if state_attr(e, 'aperto') else states(e) ~ ' kΩ' -%}\n" +
+        "    {%- set ns.rows = ns.rows + ['| ' ~ state_attr(e, 'friendly_name') | replace('Terminali ', '') ~ ' | ' ~ state_attr(e, 'terminale') ~ ' | ' ~ st | join(' / ') ~ ' | ' ~ v ~ ' |'] -%}\n" +
+        "  {%- endif -%}\n" +
+        "{%- endfor -%}\n" +
+        "## Terminali non a riposo\n" +
+        "{%- if ns.rows %}\n\n| Zona | Terminale | Stato | Valore |\n|---|---|---|---|\n{{ ns.rows | join('\\n') }}\n" +
+        "{%- else %}\n\n✅ Tutti i terminali a riposo\n{%- endif -%}",
+    },
+  };
+  return {
+    title: config.title || "Terminali",
+    path: config.path || "terminali",
+    icon: "mdi:resistor",
+    type: "sections",
+    max_columns: 4,
+    header,
+    sections: sections.length
+      ? sections
+      : [{ type: "grid", cards: [{ type: "markdown", content: "Lettura resistenze terminali disattivata: attivala nelle opzioni dell'integrazione (Intervalli di scansione)." }] }],
+  };
+}
+
+class InimAllarmeViewStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    try {
+      return allarmeView(hass, await inimPanel(hass, config), config || {});
+    } catch (err) {
+      return errorView("Allarme", err);
+    }
+  }
+}
+
+class InimTerminaliViewStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    try {
+      return terminaliView(hass, await inimPanel(hass, config), config || {});
+    } catch (err) {
+      return errorView("Terminali", err);
+    }
+  }
+}
+
+class InimPrimeDashboardStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    config = config || {};
+    const shared = { entry_id: config.entry_id };
+    let hasTerminals = true;
+    try {
+      hasTerminals = (await inimPanel(hass, config)).terminals.length > 0;
+    } catch (err) {
+      return { views: [errorView("Inim Prime", err)] };
+    }
+    const views = [{ title: "Allarme", path: "allarme", icon: "mdi:shield-home", strategy: { type: "custom:inim-allarme", ...shared } }];
+    if (hasTerminals) {
+      views.push({
+        title: "Terminali",
+        path: "terminali",
+        icon: "mdi:resistor",
+        strategy: { type: "custom:inim-terminali", ...shared, compact: config.compact },
+      });
+    }
+    return { title: config.title, views };
+  }
+}
+
+for (const [tag, cls] of [
+  ["ll-strategy-view-inim-allarme", InimAllarmeViewStrategy],
+  ["ll-strategy-view-inim-terminali", InimTerminaliViewStrategy],
+  ["ll-strategy-dashboard-inim-prime", InimPrimeDashboardStrategy],
+]) {
+  if (!customElements.get(tag)) customElements.define(tag, cls);
 }
