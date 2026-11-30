@@ -27,6 +27,7 @@ const COLORS = {
 const STATE_LABELS = {
   riposo: "Riposo",
   allarme: "Allarme",
+  aperto: "Aperto",
   corto: "Corto",
   taglio: "Taglio",
   sabotaggio: "Sabotaggio",
@@ -36,6 +37,7 @@ const STATE_LABELS = {
 const STATE_COLORS = {
   riposo: COLORS.ok,
   allarme: COLORS.alarm,
+  aperto: "#e67e22",
   corto: "#c9a800",
   taglio: "#c9a800",
   sabotaggio: "#c9a800",
@@ -165,7 +167,7 @@ class InimZoneGauge extends HTMLElement {
         : "";
     const double = a.zona_2 !== undefined;
     const chips = double ? chip(a.zona, a.stato) + chip(a.zona_2, a.stato_zona_2) : chip("", a.stato);
-    const valueText = !hasValue ? "—" : open ? "aperto" : `${fmt(value, 2)}<span> kΩ</span>`;
+    const valueText = !hasValue ? "—" : open ? "∞<span> kΩ</span>" : `${fmt(value, 2)}<span> kΩ</span>`;
 
     this.shadowRoot.innerHTML = `
       <ha-card class="${compact ? "compact" : ""}">
@@ -308,7 +310,7 @@ function allarmeView(hass, panel, config) {
   if (zones.length) {
     left.push({
       type: "entity-filter",
-      entities: zones.map((z) => ({ entity: z.state, name: friendly(hass, z.state, /^Zone\s+/) })),
+      entities: zones.map((z) => ({ type: "attribute", attribute: "stato", entity: z.state, name: friendly(hass, z.state, /^Zone\s+/) })),
       state_filter: ["on"],
       show_empty: false,
       card: { type: "entities", title: "Zone aperte" },
@@ -323,6 +325,7 @@ function allarmeView(hass, panel, config) {
       entity: z.state,
       name: friendly(hass, z.state, /^Zone\s+/),
       color: "red",
+      state_content: "stato",
       vertical: false,
       grid_options: { columns: 6 },
     });
@@ -428,12 +431,11 @@ function terminaliView(hass, panel, config) {
         `{%- for e in ${list} if states(e) not in ['unknown', 'unavailable'] -%}\n` +
         "  {%- set st = [state_attr(e, 'stato'), state_attr(e, 'stato_zona_2')] | reject('none') | list -%}\n" +
         "  {%- if st | reject('eq', 'riposo') | list | count > 0 -%}\n" +
-        "    {%- set v = 'aperto' if state_attr(e, 'aperto') else states(e) ~ ' kΩ' -%}\n" +
-        "    {%- set ns.rows = ns.rows + ['| ' ~ state_attr(e, 'friendly_name') | replace('Terminali ', '') ~ ' | ' ~ state_attr(e, 'terminale') ~ ' | ' ~ st | join(' / ') ~ ' | ' ~ v ~ ' |'] -%}\n" +
+        "    {%- set ns.rows = ns.rows + ['| ' ~ state_attr(e, 'friendly_name') | replace('Terminali ', '') ~ ' | ' ~ state_attr(e, 'terminale') ~ ' | ' ~ st | unique | join(' / ') ~ ' |'] -%}\n" +
         "  {%- endif -%}\n" +
         "{%- endfor -%}\n" +
         "## Terminali non a riposo\n" +
-        "{%- if ns.rows %}\n\n| Zona | Terminale | Stato | Valore |\n|---|---|---|---|\n{{ ns.rows | join('\\n') }}\n" +
+        "{%- if ns.rows %}\n\n| Zona | Terminale | Stato |\n|---|---|---|\n{{ ns.rows | join('\\n') }}\n" +
         "{%- else %}\n\n✅ Tutti i terminali a riposo\n{%- endif -%}",
     },
   };

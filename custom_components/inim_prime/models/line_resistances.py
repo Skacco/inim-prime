@@ -67,6 +67,7 @@ BALANCE_LABELS: Final[dict[int, str]] = {
 class LineState(str, Enum):
     STANDBY = "riposo"
     ALARM = "allarme"
+    OPEN = "aperto"             # normally closed contact open (or line cut)
     SHORT = "corto"             # tamper: short circuit
     CUT = "taglio"              # tamper: cut / open line
     TAMPER = "sabotaggio"       # double zone without EOL: cut and short look alike
@@ -173,7 +174,8 @@ def line_states(setting: LineSetting, ohm: int) -> tuple[LineState, LineState | 
     s, a = LineState.STANDBY, LineState.ALARM
     match setting.balance:
         case BalanceType.NORMALLY_CLOSED:
-            return (s if ohm < t2 else a), None
+            # the panel reads an open contact and a cut line alike
+            return (s if ohm < t2 else LineState.OPEN), None
         case BalanceType.DOUBLE:
             if ohm < t1:
                 return LineState.SHORT, None

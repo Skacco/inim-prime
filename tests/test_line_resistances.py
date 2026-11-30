@@ -78,7 +78,7 @@ def test_normally_closed():
     nc = _setting(BalanceType.NORMALLY_CLOSED)
     assert line_states(nc, 0) == (LineState.STANDBY, None)
     assert line_states(nc, 120) == (LineState.STANDBY, None)
-    assert line_states(nc, 45000) == (LineState.ALARM, None)
+    assert line_states(nc, 45000) == (LineState.OPEN, None)
 
 
 def test_double_balancing():

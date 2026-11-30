@@ -266,7 +266,7 @@ Per attivarlo: *Configura → Intervalli di scansione → "Intervallo lettura re
 - minimo `5000`: valori più bassi rallentano la lettura delle zone.
 
 Per ogni terminale cablato (centrale ed espansioni) crea, nel dispositivo **Terminali**:
-- un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, `aperto` al fondo scala e, per le zone doppie, `zona_2` e `stato_zona_2`;
+- un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `aperto` per le zone NC, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, `aperto` al fondo scala e, per le zone doppie, `zona_2` e `stato_zona_2`;
 - un sensore diagnostico **Configurazione** con il tipo di bilanciamento, il terminale fisico e le soglie.
 
 Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL (normalmente aperto e singolo bilanciamento risultano `sconosciuto`). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).

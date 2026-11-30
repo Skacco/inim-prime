@@ -18,6 +18,7 @@ UNIT_KOHM = "kΩ"
 _ICONS = {
     LineState.STANDBY: "mdi:check-circle-outline",
     LineState.ALARM: "mdi:alert-circle-outline",
+    LineState.OPEN: "mdi:door-open",
     LineState.SHORT: "mdi:flash-alert",
     LineState.CUT: "mdi:content-cut",
     LineState.TAMPER: "mdi:shield-alert-outline",
@@ -77,7 +78,7 @@ class LineResistanceSensor(
         if not states:
             return "mdi:omega"
         worst = next(
-            (s for s in (LineState.CUT, LineState.SHORT, LineState.TAMPER, LineState.ALARM)
+            (s for s in (LineState.CUT, LineState.SHORT, LineState.TAMPER, LineState.ALARM, LineState.OPEN)
              if s in states),
             LineState.STANDBY,
         )

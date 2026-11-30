@@ -10,6 +10,15 @@ from ..coordinators import InimPrimeZonesUpdateCoordinator
 from ..models.zones import UnifiedZone, UnifiedZoneState
 
 
+_ZONE_STATE_LABELS = {
+    UnifiedZoneState.STANDBY: "Chiuso",
+    UnifiedZoneState.ALARM: "Aperto",
+    UnifiedZoneState.TAMPER: "Sabotaggio",
+    UnifiedZoneState.SHORT_CIRCUIT: "Corto",
+    UnifiedZoneState.UNKNOWN: "Sconosciuto",
+}
+
+
 def create_zone_device_info(
         serial_number: str,
         domain: str = DOMAIN,
@@ -57,9 +66,13 @@ class ZoneStateBinarySensor(
         return None
 
     @property
-    def extra_state_attributes(self) -> dict[str, int]:
-        # The number to write as `id` in the panel's webhook entries.
-        return {"zone_id": self.zone_id}
+    def extra_state_attributes(self) -> dict[str, int | str | None]:
+        # zone_id: the number to write as `id` in the panel's webhook entries.
+        # stato: shown by the generated dashboard instead of on/off, which
+        # Home Assistant words "Acceso/Spento" without a device class.
+        zone = self.coordinator.gateway.get_zone(self.zone_id)
+        state = zone.state if zone else None
+        return {"zone_id": self.zone_id, "stato": _ZONE_STATE_LABELS.get(state)}
 
 
 class ZoneStateSensor(
