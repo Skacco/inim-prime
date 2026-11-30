@@ -130,7 +130,7 @@ class InimZoneGauge extends HTMLElement {
 
     // geometry
     const H = compact ? 170 : 260;
-    const top = 14, bottom = H - 10, barX = 40, barW = compact ? 20 : 26, scaleX = barX + barW + 4;
+    const top = 26, bottom = H - 10, barX = 40, barW = compact ? 20 : 26, scaleX = barX + barW + 4;
     const W = compact ? 110 : 160;
     const y = (k) => bottom - (Math.min(Math.max(k, 0), max) / max) * (bottom - top);
     const labelEvery = compact ? 5 : 2.5;
@@ -158,7 +158,7 @@ class InimZoneGauge extends HTMLElement {
     if (hasValue) {
       const vy = y(value);
       svg += `<line x1="${barX - 6}" x2="${scaleX + (compact ? 38 : 50)}" y1="${vy}" y2="${vy}" stroke="var(--error-color, #db4437)" stroke-width="1.5"/>`;
-      if (value > max) svg += `<path d="M${barX + barW / 2},${top - 9} l-5,7 h10 z" fill="var(--error-color, #db4437)"/>`;
+      if (value > max) svg += `<path d="M${barX + barW / 2},${top - 10} l-5,7 h10 z" fill="var(--error-color, #db4437)"/>`;
     }
 
     const chip = (label, state) =>
@@ -177,7 +177,7 @@ class InimZoneGauge extends HTMLElement {
         </div>
         <div class="body">
           <svg viewBox="0 0 ${W} ${H}" class="gauge" role="img" aria-label="${name}: ${hasValue ? value : "?"} kΩ">
-            <text x="${barX - 20}" y="10" text-anchor="middle" class="axis">kΩ</text>
+            <text x="${barX + barW / 2}" y="9" text-anchor="middle" class="axis">kΩ</text>
             ${svg}
           </svg>
           <div class="side">
