@@ -1,3 +1,12 @@
+## Novità 1.4.0
+
+- **Terminali (Prime Native)**: nuova lettura in tempo reale della resistenza di ogni terminale cablato, centrale ed espansioni, la stessa del "Tempo reale" di Prime/STUDIO. È disattivata di default: si attiva da *Intervalli di scansione* → "Intervallo lettura resistenze terminali" (0 = spento, minimo 5000 ms).
+  - Nuovo dispositivo **Terminali**, con un sensore in kΩ per ogni terminale (con grafico storico) e un sensore diagnostico **Configurazione** con il bilanciamento.
+  - Stato della linea (riposo, allarme, corto, taglio, sabotaggio) ricavato dalle soglie e dal bilanciamento programmati nella centrale. Per le zone doppie c'è lo stato di ciascuna delle due zone.
+  - Bilanciamenti supportati: normalmente chiuso, doppio bilanciamento, zona doppia, zona doppia con EOL. Normalmente aperto e singolo bilanciamento risultano "sconosciuto".
+- **Card `inim-zone-gauge`**: barra colorata come Prime/STUDIO, con soglie, valore attuale e stato. La registra l'integrazione, non va aggiunta tra le risorse.
+- Verificato su Prime120 firmware 4.07. Su altri firmware, se la memoria della centrale non è quella attesa, i sensori non vengono creati e c'è un avviso nel log.
+
 ## Novità 1.3.2
 
 - Fix Prime Native: in alcuni casi lo scenario attivo non veniva riportato correttamente.
