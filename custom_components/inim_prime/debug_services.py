@@ -30,6 +30,7 @@ SERVICE_READ_TERMINALS = "debug_read_terminals"
 SERVICE_WATCH_TERMINALS = "debug_watch_terminals"
 SERVICE_READ_MEMORY = "debug_read_memory"
 SERVICE_MEMORY_DIFF = "debug_memory_diff"
+SERVICE_FIND_BYTES = "debug_find_bytes"
 SERVICE_PRIMELAN_OUTPUTS = "debug_primelan_outputs"
 _SNAPSHOTS: dict[tuple[int, int], bytes] = {}
 
@@ -59,6 +60,15 @@ MEMORY_DIFF_SCHEMA = vol.Schema({
     vol.Optional("snapshot", default = False): cv.boolean,
     vol.Optional("max_changes", default = 200): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 2000)),
 })
+
+FIND_BYTES_SCHEMA = vol.Schema({
+    vol.Optional("address", default = 0x14000000): vol.Coerce(int),
+    vol.Optional("length", default = 0x100000): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 0x800000)),
+    vol.Optional("pattern", default = "10 38 5b 7d b4"): cv.string,
+    vol.Optional("max_matches", default = 20): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 200)),
+})
+_FIND_CHUNK = 1024
+_FIND_CONTEXT = 24
 
 
 def _native_client(hass: HomeAssistant):
@@ -167,6 +177,60 @@ async def _memory_diff(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
     return {"changes": changes}
 
 
+async def _find_bytes(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """Search a memory range for a byte sequence (e.g. the line thresholds).
+
+    Read-only, 1 KiB at a time with the lock taken per read, so the
+    coordinators keep running. Unreadable chunks are skipped and counted.
+    """
+    try:
+        pattern = bytes.fromhex(call.data["pattern"].replace(",", " "))
+    except ValueError as err:
+        raise ServiceValidationError(f"pattern is not hex: {err}") from err
+    if not pattern:
+        raise ServiceValidationError("pattern is empty")
+    client = _native_client(hass)
+    start, length = call.data["address"], call.data["length"]
+    started = time.monotonic()
+    matches: list[dict] = []
+    unreadable = 0
+    tail = b""          # end of the previous chunk, for matches across chunks
+    tail_address = start
+    for offset in range(0, length, _FIND_CHUNK):
+        size = min(_FIND_CHUNK, length - offset)
+        try:
+            async with client._lock:
+                chunk = await client._protocol.read_memory(start + offset, size)
+        except Exception:  # noqa: BLE001 - an unreadable area is not an error here
+            unreadable += 1
+            tail, tail_address = b"", start + offset + size
+            continue
+        data = tail + chunk
+        base = tail_address
+        i = data.find(pattern)
+        while i != -1:
+            # a match fully inside the previous tail was already reported
+            if i + len(pattern) > len(tail):
+                address = base + i
+                matches.append({
+                    "address": address,
+                    "address_hex": hex(address),
+                    "bytes": data[i:i + _FIND_CONTEXT].hex(" "),
+                })
+                if len(matches) >= call.data["max_matches"]:
+                    return {
+                        "matches": matches, "truncated": True, "unreadable_chunks": unreadable,
+                        "seconds": round(time.monotonic() - started, 1),
+                    }
+            i = data.find(pattern, i + 1)
+        keep = min(len(data), max(len(pattern) - 1, _FIND_CONTEXT))
+        tail, tail_address = data[-keep:], base + len(data) - keep
+    return {
+        "matches": matches, "truncated": False, "unreadable_chunks": unreadable,
+        "seconds": round(time.monotonic() - started, 1),
+    }
+
+
 def _primelan_client(hass: HomeAssistant):
     for entry in hass.config_entries.async_loaded_entries(DOMAIN):
         gateway = getattr(entry.runtime_data, "gateway", None)
@@ -200,6 +264,7 @@ def async_register(hass: HomeAssistant) -> None:
         (SERVICE_WATCH_TERMINALS, _watch_terminals, WATCH_TERMINALS_SCHEMA),
         (SERVICE_READ_MEMORY, _read_memory, READ_MEMORY_SCHEMA),
         (SERVICE_MEMORY_DIFF, _memory_diff, MEMORY_DIFF_SCHEMA),
+        (SERVICE_FIND_BYTES, _find_bytes, FIND_BYTES_SCHEMA),
         (SERVICE_PRIMELAN_OUTPUTS, _primelan_outputs, vol.Schema({})),
     ):
         async def _handler(call: ServiceCall, _h = handler) -> ServiceResponse:
