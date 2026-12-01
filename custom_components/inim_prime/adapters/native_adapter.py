@@ -37,7 +37,7 @@ from inim.prime.native.models.terminals import (
     Terminal as NativeTerminal,
 )
 from ..models.timers import UnifiedTimer
-from inim.prime.native.models.line_resistances import TerminalLine, terminal_location
+from inim.prime.native.models.line_resistances import TerminalLine, line_settings_base, terminal_location
 from inim.prime.native.models.thermostats import Thermostat as UnifiedThermostat, thermostat_name
 from inim.prime.native.operations.terminals.get_terminal_resistances import (
     get_line_settings,
@@ -716,7 +716,10 @@ class NativeAdapter:
             if terminal_location(zone.terminal_id) is None:
                 continue
             zone_ids_by_terminal.setdefault(zone.terminal_id, []).append(zone.zone_id)
-        settings = await get_line_settings(self._read_memory, zone_ids_by_terminal)
+        settings = await get_line_settings(
+            self._read_memory, zone_ids_by_terminal,
+            line_settings_base(getattr(self._client, "_firmware", None)),
+        )
         for terminal_id in zone_ids_by_terminal.keys() - settings.keys():
             _LOGGER.debug("Line settings of terminal %s not recognised", terminal_id)
         return {

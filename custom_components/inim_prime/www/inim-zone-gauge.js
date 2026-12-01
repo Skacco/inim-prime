@@ -468,6 +468,64 @@ function terminaliView(hass, panel, config) {
   };
 }
 
+function usciteView(hass, panel, config) {
+  const outputs = panel.outputs || [];
+  const shutters = panel.shutters || [];
+  const sections = [];
+  if (outputs.length) {
+    sections.push({
+      type: "grid",
+      column_span: 2,
+      cards: [
+        { type: "heading", heading: "Uscite", icon: "mdi:toggle-switch-outline" },
+        ...outputs.map((o) => ({
+          type: "tile",
+          entity: o.entity,
+          name: o.name || undefined,
+          tap_action: { action: "toggle" },
+          grid_options: { columns: 6 },
+        })),
+      ],
+    });
+  }
+  if (shutters.length) {
+    sections.push({
+      type: "grid",
+      column_span: 2,
+      cards: [
+        { type: "heading", heading: "Tapparelle", icon: "mdi:window-shutter" },
+        ...shutters.map((sh) => ({
+          type: "tile",
+          entity: sh.entity,
+          name: sh.name || undefined,
+          features: [{ type: "cover-open-close" }],
+          grid_options: { columns: 6 },
+        })),
+      ],
+    });
+  }
+  return {
+    title: config.title || "Uscite",
+    path: config.path || "uscite",
+    icon: "mdi:toggle-switch-outline",
+    type: "sections",
+    max_columns: 4,
+    sections: sections.length
+      ? sections
+      : [{ type: "grid", cards: [{ type: "markdown", content: "Nessuna uscita disponibile." }] }],
+  };
+}
+
+class InimUsciteViewStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    try {
+      return usciteView(hass, await inimPanel(hass, config), config || {});
+    } catch (err) {
+      return errorView("Uscite", err);
+    }
+  }
+}
+
 class InimAllarmeViewStrategy extends HTMLElement {
   static async generate(config, hass) {
     try {
@@ -493,12 +551,18 @@ class InimPrimeDashboardStrategy extends HTMLElement {
     config = config || {};
     const shared = { entry_id: config.entry_id };
     let hasTerminals = true;
+    let hasOutputs = true;
     try {
-      hasTerminals = (await inimPanel(hass, config)).terminals.length > 0;
+      const panel = await inimPanel(hass, config);
+      hasTerminals = panel.terminals.length > 0;
+      hasOutputs = (panel.outputs || []).length + (panel.shutters || []).length > 0;
     } catch (err) {
       return { views: [errorView("Inim Prime", err)] };
     }
     const views = [{ title: "Allarme", path: "allarme", icon: "mdi:shield-home", strategy: { type: "custom:inim-allarme", ...shared } }];
+    if (hasOutputs) {
+      views.push({ title: "Uscite", path: "uscite", icon: "mdi:toggle-switch-outline", strategy: { type: "custom:inim-uscite", ...shared } });
+    }
     if (hasTerminals) {
       views.push({
         title: "Terminali",
@@ -514,6 +578,7 @@ class InimPrimeDashboardStrategy extends HTMLElement {
 for (const [tag, cls] of [
   ["ll-strategy-view-inim-allarme", InimAllarmeViewStrategy],
   ["ll-strategy-view-inim-terminali", InimTerminaliViewStrategy],
+  ["ll-strategy-view-inim-uscite", InimUsciteViewStrategy],
   ["ll-strategy-dashboard-inim-prime", InimPrimeDashboardStrategy],
 ]) {
   if (!customElements.get(tag)) customElements.define(tag, cls);
