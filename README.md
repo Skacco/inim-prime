@@ -10,7 +10,7 @@
 > strategy:
 >   type: custom:inim-prime
 > ```
-> Home Assistant crea da solo la plancia con pannello allarme, zone, guasti, registro eventi e, se attiva, la vista dei terminali in kΩ. Si aggiorna da sola quando cambiano zone o nomi. → [Istruzioni passo passo](#plancia-automatica)
+> Home Assistant crea da solo la plancia con pannello allarme, zone, guasti, registro eventi e, se attiva, la vista dei terminali in kΩ. Si aggiorna da sola quando cambiano zone o nomi. → [Istruzioni passo passo](https://github.com/Skacco/inim-prime#plancia-automatica)
 
 # Introduzione
 Questa integrazione personalizzata permette a Home Assistant di comunicare con le centrali di allarme **Inim Prime** e **Inim SmartLiving**.
