@@ -285,6 +285,9 @@
       "reconfigure_successful": "The INIM Prime panel was reconfigured successfully.",
       "reconfigure_successful_port_closed": "The INIM Prime panel was reconfigured successfully. Native port check passed: port {port} cannot be reached from the Internet.",
       "smartliving_other_panel": "A different panel answers at that address."
+    },
+    "create_entry": {
+      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
     }
   },
   "options": {
@@ -456,6 +459,9 @@
     "error": {
       "alarm_pin_not_numeric": "The PIN can only contain digits: the PIN panel only has a numeric keypad.",
       "line_resistances_too_low": "At least 5000 ms (or 0 to turn it off)."
+    },
+    "create_entry": {
+      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
     }
   },
   "services": {

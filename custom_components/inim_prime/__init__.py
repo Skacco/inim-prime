@@ -5,6 +5,7 @@ from datetime import timedelta
 
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import ConfigEntryError, ConfigEntryNotReady
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers.device_registry import DeviceEntry
 from homeassistant.helpers import entity_registry as er
@@ -143,6 +144,24 @@ def _build_gateway(data: InimPrimeConfigData) -> InimPrimeGateway:
         primelan_adapter = PrimelanAdapter(primelan_client)
 
     return InimPrimeGateway(native = native_adapter, primelan = primelan_adapter)
+
+
+CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+
+async def async_setup(hass: HomeAssistant, config: dict) -> bool:
+    """Register the card and the dashboard strategies as early as possible.
+
+    The browser loads the extra JS only with the page: registered at the end of
+    the entry setup (after the panel probes) it could come after Home Assistant
+    already served the frontend, and a plancia with ``custom:inim-prime`` then
+    failed with "Timeout waiting for strategy element" until a page reload.
+    """
+    from .frontend_card import async_register_card
+    from .websocket import async_register as async_register_websocket
+    await async_register_card(hass)
+    async_register_websocket(hass)
+    return True
 
 
 async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) -> bool:

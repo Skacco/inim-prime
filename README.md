@@ -300,6 +300,9 @@ L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere
    ```
 5. **Salva** e chiudi l'editor.
 
+> [!NOTE]
+> Se compare *"Timeout waiting for strategy element ll-strategy-dashboard-inim-prime"*, ricarica la pagina del browser (o chiudi e riapri l'app). Succede solo se la pagina era già aperta quando l'integrazione è stata installata o Home Assistant è stato riavviato: il browser non ha ancora caricato la plancia.
+
 ### Cosa contiene
 La plancia ha fino a quattro viste, che trovi come icone in alto.
 
@@ -326,6 +329,8 @@ La plancia ha fino a quattro viste, che trovi come icone in alto.
 #### Vista Termostati (🌡️, solo se la centrale ha termostati)
 - **Temperature**: una tile per ogni termostato con la temperatura attuale.
 - **Ultime 24 ore**: il grafico delle temperature di tutti i termostati.
+
+<img width="900" alt="Plancia automatica, vista Termostati" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-termostati.png" />
 
 #### Vista Terminali (〰️, solo con la lettura delle resistenze attiva)
 

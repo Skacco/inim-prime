@@ -1,5 +1,7 @@
 ## Novità 1.4.1
 
+- Alla fine dell'installazione e dopo «💾 Salva ed esci» nelle opzioni compare un promemoria su come creare la plancia automatica, con le due righe da incollare.
+- **Plancia automatica**: viene registrata appena Home Assistant carica l'integrazione, prima dei controlli sulla centrale; così si evita l'errore *"Timeout waiting for strategy element"* dopo un riavvio.
 - **Plancia automatica, nuova vista Uscite**: tutte le uscite in ordine alfabetico (un tocco per accendere o spegnere) e le tapparelle (apri / chiudi / stop). Compare solo se la centrale ne ha; si può aggiungere anche a una plancia esistente con `custom:inim-uscite`.
 - **Plancia automatica, nuova vista Termostati**: la temperatura di ogni termostato e il grafico delle ultime 24 ore. Compare solo se la centrale ha termostati (`custom:inim-termostati`).
 - **Terminali con firmware 5**: la lettura delle resistenze ora trova soglie e bilanciamento anche sulle centrali con firmware 5.x (prima i sensori non venivano creati).
