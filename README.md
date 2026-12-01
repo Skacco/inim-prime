@@ -293,6 +293,15 @@ Se la centrale ha un ricevitore radio **BS200**, per ogni rilevatore radio assoc
 
 Negli attributi ci sono il seriale e il modello del rilevatore (UT100, MC300, DT200T…). I valori si leggono ogni 5 minuti, con poche letture brevi. Compaiono da soli, senza opzioni da attivare. Verificato con rilevatori radio sul firmware 5.00; sul 4.07 è verificata la posizione della tabella dei rilevatori, ma non ancora con un rilevatore vero.
 
+Card singola, se vuoi metterla in una tua plancia (registrata dall'integrazione, nessuna risorsa da aggiungere):
+```yaml
+type: custom:inim-radio-card
+field: sensor.radio_poggiolo_est_campo_radio      # obbligatorio: il sensore "campo radio"
+battery: sensor.radio_poggiolo_est_batteria       # facoltativo: il sensore "batteria"
+name: Poggiolo est                                # facoltativo: di default il nome della zona
+```
+Mostra segnale (7 barre e Debole / Scarso / Buono / Ottimo) e batteria, colorati in verde, arancione o rosso; l'icona prende il colore del peggiore dei due. Un tocco sulla batteria apre il sensore della batteria, sul resto della card quello del campo radio.
+
 ## Plancia automatica
 L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere entità né scrivere card: la plancia legge le entità dell'integrazione ogni volta che la apri, quindi resta aggiornata se aggiungi zone o espansioni o se rinomini qualcosa.
 
@@ -334,7 +343,7 @@ La plancia ha fino a cinque viste, che trovi come icone in alto.
 <img width="850" alt="Plancia automatica, vista Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-uscite.png" />
 
 #### Vista Radio (📡, solo se ci sono rilevatori radio)
-Una card per rilevatore, con nome della zona, modello, **campo radio** (7 barre, come il "x/7" di Prime/STUDIO) e **batteria**. Verde se il valore è buono, arancione se è basso (campo 3, batteria fino al 40%), rosso se è critico (campo 0–2, batteria fino al 20%). La card si può usare anche da sola: `custom:inim-radio-card` con `field` (sensore del campo) e `battery`.
+Una card per rilevatore con nome della zona, modello, **segnale** (7 barre, come il "x/7" di Prime/STUDIO) e **batteria**: verde se il valore è buono, arancione se è basso (segnale 3, batteria fino al 40%), rosso se è critico (segnale 0–2, batteria fino al 20%). La stessa card si può usare da sola ([vedi sopra](#radio-solo-prime-native)).
 
 #### Vista Termostati (🌡️, solo se la centrale ha termostati)
 - **Temperature**: una tile per ogni termostato con la temperatura attuale.
