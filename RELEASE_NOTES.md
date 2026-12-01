@@ -7,7 +7,7 @@
 > ```
 > Home Assistant costruisce da solo la vista **Allarme** e, se la lettura delle resistenze è attiva, la vista **Terminali**. Istruzioni passo passo nel [README](https://github.com/Skacco/inim-prime#plancia-automatica).
 
-- **Plancia automatica**: con `strategy: type: custom:inim-prime` Home Assistant genera da solo la plancia dell'allarme e la tiene aggiornata quando cambiano zone, terminali o nomi (istruzioni nel README).
+- **Plancia automatica**: con la strategia `custom:inim-prime` (vedi sopra) Home Assistant genera da solo la plancia dell'allarme e la tiene aggiornata quando cambiano zone, terminali o nomi (istruzioni nel README).
   - Vista **Allarme**: pannello con le modalità (lampeggia quando è inserito, se è installato card-mod), scenario attivo, tensione, zone escluse, memorie allarme, "Riattiva tutte le zone", zone aperte, tutte le zone, guasti, registro eventi.
   - Vista **Terminali**, solo se la lettura delle resistenze è attiva: tabella dei terminali non a riposo e una card per terminale, divise per centrale ed espansioni.
   - Le due viste si possono aggiungere anche a una plancia esistente (`custom:inim-allarme`, `custom:inim-terminali`).
