@@ -311,7 +311,7 @@ L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere
 > Se compare *"Timeout waiting for strategy element ll-strategy-dashboard-inim-prime"*, ricarica la pagina del browser (o chiudi e riapri l'app). Succede solo se la pagina era già aperta quando l'integrazione è stata installata o Home Assistant è stato riavviato: il browser non ha ancora caricato la plancia.
 
 ### Cosa contiene
-La plancia ha fino a quattro viste, che trovi come icone in alto.
+La plancia ha fino a cinque viste, che trovi come icone in alto.
 
 #### Vista Allarme (🛡️, sempre presente)
 
@@ -332,6 +332,9 @@ La plancia ha fino a quattro viste, che trovi come icone in alto.
 - **Tapparelle**: una tile per ogni modulo tapparella, con i pulsanti apri / chiudi / stop.
 
 <img width="850" alt="Plancia automatica, vista Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-uscite.png" />
+
+#### Vista Radio (📡, solo se ci sono rilevatori radio)
+Per ogni rilevatore due tile: **campo** (0–7) e **batteria** (%). L'icona è verde se il valore è buono, arancione se è basso (campo 3, batteria fino al 40%), rossa se è critico (campo 0–2, batteria fino al 20%); il colore richiede card-mod.
 
 #### Vista Termostati (🌡️, solo se la centrale ha termostati)
 - **Temperature**: una tile per ogni termostato con la temperatura attuale.
@@ -366,7 +369,7 @@ Nell'editor di configurazione grezza della tua plancia aggiungi, tra le altre vi
 ```yaml
 views:
   - strategy:
-      type: custom:inim-allarme      # oppure custom:inim-uscite, custom:inim-termostati, custom:inim-terminali
+      type: custom:inim-allarme      # oppure custom:inim-uscite, custom:inim-radio, custom:inim-termostati, custom:inim-terminali
 ```
 
 ### Opzioni (facoltative)

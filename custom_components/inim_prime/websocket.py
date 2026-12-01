@@ -1,5 +1,5 @@
 """Websocket command for the dashboard strategies (inim-prime, inim-allarme,
-inim-terminali, inim-uscite, inim-termostati): which entity plays which part, found by unique id, so the
+inim-terminali, inim-uscite, inim-termostati, inim-radio): which entity plays which part, found by unique id, so the
 generated dashboards keep working when entities are renamed."""
 from __future__ import annotations
 
@@ -35,6 +35,7 @@ _LINE = re.compile(r"^line_(\d+)(_config)?$")
 _OUTPUT = re.compile(r"^output_(\d+)$")
 _SHUTTER = re.compile(r"^shutter_(\d+)$")
 _THERMOSTAT = re.compile(r"^thermostat_(\d+)$")
+_RADIO = re.compile(r"^radio_(\d+)_(field|battery)$")
 _FAULT_PREFIX = "panel_system_fault_"
 
 
@@ -57,6 +58,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     outputs: dict[int, dict] = {}
     shutters: dict[int, dict] = {}
     thermostats: dict[int, dict] = {}
+    radio: dict[int, dict] = {}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
@@ -76,6 +78,13 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
                 "output_id": int(match[1]), "entity": entity.entity_id,
                 "name": entity.name or entity.original_name,
             }
+        elif match := _RADIO.match(key):
+            device = radio.setdefault(int(match[1]), {"terminal_id": int(match[1])})
+            device[match[2]] = entity.entity_id
+            if match[2] == "field":
+                # "POGGIOLO EST campo radio" -> "POGGIOLO EST"
+                name = entity.name or entity.original_name or ""
+                device["name"] = name.removesuffix(" campo radio")
         elif match := _THERMOSTAT.match(key):
             thermostats[int(match[1])] = {
                 "index": int(match[1]), "entity": entity.entity_id,
@@ -99,6 +108,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         "outputs": [outputs[k] for k in sorted(outputs)],
         "shutters": [shutters[k] for k in sorted(shutters)],
         "thermostats": [thermostats[k] for k in sorted(thermostats)],
+        "radio": [radio[k] for k in sorted(radio) if "field" in radio[k]],
     }
 
 

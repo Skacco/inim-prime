@@ -563,6 +563,56 @@ function termostatiView(hass, panel, config) {
   };
 }
 
+// tile icon colour from the value (card-mod): red / orange / green
+const COLOR_BY = (entity, red, orange) => `
+ha-card {
+  {% set v = states('${entity}') | int(-1) %}
+  --tile-color: {{ 'var(--disabled-color)' if v < 0 else ('var(--red-color)' if v <= ${red} else ('var(--orange-color)' if v <= ${orange} else 'var(--green-color)')) }} !important;
+}`;
+
+function radioView(hass, panel, config) {
+  const devices = [...(panel.radio || [])].sort((a, b) =>
+    (a.name || "").localeCompare(b.name || "", "it", { numeric: true, sensitivity: "base" }));
+  const cards = [{ type: "heading", heading: "Rilevatori radio", icon: "mdi:access-point" }];
+  for (const d of devices) {
+    cards.push({
+      type: "tile",
+      entity: d.field,
+      name: d.name ? `${d.name} · campo` : undefined,
+      icon: "mdi:signal",
+      grid_options: { columns: 6 },
+      card_mod: { style: COLOR_BY(d.field, 2, 3) },          // 0-2 red, 3 orange, 4-7 green
+    });
+    if (d.battery) {
+      cards.push({
+        type: "tile",
+        entity: d.battery,
+        name: d.name ? `${d.name} · batteria` : undefined,
+        grid_options: { columns: 6 },
+        card_mod: { style: COLOR_BY(d.battery, 20, 40) },    // <=20% red, <=40% orange
+      });
+    }
+  }
+  return {
+    title: config.title || "Radio",
+    path: config.path || "radio",
+    icon: "mdi:access-point",
+    type: "sections",
+    max_columns: 4,
+    sections: [{ type: "grid", column_span: 2, cards: devices.length ? cards : [{ type: "markdown", content: "Nessun rilevatore radio." }] }],
+  };
+}
+
+class InimRadioViewStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    try {
+      return radioView(hass, await inimPanel(hass, config), config || {});
+    } catch (err) {
+      return errorView("Radio", err);
+    }
+  }
+}
+
 class InimTermostatiViewStrategy extends HTMLElement {
   static async generate(config, hass) {
     try {
@@ -610,17 +660,22 @@ class InimPrimeDashboardStrategy extends HTMLElement {
     let hasTerminals = true;
     let hasOutputs = true;
     let hasThermostats = true;
+    let hasRadio = true;
     try {
       const panel = await inimPanel(hass, config);
       hasTerminals = panel.terminals.length > 0;
       hasOutputs = (panel.outputs || []).length + (panel.shutters || []).length > 0;
       hasThermostats = (panel.thermostats || []).length > 0;
+      hasRadio = (panel.radio || []).length > 0;
     } catch (err) {
       return { views: [errorView("Inim Prime", err)] };
     }
     const views = [{ title: "Allarme", path: "allarme", icon: "mdi:shield-home", strategy: { type: "custom:inim-allarme", ...shared } }];
     if (hasOutputs) {
       views.push({ title: "Uscite", path: "uscite", icon: "mdi:toggle-switch-outline", strategy: { type: "custom:inim-uscite", ...shared } });
+    }
+    if (hasRadio) {
+      views.push({ title: "Radio", path: "radio", icon: "mdi:access-point", strategy: { type: "custom:inim-radio", ...shared } });
     }
     if (hasThermostats) {
       views.push({ title: "Termostati", path: "termostati", icon: "mdi:thermometer", strategy: { type: "custom:inim-termostati", ...shared } });
@@ -642,6 +697,7 @@ for (const [tag, cls] of [
   ["ll-strategy-view-inim-terminali", InimTerminaliViewStrategy],
   ["ll-strategy-view-inim-uscite", InimUsciteViewStrategy],
   ["ll-strategy-view-inim-termostati", InimTermostatiViewStrategy],
+  ["ll-strategy-view-inim-radio", InimRadioViewStrategy],
   ["ll-strategy-dashboard-inim-prime", InimPrimeDashboardStrategy],
 ]) {
   if (!customElements.get(tag)) customElements.define(tag, cls);
