@@ -1,5 +1,5 @@
 """Websocket command for the dashboard strategies (inim-prime, inim-allarme,
-inim-terminali, inim-uscite): which entity plays which part, found by unique id, so the
+inim-terminali, inim-uscite, inim-termostati): which entity plays which part, found by unique id, so the
 generated dashboards keep working when entities are renamed."""
 from __future__ import annotations
 
@@ -34,6 +34,7 @@ _ZONE = re.compile(r"^zone_(\d+)_(triggered|esclusione|alarm_memory)$")
 _LINE = re.compile(r"^line_(\d+)(_config)?$")
 _OUTPUT = re.compile(r"^output_(\d+)$")
 _SHUTTER = re.compile(r"^shutter_(\d+)$")
+_THERMOSTAT = re.compile(r"^thermostat_(\d+)$")
 _FAULT_PREFIX = "panel_system_fault_"
 
 
@@ -55,6 +56,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     lines: dict[int, dict] = {}
     outputs: dict[int, dict] = {}
     shutters: dict[int, dict] = {}
+    thermostats: dict[int, dict] = {}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
@@ -74,6 +76,11 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
                 "output_id": int(match[1]), "entity": entity.entity_id,
                 "name": entity.name or entity.original_name,
             }
+        elif match := _THERMOSTAT.match(key):
+            thermostats[int(match[1])] = {
+                "index": int(match[1]), "entity": entity.entity_id,
+                "name": entity.name or entity.original_name,
+            }
         elif match := _SHUTTER.match(key):
             shutters[int(match[1])] = {
                 "module": int(match[1]), "entity": entity.entity_id,
@@ -91,6 +98,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         "terminals": [lines[k] for k in sorted(lines) if "resistance" in lines[k]],
         "outputs": [outputs[k] for k in sorted(outputs)],
         "shutters": [shutters[k] for k in sorted(shutters)],
+        "thermostats": [thermostats[k] for k in sorted(thermostats)],
     }
 
 
