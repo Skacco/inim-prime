@@ -275,14 +275,16 @@ function allarmeView(hass, panel, config) {
   const p = panel.panel;
   const zones = panel.zones;
   const left = [{ type: "heading", heading: "Allarme", icon: "mdi:shield-home" }];
-  if (p.alarm_panel) {
+  // the PIN-protected panel, when configured, so the dashboard asks for the PIN
+  const alarm = p.alarm_panel_pin || p.alarm_panel;
+  if (alarm) {
     left.push({
       type: "tile",
-      entity: p.alarm_panel,
+      entity: alarm,
       name: "Allarme",
       grid_options: { columns: "full" },
-      features: [{ type: "alarm-modes", modes: alarmModes(hass, p.alarm_panel) }],
-      card_mod: { style: BLINK(p.alarm_panel) },
+      features: [{ type: "alarm-modes", modes: alarmModes(hass, alarm) }],
+      card_mod: { style: BLINK(alarm) },
     });
   }
   const tile = (entity, name, extra = {}) => (entity ? [{ type: "tile", entity, name, grid_options: { columns: 6 }, ...extra }] : []);

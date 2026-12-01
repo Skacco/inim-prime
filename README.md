@@ -306,7 +306,7 @@ La plancia ha due viste, che trovi come icone in alto.
 #### Vista Allarme (🛡️, sempre presente)
 | Riquadro | Cosa mostra |
 |---|---|
-| **Allarme** | Stato della centrale e pulsanti per inserire nelle modalità che supporta (casa, totale, notte…) e disinserire. Se è installato card-mod, il riquadro lampeggia in rosso quando l'impianto è inserito. |
+| **Allarme** | Stato della centrale e pulsanti per inserire nelle modalità che supporta (casa, totale, notte…) e disinserire. Se hai attivato il [pannello con PIN](#pannello-allarme-con-pin-facoltativo-per-un-tablet-a-parete), la plancia usa quello e chiede il PIN. Se è installato card-mod, il riquadro lampeggia in rosso quando l'impianto è inserito. |
 | **Scenario attivo, Tensione, Zone escluse, Memorie allarme** | I valori principali della centrale a colpo d'occhio. |
 | **Riattiva tutte le zone** | Annulla tutte le esclusioni, con richiesta di conferma. |
 | **Zone aperte** | Solo le zone aperte in questo momento; il riquadro sparisce quando è tutto chiuso. |
@@ -454,7 +454,7 @@ Poi clicca `Open the panel`.
 La prima cosa da fare, se non l'hai già fatto, è copiare la configurazione della centrale.
 Scarica la configurazione attuale cliccando sull'icona `Download` in alto a sinistra:
 
-<img width="634" height="113" alt="img02" src="https://github.com/user-attachments/assets/14a5bdee-61f4-4811-a8a0-f3a0932b18a2" />
+<img width="634" alt="img02" src="https://github.com/user-attachments/assets/14a5bdee-61f4-4811-a8a0-f3a0932b18a2" />
 
 Al termine clicca `Save`, scegli un nome e `OK`.
 In caso di problemi potrai ripristinare aprendo (`Open`) la configurazione salvata e premendo l'icona `Upload`.
@@ -462,31 +462,31 @@ In caso di problemi potrai ripristinare aprendo (`Open`) la configurazione salva
 ### Controlla le impostazioni di rete
 Dopo il backup, clicca `Control panel parameters` nel pannello di sinistra:
 
-<img width="265" height="603" alt="img03" src="https://github.com/user-attachments/assets/6f3d5703-8dd9-416a-8562-cd8c72a93674" />
+<img width="265" alt="img03" src="https://github.com/user-attachments/assets/6f3d5703-8dd9-416a-8562-cd8c72a93674" />
 
 Poi `IP connection parameters`:
 
-<img width="693" height="83" alt="img04" src="https://github.com/user-attachments/assets/283bb9bc-3dec-4172-b275-bf16d8bb2944" />
+<img width="693" alt="img04" src="https://github.com/user-attachments/assets/283bb9bc-3dec-4172-b275-bf16d8bb2944" />
 
 Controlla se è attivo `Obtain an IP address automatically`.
 Se è attivo, la centrale usa parametri ottenuti dal DHCP: in Home Assistant serve un IP statico (o almeno un hostname). Se vuoi tenere il DHCP, riserva un IP statico per la centrale sul tuo server DHCP (di solito il router). Se preferisci disabilitare il DHCP, imposta i parametri e annota l'indirizzo IP, che userai nella configurazione dell'integrazione.
 Dopo le modifiche, carica la configurazione aggiornata con `Upload`:
 
-<img width="557" height="99" alt="img05" src="https://github.com/user-attachments/assets/cbf3c2b3-b2b0-44d0-8ddf-d0ca6fd3612c" />
+<img width="557" alt="img05" src="https://github.com/user-attachments/assets/cbf3c2b3-b2b0-44d0-8ddf-d0ca6fd3612c" />
 
 ### Aggiorna il firmware
 Consigliato aggiornare il firmware della centrale, cliccando qui (in alto a destra):
 
-<img width="112" height="102" alt="img06" src="https://github.com/user-attachments/assets/79168438-cfd7-42e8-93f4-d3dfaf3d19d9" />
+<img width="112" alt="img06" src="https://github.com/user-attachments/assets/79168438-cfd7-42e8-93f4-d3dfaf3d19d9" />
 
 ### Configura PrimeLAN (solo per la modalità PrimeLAN)
 A centrale aggiornata, clicca `PrimeLAN settings` nel pannello di sinistra:
 
-<img width="298" height="603" alt="img07" src="https://github.com/user-attachments/assets/1d949b2c-cdca-49a8-b6c6-d9b8feb2ed98" />
+<img width="298" alt="img07" src="https://github.com/user-attachments/assets/1d949b2c-cdca-49a8-b6c6-d9b8feb2ed98" />
 
 Prima di operare, carica la configurazione attuale con l'icona di download in alto a sinistra (può volerci un po'), poi clicca `Web API` in alto a destra:
 
-<img width="915" height="964" alt="img09" src="https://github.com/user-attachments/assets/c6742134-35d5-4fe2-b3bb-e82b51f3140d" />
+<img width="915" alt="img09" src="https://github.com/user-attachments/assets/c6742134-35d5-4fe2-b3bb-e82b51f3140d" />
 
 Attiva `API HTTP/HTTPS enable`, poi `Generates` per creare una nuova API Key.
 La API Key ti servirà nella configurazione di Home Assistant. Dà accesso a gran parte delle funzioni della centrale: se pensi sia compromessa, rigenerala (ricordandoti di ricaricare la configurazione dopo).
@@ -496,7 +496,7 @@ L'opzione `Not allow disalarm` è a tua scelta: se attiva, alcune operazioni fal
 Al termine clicca `Upload` per caricare la nuova configurazione.
 
 # Crediti
-Questo progetto nasce dal lavoro di [Pitscheider](https://github.com/Pitscheider/ha-inim-prime) (GPL-3.0), autore dell'integrazione originale e della [libreria di comunicazione](https://github.com/Pitscheider/inim_prime_api) con la centrale Prime.
+Questo progetto nasce dal lavoro di [Pitscheider](https://github.com/Pitscheider) (GPL-3.0), autore della libreria di comunicazione originale con la centrale Prime.
 
 # Marchi
 INIM e Inim Prime sono marchi o marchi registrati di INIM Electronics S.r.l.
