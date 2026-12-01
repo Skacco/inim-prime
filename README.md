@@ -301,9 +301,11 @@ L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere
 5. **Salva** e chiudi l'editor.
 
 ### Cosa contiene
-La plancia ha fino a tre viste, che trovi come icone in alto.
+La plancia ha fino a quattro viste, che trovi come icone in alto.
 
 #### Vista Allarme (🛡️, sempre presente)
+
+<img width="900" alt="Plancia automatica, vista Allarme" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-allarme.png" />
 | Riquadro | Cosa mostra |
 |---|---|
 | **Allarme** | Stato della centrale e pulsanti per inserire nelle modalità che supporta (casa, totale, notte…) e disinserire. Se hai attivato il [pannello con PIN](#pannello-allarme-con-pin-facoltativo-per-un-tablet-a-parete), la plancia usa quello e chiede il PIN. Se è installato card-mod, il riquadro lampeggia in rosso quando l'impianto è inserito. |
@@ -316,10 +318,18 @@ La plancia ha fino a tre viste, che trovi come icone in alto.
 | **Zone escluse** | Le zone escluse, con l'interruttore per riattivarle una per una; altrimenti "Nessuna zona esclusa". |
 
 #### Vista Uscite (🔘, solo se la centrale ha uscite o tapparelle)
-- **Uscite**: una tile per ogni uscita; un tocco la accende o la spegne.
+- **Uscite**: una tile per ogni uscita, in ordine alfabetico (così "Apri sala 1/2", "Apri sala 1/4"… stanno vicine); un tocco la accende o la spegne.
 - **Tapparelle**: una tile per ogni modulo tapparella, con i pulsanti apri / chiudi / stop.
 
+<img width="850" alt="Plancia automatica, vista Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-uscite.png" />
+
+#### Vista Termostati (🌡️, solo se la centrale ha termostati)
+- **Temperature**: una tile per ogni termostato con la temperatura attuale.
+- **Ultime 24 ore**: il grafico delle temperature di tutti i termostati.
+
 #### Vista Terminali (〰️, solo con la lettura delle resistenze attiva)
+
+<img width="900" alt="Plancia automatica, vista Terminali" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-terminali.png" />
 In alto la tabella **Terminali non a riposo**: zona, terminale fisico e stato di ogni linea che non è a riposo (scuri e finestre aperti, volumetrici in allarme, corti, tagli). Se è tutto a posto c'è "✅ Tutti i terminali a riposo".
 
 Sotto, una card per ogni terminale, raggruppate per **Centrale** ed **Espansione 01, 02…** nell'ordine dei morsetti. Ogni card è la barra del "Tempo reale" di Prime/STUDIO:
@@ -344,7 +354,7 @@ Nell'editor di configurazione grezza della tua plancia aggiungi, tra le altre vi
 ```yaml
 views:
   - strategy:
-      type: custom:inim-allarme      # oppure custom:inim-uscite, custom:inim-terminali
+      type: custom:inim-allarme      # oppure custom:inim-uscite, custom:inim-termostati, custom:inim-terminali
 ```
 
 ### Opzioni (facoltative)

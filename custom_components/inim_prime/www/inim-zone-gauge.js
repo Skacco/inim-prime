@@ -468,9 +468,13 @@ function terminaliView(hass, panel, config) {
   };
 }
 
+// by name, so "Apri sala 1/2", "Apri sala 1/4"… and "Chiudi zip …" end up next to each other
+const byName = (hass) => (a, b) =>
+  (a.name || friendly(hass, a.entity)).localeCompare(b.name || friendly(hass, b.entity), "it", { numeric: true, sensitivity: "base" });
+
 function usciteView(hass, panel, config) {
-  const outputs = panel.outputs || [];
-  const shutters = panel.shutters || [];
+  const outputs = [...(panel.outputs || [])].sort(byName(hass));
+  const shutters = [...(panel.shutters || [])].sort(byName(hass));
   const sections = [];
   if (outputs.length) {
     sections.push({
@@ -516,6 +520,59 @@ function usciteView(hass, panel, config) {
   };
 }
 
+function termostatiView(hass, panel, config) {
+  const thermostats = panel.thermostats || [];
+  const sections = [];
+  if (thermostats.length) {
+    sections.push({
+      type: "grid",
+      column_span: 2,
+      cards: [
+        { type: "heading", heading: "Temperature", icon: "mdi:thermometer" },
+        ...thermostats.map((t) => ({
+          type: "tile",
+          entity: t.entity,
+          name: t.name || undefined,
+          grid_options: { columns: 6 },
+        })),
+      ],
+    });
+    sections.push({
+      type: "grid",
+      column_span: 2,
+      cards: [
+        { type: "heading", heading: "Ultime 24 ore", icon: "mdi:chart-line" },
+        {
+          type: "history-graph",
+          hours_to_show: 24,
+          entities: thermostats.map((t) => ({ entity: t.entity, name: t.name || undefined })),
+          grid_options: { columns: "full" },
+        },
+      ],
+    });
+  }
+  return {
+    title: config.title || "Termostati",
+    path: config.path || "termostati",
+    icon: "mdi:thermometer",
+    type: "sections",
+    max_columns: 4,
+    sections: sections.length
+      ? sections
+      : [{ type: "grid", cards: [{ type: "markdown", content: "Nessun termostato disponibile." }] }],
+  };
+}
+
+class InimTermostatiViewStrategy extends HTMLElement {
+  static async generate(config, hass) {
+    try {
+      return termostatiView(hass, await inimPanel(hass, config), config || {});
+    } catch (err) {
+      return errorView("Termostati", err);
+    }
+  }
+}
+
 class InimUsciteViewStrategy extends HTMLElement {
   static async generate(config, hass) {
     try {
@@ -552,16 +609,21 @@ class InimPrimeDashboardStrategy extends HTMLElement {
     const shared = { entry_id: config.entry_id };
     let hasTerminals = true;
     let hasOutputs = true;
+    let hasThermostats = true;
     try {
       const panel = await inimPanel(hass, config);
       hasTerminals = panel.terminals.length > 0;
       hasOutputs = (panel.outputs || []).length + (panel.shutters || []).length > 0;
+      hasThermostats = (panel.thermostats || []).length > 0;
     } catch (err) {
       return { views: [errorView("Inim Prime", err)] };
     }
     const views = [{ title: "Allarme", path: "allarme", icon: "mdi:shield-home", strategy: { type: "custom:inim-allarme", ...shared } }];
     if (hasOutputs) {
       views.push({ title: "Uscite", path: "uscite", icon: "mdi:toggle-switch-outline", strategy: { type: "custom:inim-uscite", ...shared } });
+    }
+    if (hasThermostats) {
+      views.push({ title: "Termostati", path: "termostati", icon: "mdi:thermometer", strategy: { type: "custom:inim-termostati", ...shared } });
     }
     if (hasTerminals) {
       views.push({
@@ -579,6 +641,7 @@ for (const [tag, cls] of [
   ["ll-strategy-view-inim-allarme", InimAllarmeViewStrategy],
   ["ll-strategy-view-inim-terminali", InimTerminaliViewStrategy],
   ["ll-strategy-view-inim-uscite", InimUsciteViewStrategy],
+  ["ll-strategy-view-inim-termostati", InimTermostatiViewStrategy],
   ["ll-strategy-dashboard-inim-prime", InimPrimeDashboardStrategy],
 ]) {
   if (!customElements.get(tag)) customElements.define(tag, cls);

@@ -1,6 +1,7 @@
 ## Novità 1.4.1
 
-- **Plancia automatica, nuova vista Uscite**: tutte le uscite (un tocco per accendere o spegnere) e le tapparelle (apri / chiudi / stop). Compare solo se la centrale ne ha; si può aggiungere anche a una plancia esistente con `custom:inim-uscite`.
+- **Plancia automatica, nuova vista Uscite**: tutte le uscite in ordine alfabetico (un tocco per accendere o spegnere) e le tapparelle (apri / chiudi / stop). Compare solo se la centrale ne ha; si può aggiungere anche a una plancia esistente con `custom:inim-uscite`.
+- **Plancia automatica, nuova vista Termostati**: la temperatura di ogni termostato e il grafico delle ultime 24 ore. Compare solo se la centrale ha termostati (`custom:inim-termostati`).
 - **Terminali con firmware 5**: la lettura delle resistenze ora trova soglie e bilanciamento anche sulle centrali con firmware 5.x (prima i sensori non venivano creati).
 - Nuovo servizio di diagnostica **`inim_prime.debug_find_bytes`** (Native, solo lettura): cerca una sequenza di byte in un tratto di memoria della centrale. Indirizzo, lunghezza e sequenza (in esadecimale) si indicano nella chiamata; restituisce gli indirizzi dove la trova.
 
