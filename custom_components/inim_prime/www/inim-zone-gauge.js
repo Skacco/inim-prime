@@ -50,8 +50,14 @@ function bandsFor(type, t, max) {
   const edge = (i) => (i < 0 ? 0 : t[i]);
   let spec;
   switch (type) {
+    case 0: // normally open: alarm (closed) up to the 4th threshold
+      spec = [[-1, "alarm"], [3, "ok"]];
+      break;
     case 1: // normally closed
       spec = [[-1, "ok"], [1, "alarm"]];
+      break;
+    case 2: // single balancing ("Bilanciato"): short, rest, open
+      spec = [[-1, "tamper"], [1, "ok"], [2, "alarm"]];
       break;
     case 3: // double balancing
       spec = [[-1, "tamper"], [0, "ok"], [1, "alarm"], [2, "tamper"]];
@@ -149,7 +155,7 @@ class InimZoneGauge extends HTMLElement {
       }
     }
     // only the thresholds the balancing type uses (NC: the second one only)
-    const used = { 1: [1], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[a.tipo_bilanciamento] || [];
+    const used = { 0: [3], 1: [1], 2: [1, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[a.tipo_bilanciamento] || [];
     for (const k of used.map((i) => t[i]).filter((k) => k !== undefined)) {
       if (k > max) continue;
       const x0 = scaleX + 13;

@@ -5,7 +5,8 @@
     "recorder",
     "http",
     "frontend",
-    "websocket_api"
+    "websocket_api",
+    "lovelace"
   ],
   "codeowners": [
     "@Skacco"
@@ -18,9 +19,9 @@
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Skacco/inim-prime/issues",
   "requirements": [
-    "inim-prime-native==0.2.3",
+    "inim-prime-native==0.2.4",
     "inim-prime-primelan==0.1.5",
     "inim-smartliving==0.1.0"
   ],
-  "version": "1.5.0"
+  "version": "1.5.1"
 }
