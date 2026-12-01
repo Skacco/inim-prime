@@ -1,3 +1,7 @@
+## Novità 1.4.1
+
+- Nuovo servizio di diagnostica **`inim_prime.debug_find_bytes`** (Native, solo lettura): cerca una sequenza di byte in un tratto di memoria della centrale. Serve a trovare dove i firmware diversi dal 4.07 tengono le soglie dei terminali.
+
 ## Novità 1.4.0
 
 > **🛡️ Nuova plancia automatica dell'allarme.** Crea una plancia vuota, apri l'*Editor di configurazione grezza* e incolla:

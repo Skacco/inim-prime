@@ -544,6 +544,28 @@
           "description": "Maximum changed ranges returned."
         }
       }
+    },
+    "debug_find_bytes": {
+      "name": "Debug: find bytes in memory",
+      "description": "Native protocol: searches a panel memory range for a byte sequence (read-only, 1 KB at a time). By default it looks for the terminal thresholds (1.6 / 5.6 / 9.1 / 12.5 / 18 kΩ) in the first MB of the configuration. It can take a few minutes.",
+      "fields": {
+        "address": {
+          "name": "Address",
+          "description": "Start address."
+        },
+        "length": {
+          "name": "Length",
+          "description": "Bytes to search (8 MB at most)."
+        },
+        "pattern": {
+          "name": "Pattern",
+          "description": "Bytes to look for, hex separated by spaces."
+        },
+        "max_matches": {
+          "name": "Maximum matches",
+          "description": "Stops after this many matches."
+        }
+      }
     }
   },
   "selector": {
