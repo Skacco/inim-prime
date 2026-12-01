@@ -301,7 +301,7 @@ L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere
 5. **Salva** e chiudi l'editor.
 
 ### Cosa contiene
-La plancia ha due viste, che trovi come icone in alto.
+La plancia ha fino a tre viste, che trovi come icone in alto.
 
 #### Vista Allarme (🛡️, sempre presente)
 | Riquadro | Cosa mostra |
@@ -314,6 +314,10 @@ La plancia ha due viste, che trovi come icone in alto.
 | **Guasti** | I guasti attivi della centrale, oppure "Nessun guasto". |
 | **Registro eventi** | Gli ultimi eventi della centrale: ora, evento, chi e come. |
 | **Zone escluse** | Le zone escluse, con l'interruttore per riattivarle una per una; altrimenti "Nessuna zona esclusa". |
+
+#### Vista Uscite (🔘, solo se la centrale ha uscite o tapparelle)
+- **Uscite**: una tile per ogni uscita; un tocco la accende o la spegne.
+- **Tapparelle**: una tile per ogni modulo tapparella, con i pulsanti apri / chiudi / stop.
 
 #### Vista Terminali (〰️, solo con la lettura delle resistenze attiva)
 In alto la tabella **Terminali non a riposo**: zona, terminale fisico e stato di ogni linea che non è a riposo (scuri e finestre aperti, volumetrici in allarme, corti, tagli). Se è tutto a posto c'è "✅ Tutti i terminali a riposo".
@@ -340,7 +344,7 @@ Nell'editor di configurazione grezza della tua plancia aggiungi, tra le altre vi
 ```yaml
 views:
   - strategy:
-      type: custom:inim-allarme      # oppure custom:inim-terminali
+      type: custom:inim-allarme      # oppure custom:inim-uscite, custom:inim-terminali
 ```
 
 ### Opzioni (facoltative)
