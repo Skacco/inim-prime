@@ -235,11 +235,14 @@ const LEVEL_COLOR = (v, red, orange) =>
     : v <= orange ? "var(--orange-color, #ff9800)"
     : "var(--green-color, #43a047)";
 
-const batteryIcon = (v) => {
-  if (v === null) return "mdi:battery-unknown";
-  const step = Math.min(100, Math.max(10, Math.round(v / 10) * 10));
-  return step === 100 ? "mdi:battery" : `mdi:battery-${step}`;
+
+const RADIO_MODEL_ICONS = {
+  UT100: "mdi:motion-sensor",
+  DT200T: "mdi:curtains",
+  MC300: "mdi:door-sliding",
+  SondaTem: "mdi:thermometer",
 };
+const FIELD_TEXT = (v) => (v === null ? "" : v <= 2 ? "Debole" : v <= 3 ? "Scarso" : v <= 5 ? "Buono" : "Ottimo");
 
 class InimRadioCard extends HTMLElement {
   setConfig(config) {
@@ -248,8 +251,8 @@ class InimRadioCard extends HTMLElement {
     if (!this.shadowRoot) this.attachShadow({ mode: "open" });
   }
 
-  getCardSize() { return 2; }
-  getGridOptions() { return { columns: 6, rows: 2, min_columns: 4 }; }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 6, rows: 3, min_columns: 6 }; }
 
   set hass(hass) {
     const c = this._config;
@@ -268,45 +271,73 @@ class InimRadioCard extends HTMLElement {
     if (key === this._key) return;
     this._key = key;
 
+    const red = "var(--red-color, #db4437)", orange = "var(--orange-color, #ff9800)", green = "var(--green-color, #43a047)";
     const fieldColor = LEVEL_COLOR(field, 2, 3);
     const batteryColor = LEVEL_COLOR(battery, 20, 40);
+    // the icon takes the worse of the two
+    const bad = (field !== null && field <= 2) || (battery !== null && battery <= 20);
+    const low = (field !== null && field <= 3) || (battery !== null && battery <= 40);
+    const iconColor = field === null && battery === null ? "var(--disabled-color)" : bad ? red : low ? orange : green;
+
     let bars = "";
     for (let i = 1; i <= max; i++) {
-      const h = 6 + i * 3;
       const on = field !== null && i <= field;
-      bars += `<span class="bar" style="height:${h}px;background:${on ? fieldColor : "var(--divider-color)"}"></span>`;
+      bars += `<span class="bar" style="height:${30 + i * 10}%;background:${on ? fieldColor : "var(--divider-color)"}"></span>`;
     }
+    const batteryWidth = battery === null ? 0 : Math.max(0, Math.min(100, battery));
     this.shadowRoot.innerHTML = `
       <ha-card>
-        <div class="head"><span class="name" title="${name}">${name}</span>${model ? `<span class="model">${model}</span>` : ""}</div>
-        <div class="row">
-          <div class="signal" title="Campo radio">
+        <div class="top">
+          <div class="icon" style="--c:${iconColor}"><ha-icon icon="${RADIO_MODEL_ICONS[model] || "mdi:access-point"}"></ha-icon></div>
+          <div class="title"><div class="name" title="${name}">${name}</div><div class="sub">${model || ""}</div></div>
+        </div>
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Segnale</div>
             <div class="bars">${bars}</div>
-            <span class="val">${field === null ? "—" : `${field}/${max}`}</span>
+            <div class="value">${field === null ? "—" : `${field}/${max}`} <span class="quality" style="color:${fieldColor}">${FIELD_TEXT(field)}</span></div>
           </div>
-          ${c.battery ? `<div class="battery" title="Batteria">
-            <ha-icon icon="${batteryIcon(battery)}" style="color:${batteryColor}"></ha-icon>
-            <span class="val">${battery === null ? "—" : `${Math.round(battery)}%`}</span>
+          ${c.battery ? `<div class="metric battery" title="Batteria">
+            <div class="label">Batteria</div>
+            <div class="track"><span class="fill" style="width:${batteryWidth}%;background:${batteryColor}"></span></div>
+            <div class="value">${battery === null ? "—" : `${Math.round(battery)}%`}</div>
           </div>` : ""}
         </div>
       </ha-card>
       <style>
-        ha-card { padding: 10px 14px 12px; cursor: pointer; height: 100%; box-sizing: border-box; }
-        .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        ha-card { padding: 12px 14px; cursor: pointer; height: 100%; box-sizing: border-box; }
+        .top { display: flex; align-items: center; gap: 10px; }
+        .icon { width: 36px; height: 36px; flex: none; border-radius: 50%; display: flex; align-items: center; justify-content: center;
+                color: var(--c); background: color-mix(in srgb, var(--c) 20%, transparent); }
+        .icon ha-icon { --mdc-icon-size: 20px; }
+        .title { min-width: 0; }
         .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .model { color: var(--secondary-text-color); font-size: 0.8em; }
-        .row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 8px; }
-        .signal { display: flex; align-items: flex-end; gap: 8px; }
-        .bars { display: flex; align-items: flex-end; gap: 2px; height: 28px; }
-        .bar { width: 5px; border-radius: 1px; }
-        .battery { display: flex; align-items: center; gap: 4px; }
-        .val { font-size: 1.05em; color: var(--primary-text-color); }
+        .sub { font-size: 0.8em; color: var(--secondary-text-color); }
+        .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 12px; }
+        .label { font-size: 0.7em; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .04em; margin-bottom: 6px; }
+        .bars { display: flex; align-items: flex-end; gap: 3px; height: 22px; }
+        .bar { flex: 1; border-radius: 2px; }
+        .track { height: 12px; border-radius: 6px; background: var(--divider-color); overflow: hidden; margin: 5px 0; }
+        .fill { display: block; height: 100%; border-radius: 6px; }
+        .value { margin-top: 6px; }
+        .quality { font-size: 0.85em; margin-left: 4px; }
+        .battery { border-radius: 8px; padding: 4px 6px; margin: -4px -6px; }
+        .battery:hover { background: var(--secondary-background-color, rgba(127,127,127,.15)); }
       </style>`;
-    this.shadowRoot.querySelector("ha-card").addEventListener("click", () => {
+    const moreInfo = (entityId) => {
       const ev = new Event("hass-more-info", { bubbles: true, composed: true });
-      ev.detail = { entityId: c.field };
+      ev.detail = { entityId };
       this.dispatchEvent(ev);
-    });
+    };
+    // the battery opens the battery sensor, the rest of the card the field
+    this.shadowRoot.querySelector("ha-card").addEventListener("click", () => moreInfo(c.field));
+    const batteryEl = this.shadowRoot.querySelector(".battery");
+    if (batteryEl) {
+      batteryEl.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        moreInfo(c.battery);
+      });
+    }
   }
 }
 
