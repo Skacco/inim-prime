@@ -365,7 +365,7 @@ Then click `Open the panel`.
 The first thing to do, if you haven't already, is to copy the panel configuration.
 Download the current configuration by clicking the `Download` icon at the top left:
 
-<img width="634" height="113" alt="img02" src="https://github.com/user-attachments/assets/14a5bdee-61f4-4811-a8a0-f3a0932b18a2" />
+<img width="634" alt="img02" src="https://github.com/user-attachments/assets/14a5bdee-61f4-4811-a8a0-f3a0932b18a2" />
 
 When it finishes click `Save`, choose a name and `OK`.
 If something goes wrong you can restore it by opening (`Open`) the saved configuration and pressing the `Upload` icon.
@@ -373,31 +373,31 @@ If something goes wrong you can restore it by opening (`Open`) the saved configu
 ### Check the network settings
 After the backup, click `Control panel parameters` in the left panel:
 
-<img width="265" height="603" alt="img03" src="https://github.com/user-attachments/assets/6f3d5703-8dd9-416a-8562-cd8c72a93674" />
+<img width="265" alt="img03" src="https://github.com/user-attachments/assets/6f3d5703-8dd9-416a-8562-cd8c72a93674" />
 
 Then `IP connection parameters`:
 
-<img width="693" height="83" alt="img04" src="https://github.com/user-attachments/assets/283bb9bc-3dec-4172-b275-bf16d8bb2944" />
+<img width="693" alt="img04" src="https://github.com/user-attachments/assets/283bb9bc-3dec-4172-b275-bf16d8bb2944" />
 
 Check whether `Obtain an IP address automatically` is enabled.
 If it is, the panel uses parameters obtained from DHCP: Home Assistant needs a static IP (or at least a hostname). If you want to keep DHCP, reserve a static IP for the panel on your DHCP server (usually the router). If you prefer to disable DHCP, set the parameters and note down the IP address, which you will use in the integration setup.
 After the changes, upload the updated configuration with `Upload`:
 
-<img width="557" height="99" alt="img05" src="https://github.com/user-attachments/assets/cbf3c2b3-b2b0-44d0-8ddf-d0ca6fd3612c" />
+<img width="557" alt="img05" src="https://github.com/user-attachments/assets/cbf3c2b3-b2b0-44d0-8ddf-d0ca6fd3612c" />
 
 ### Update the firmware
 Updating the panel firmware is recommended, by clicking here (top right):
 
-<img width="112" height="102" alt="img06" src="https://github.com/user-attachments/assets/79168438-cfd7-42e8-93f4-d3dfaf3d19d9" />
+<img width="112" alt="img06" src="https://github.com/user-attachments/assets/79168438-cfd7-42e8-93f4-d3dfaf3d19d9" />
 
 ### Configure PrimeLAN (PrimeLAN mode only)
 With the panel updated, click `PrimeLAN settings` in the left panel:
 
-<img width="298" height="603" alt="img07" src="https://github.com/user-attachments/assets/1d949b2c-cdca-49a8-b6c6-d9b8feb2ed98" />
+<img width="298" alt="img07" src="https://github.com/user-attachments/assets/1d949b2c-cdca-49a8-b6c6-d9b8feb2ed98" />
 
 Before working on it, load the current configuration with the download icon at the top left (it can take a while), then click `Web API` at the top right:
 
-<img width="915" height="964" alt="img09" src="https://github.com/user-attachments/assets/c6742134-35d5-4fe2-b3bb-e82b51f3140d" />
+<img width="915" alt="img09" src="https://github.com/user-attachments/assets/c6742134-35d5-4fe2-b3bb-e82b51f3140d" />
 
 Enable `API HTTP/HTTPS enable`, then `Generates` to create a new API Key.
 You will need the API Key in the Home Assistant setup. It gives access to most of the panel's functions: if you think it has been compromised, regenerate it (remembering to upload the configuration afterwards).
@@ -407,7 +407,7 @@ The `Not allow disalarm` option is up to you: when enabled, some operations will
 When done, click `Upload` to load the new configuration.
 
 # Credits
-This project is built on the work of [Pitscheider](https://github.com/Pitscheider/ha-inim-prime) (GPL-3.0), author of the original integration and of the [communication library](https://github.com/Pitscheider/inim_prime_api) for Prime panels.
+This project is built on the work of [Pitscheider](https://github.com/Pitscheider) (GPL-3.0), author of the original communication library for Prime panels.
 
 # Trademarks
 INIM and Inim Prime are trademarks or registered trademarks of INIM Electronics S.r.l.
