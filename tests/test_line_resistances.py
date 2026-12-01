@@ -108,9 +108,10 @@ def test_double_zone_eol():
     assert line_states(eol, 45000) == (LineState.CUT, LineState.CUT)
 
 
-def test_types_never_seen_are_not_guessed():
-    assert line_states(_setting(BalanceType.NORMALLY_OPEN), 0) == (LineState.UNKNOWN, None)
-    assert line_states(_setting(BalanceType.SINGLE), 6800) == (LineState.UNKNOWN, None)
+def test_normally_open():
+    no = _setting(BalanceType.NORMALLY_OPEN)
+    assert line_states(no, 0) == (LineState.ALARM, None)
+    assert line_states(no, 450000) == (LineState.STANDBY, None)
 
 
 # ── Adapter: one config read, then one resistance read per device ──────────
