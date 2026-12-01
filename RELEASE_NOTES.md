@@ -1,6 +1,6 @@
 ## Novità 1.4.1
 
-- Nuovo servizio di diagnostica **`inim_prime.debug_find_bytes`** (Native, solo lettura): cerca una sequenza di byte in un tratto di memoria della centrale. Serve a trovare dove i firmware diversi dal 4.07 tengono le soglie dei terminali.
+- Nuovo servizio di diagnostica **`inim_prime.debug_find_bytes`** (Native, solo lettura): cerca una sequenza di byte in un tratto di memoria della centrale. Indirizzo, lunghezza e sequenza (in esadecimale) si indicano nella chiamata; restituisce gli indirizzi dove la trova.
 
 ## Novità 1.4.0
 

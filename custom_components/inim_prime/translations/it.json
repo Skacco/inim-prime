@@ -547,7 +547,7 @@
     },
     "debug_find_bytes": {
       "name": "Debug: cerca byte in memoria",
-      "description": "Protocollo Native: cerca una sequenza di byte in un tratto di memoria della centrale (solo lettura, 1 KB alla volta). Di default cerca le soglie dei terminali (1,6 / 5,6 / 9,1 / 12,5 / 18 kΩ) nel primo MB della configurazione. Può durare qualche minuto.",
+      "description": "Protocollo Native: cerca una sequenza di byte in un tratto di memoria della centrale e restituisce gli indirizzi dove la trova (solo lettura, 1 KB alla volta). Su tratti lunghi può durare qualche minuto.",
       "fields": {
         "address": {
           "name": "Indirizzo",
