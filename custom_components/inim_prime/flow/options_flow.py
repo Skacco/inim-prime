@@ -226,7 +226,7 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             opts.pop(key, None)
         if getattr(self, "_notify_webhook_url", False) and opts.get(OptionsKey.WEBHOOK_ID):
             self._notify_first_webhook_url(opts[OptionsKey.WEBHOOK_ID])
-        return self.async_create_entry(title="", data=opts)
+        return self.async_create_entry(title="", data=opts, description="plancia")
 
     def _notify_first_webhook_url(self, webhook_id: str) -> None:
         """One-time notification with the push URL, shown on first activation.
