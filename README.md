@@ -334,7 +334,7 @@ La plancia ha fino a cinque viste, che trovi come icone in alto.
 <img width="850" alt="Plancia automatica, vista Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-uscite.png" />
 
 #### Vista Radio (📡, solo se ci sono rilevatori radio)
-Per ogni rilevatore due tile: **campo** (0–7) e **batteria** (%). L'icona è verde se il valore è buono, arancione se è basso (campo 3, batteria fino al 40%), rossa se è critico (campo 0–2, batteria fino al 20%); il colore richiede card-mod.
+Una card per rilevatore, con nome della zona, modello, **campo radio** (7 barre, come il "x/7" di Prime/STUDIO) e **batteria**. Verde se il valore è buono, arancione se è basso (campo 3, batteria fino al 40%), rosso se è critico (campo 0–2, batteria fino al 20%). La card si può usare anche da sola: `custom:inim-radio-card` con `field` (sensore del campo) e `battery`.
 
 #### Vista Termostati (🌡️, solo se la centrale ha termostati)
 - **Temperature**: una tile per ogni termostato con la temperatura attuale.

@@ -228,6 +228,98 @@ if (!customElements.get("inim-zone-gauge")) {
   });
 }
 
+// ── Radio card: one wireless device, signal bars and battery ────────────────
+const LEVEL_COLOR = (v, red, orange) =>
+  v === null ? "var(--disabled-color)"
+    : v <= red ? "var(--red-color, #db4437)"
+    : v <= orange ? "var(--orange-color, #ff9800)"
+    : "var(--green-color, #43a047)";
+
+const batteryIcon = (v) => {
+  if (v === null) return "mdi:battery-unknown";
+  const step = Math.min(100, Math.max(10, Math.round(v / 10) * 10));
+  return step === 100 ? "mdi:battery" : `mdi:battery-${step}`;
+};
+
+class InimRadioCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.field) throw new Error("inim-radio-card: serve 'field' (sensore del campo radio)");
+    this._config = config;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+  }
+
+  getCardSize() { return 2; }
+  getGridOptions() { return { columns: 6, rows: 2, min_columns: 4 }; }
+
+  set hass(hass) {
+    const c = this._config;
+    const fieldState = hass.states[c.field];
+    const batteryState = c.battery ? hass.states[c.battery] : undefined;
+    const num = (st) => {
+      const v = st ? parseFloat(st.state) : NaN;
+      return Number.isNaN(v) ? null : v;
+    };
+    const field = num(fieldState);
+    const battery = num(batteryState);
+    const max = (fieldState && fieldState.attributes.massimo) || 7;
+    const model = fieldState && fieldState.attributes.modello;
+    const name = c.name || (fieldState && fieldState.attributes.zona) || c.field;
+    const key = JSON.stringify([field, battery, name, model]);
+    if (key === this._key) return;
+    this._key = key;
+
+    const fieldColor = LEVEL_COLOR(field, 2, 3);
+    const batteryColor = LEVEL_COLOR(battery, 20, 40);
+    let bars = "";
+    for (let i = 1; i <= max; i++) {
+      const h = 6 + i * 3;
+      const on = field !== null && i <= field;
+      bars += `<span class="bar" style="height:${h}px;background:${on ? fieldColor : "var(--divider-color)"}"></span>`;
+    }
+    this.shadowRoot.innerHTML = `
+      <ha-card>
+        <div class="head"><span class="name" title="${name}">${name}</span>${model ? `<span class="model">${model}</span>` : ""}</div>
+        <div class="row">
+          <div class="signal" title="Campo radio">
+            <div class="bars">${bars}</div>
+            <span class="val">${field === null ? "—" : `${field}/${max}`}</span>
+          </div>
+          ${c.battery ? `<div class="battery" title="Batteria">
+            <ha-icon icon="${batteryIcon(battery)}" style="color:${batteryColor}"></ha-icon>
+            <span class="val">${battery === null ? "—" : `${Math.round(battery)}%`}</span>
+          </div>` : ""}
+        </div>
+      </ha-card>
+      <style>
+        ha-card { padding: 10px 14px 12px; cursor: pointer; height: 100%; box-sizing: border-box; }
+        .head { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+        .name { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .model { color: var(--secondary-text-color); font-size: 0.8em; }
+        .row { display: flex; align-items: flex-end; justify-content: space-between; margin-top: 8px; }
+        .signal { display: flex; align-items: flex-end; gap: 8px; }
+        .bars { display: flex; align-items: flex-end; gap: 2px; height: 28px; }
+        .bar { width: 5px; border-radius: 1px; }
+        .battery { display: flex; align-items: center; gap: 4px; }
+        .val { font-size: 1.05em; color: var(--primary-text-color); }
+      </style>`;
+    this.shadowRoot.querySelector("ha-card").addEventListener("click", () => {
+      const ev = new Event("hass-more-info", { bubbles: true, composed: true });
+      ev.detail = { entityId: c.field };
+      this.dispatchEvent(ev);
+    });
+  }
+}
+
+if (!customElements.get("inim-radio-card")) {
+  customElements.define("inim-radio-card", InimRadioCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "inim-radio-card",
+    name: "Inim – Rilevatore radio",
+    description: "Campo radio e batteria di un rilevatore",
+  });
+}
+
 // ── Strategies ──────────────────────────────────────────────────────────────
 async function inimPanel(hass, config) {
   const msg = { type: "inim_prime/dashboard_entities" };
@@ -563,35 +655,18 @@ function termostatiView(hass, panel, config) {
   };
 }
 
-// tile icon colour from the value (card-mod): red / orange / green
-const COLOR_BY = (entity, red, orange) => `
-ha-card {
-  {% set v = states('${entity}') | int(-1) %}
-  --tile-color: {{ 'var(--disabled-color)' if v < 0 else ('var(--red-color)' if v <= ${red} else ('var(--orange-color)' if v <= ${orange} else 'var(--green-color)')) }} !important;
-}`;
-
 function radioView(hass, panel, config) {
   const devices = [...(panel.radio || [])].sort((a, b) =>
     (a.name || "").localeCompare(b.name || "", "it", { numeric: true, sensitivity: "base" }));
   const cards = [{ type: "heading", heading: "Rilevatori radio", icon: "mdi:access-point" }];
   for (const d of devices) {
     cards.push({
-      type: "tile",
-      entity: d.field,
-      name: d.name ? `${d.name} · campo` : undefined,
-      icon: "mdi:signal",
+      type: "custom:inim-radio-card",
+      field: d.field,
+      battery: d.battery,
+      name: d.name || undefined,
       grid_options: { columns: 6 },
-      card_mod: { style: COLOR_BY(d.field, 2, 3) },          // 0-2 red, 3 orange, 4-7 green
     });
-    if (d.battery) {
-      cards.push({
-        type: "tile",
-        entity: d.battery,
-        name: d.name ? `${d.name} · batteria` : undefined,
-        grid_options: { columns: 6 },
-        card_mod: { style: COLOR_BY(d.battery, 20, 40) },    // <=20% red, <=40% orange
-      });
-    }
   }
   return {
     title: config.title || "Radio",
