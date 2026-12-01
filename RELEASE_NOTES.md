@@ -1,15 +1,10 @@
 ## Novità 1.4.1
 
-- **Uscite dedicate della scheda con firmware 5** (relè, "Uscita 1", "Uscita 2"…): ora vengono cercate dove il firmware 5 le tiene (terminali 1505–1509, nomi in un'altra tabella); prima comparivano solo con il firmware 4.
-- `debug_read_terminals` e `debug_watch_terminals` arrivano fino al terminale 1599 (firmware 5).
-- **Radio (solo Prime Native, firmware 4 e 5)**: per ogni rilevatore radio dei ricevitori BS200 il **campo radio** (0–7, come il "x/7" di Prime/STUDIO) e la **batteria** in %, su un nuovo dispositivo **Radio**. Letti ogni 5 minuti; compaiono da soli se la centrale ha rilevatori radio.
-- **Terminali**: i terminali a cui sono associati rilevatori radio non hanno più il sensore in kΩ (non hanno una linea da misurare).
-- Alla fine dell'installazione e nella prima schermata delle opzioni c'è un promemoria su come creare la plancia automatica, con le due righe da incollare.
-- **Plancia automatica**: viene registrata appena Home Assistant carica l'integrazione, prima dei controlli sulla centrale; così si evita l'errore *"Timeout waiting for strategy element"* dopo un riavvio.
-- **Plancia automatica, nuova vista Uscite**: tutte le uscite in ordine alfabetico (un tocco per accendere o spegnere) e le tapparelle (apri / chiudi / stop). Compare solo se la centrale ne ha; si può aggiungere anche a una plancia esistente con `custom:inim-uscite`.
-- **Plancia automatica, nuova vista Termostati**: la temperatura di ogni termostato e il grafico delle ultime 24 ore. Compare solo se la centrale ha termostati (`custom:inim-termostati`).
-- **Terminali con firmware 5**: la lettura delle resistenze ora trova soglie e bilanciamento anche sulle centrali con firmware 5.x (prima i sensori non venivano creati).
-- Nuovo servizio di diagnostica **`inim_prime.debug_find_bytes`** (Native, solo lettura): cerca una sequenza di byte in un tratto di memoria della centrale. Indirizzo, lunghezza e sequenza (in esadecimale) si indicano nella chiamata; restituisce gli indirizzi dove la trova.
+- **Radio** (Native): per ogni rilevatore radio dei ricevitori BS200, **campo radio** (0–7, come in Prime/STUDIO) e **batteria** in %, sul nuovo dispositivo **Radio**. Compaiono da soli se ci sono rilevatori.
+- **Plancia automatica**: nuove viste **Uscite** (uscite in ordine alfabetico e tapparelle), **Radio** (campo e batteria colorati) e **Termostati** (temperature e grafico 24 ore), visibili solo se servono.
+- **Firmware 5**: ora funzionano anche la lettura dei terminali (kΩ) e le uscite dedicate della scheda (relè, Uscita 1, Uscita 2…).
+- **Terminali**: quelli con un rilevatore radio non hanno più il sensore in kΩ.
+- **Diagnostica**: nuovo servizio `debug_find_bytes`; la lettura dei terminali arriva fino al 1599.
 
 ## Novità 1.4.0
 
