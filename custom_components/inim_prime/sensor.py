@@ -6,6 +6,7 @@ from .entities.zone import ZoneStateSensor
 from .entities.scenario import ActiveScenarioSensor
 from .entities.thermostat import ThermostatTemperatureSensor
 from .entities.line_resistance import LineConfigurationSensor, LineResistanceSensor
+from .entities.radio import RadioBatterySensor, RadioFieldSensor
 from .runtime_data import InimPrimeConfigEntry
 
 
@@ -60,5 +61,14 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
             ]
             entities.append(LineResistanceSensor(lines_coordinator, line, labels))
             entities.append(LineConfigurationSensor(lines_coordinator, line, labels))
+
+    radio_coordinator = entry.runtime_data.coordinators.radio
+    if radio_coordinator is not None:
+        gateway = radio_coordinator.gateway
+        for terminal_id in gateway.radio:
+            zone = gateway.get_zone(terminal_id)
+            label = zone.label if zone is not None and zone.label else f"Terminale {terminal_id}"
+            entities.append(RadioFieldSensor(radio_coordinator, terminal_id, label))
+            entities.append(RadioBatterySensor(radio_coordinator, terminal_id, label))
 
     async_add_entities(entities)  # coordinators already refreshed before setup

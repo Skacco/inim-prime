@@ -3,6 +3,7 @@ from dataclasses import dataclass
 from homeassistant.config_entries import ConfigEntry
 
 from .coordinators import (
+    InimPrimeRadioUpdateCoordinator,
     InimPrimeZonesUpdateCoordinator,
     InimPrimePartitionsUpdateCoordinator,
     InimPrimeGSMUpdateCoordinator,
@@ -36,6 +37,7 @@ class InimPrimeCoordinators:
     timers: InimPrimeTimersUpdateCoordinator | None = None
     thermostats: InimPrimeThermostatsUpdateCoordinator | None = None
     line_resistances: InimPrimeLineResistancesUpdateCoordinator | None = None
+    radio: InimPrimeRadioUpdateCoordinator | None = None
 
     def all(self) -> list:
         """All coordinators that exist, for shutdown/iteration."""
@@ -44,7 +46,7 @@ class InimPrimeCoordinators:
                 self.zones, self.partitions, self.gsm,
                 self.system_faults, self.panel_log_events,
                 self.outputs, self.scenarios, self.timers, self.thermostats,
-                self.line_resistances,
+                self.line_resistances, self.radio,
             ) if c is not None
         ]
 

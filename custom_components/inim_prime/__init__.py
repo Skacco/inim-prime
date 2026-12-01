@@ -58,6 +58,7 @@ from .coordinators import (
     InimPrimeScenariosUpdateCoordinator,
     InimPrimeTimersUpdateCoordinator,
     InimPrimeThermostatsUpdateCoordinator,
+    InimPrimeRadioUpdateCoordinator,
     InimPrimeLineResistancesUpdateCoordinator,
 )
 from .entry_data import (
@@ -147,6 +148,9 @@ def _build_gateway(data: InimPrimeConfigData) -> InimPrimeGateway:
 
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
+
+# wireless field and battery change slowly: read every 5 minutes
+RADIO_SCAN_INTERVAL = 300_000
 
 
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
@@ -388,6 +392,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
     )
 
     thermostats_probe: dict = {}
+    radio_probe: dict = {}
     lines_probe: dict = {}
     # Zone line resistances: off unless an interval is set (never faster
     # than LINE_RESISTANCES_SCAN_INTERVAL_MIN).
@@ -446,6 +451,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
                     "was not recognised: no line sensor created"
                 )
 
+        # Wireless devices (field and battery): kept only if the receiver's
+        # device table is known for this firmware and lists zone devices.
+        if inim_gateway.supports_line_resistances:
+            probe = InimPrimeRadioUpdateCoordinator(
+                hass = hass,
+                update_interval = timedelta(milliseconds = RADIO_SCAN_INTERVAL),
+                entry = entry,
+                gateway = inim_gateway,
+            )
+            await probe.async_refresh()
+            if probe.last_update_success and inim_gateway.radio:
+                radio_probe["coordinator"] = probe
+
     async def _run_primelan() -> None:
         for coordinator in primelan_chain:
             await _timed_first_refresh(coordinator)
@@ -500,6 +518,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
             timers = timers_coordinator,
             thermostats = thermostats_coordinator,
             line_resistances = line_resistances_coordinator,
+            radio = radio_probe.get("coordinator"),
         ),
     )
 
@@ -678,7 +697,7 @@ def _remove_empty_group_devices(hass: HomeAssistant, entry: InimPrimeConfigEntry
     serial_number = entry.data["serial_number"]
     optional_ids = {
         f"{serial_number}_{kind}"
-        for kind in ("timers", "outputs", "shutters", "thermostats", "terminals")
+        for kind in ("timers", "outputs", "shutters", "thermostats", "terminals", "radio")
     }
     device_registry = dr.async_get(hass)
     entity_registry = er.async_get(hass)

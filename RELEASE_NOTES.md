@@ -1,5 +1,9 @@
 ## Novità 1.4.1
 
+- **Uscite dedicate della scheda con firmware 5** (relè, "Uscita 1", "Uscita 2"…): ora vengono cercate dove il firmware 5 le tiene (terminali 1505–1509, nomi in un'altra tabella); prima comparivano solo con il firmware 4.
+- `debug_read_terminals` e `debug_watch_terminals` arrivano fino al terminale 1599 (firmware 5).
+- **Radio (solo Prime Native, firmware 4 e 5)**: per ogni rilevatore radio dei ricevitori BS200 il **campo radio** (0–7, come il "x/7" di Prime/STUDIO) e la **batteria** in %, su un nuovo dispositivo **Radio**. Letti ogni 5 minuti; compaiono da soli se la centrale ha rilevatori radio.
+- **Terminali**: i terminali a cui sono associati rilevatori radio non hanno più il sensore in kΩ (non hanno una linea da misurare).
 - Alla fine dell'installazione e nella prima schermata delle opzioni c'è un promemoria su come creare la plancia automatica, con le due righe da incollare.
 - **Plancia automatica**: viene registrata appena Home Assistant carica l'integrazione, prima dei controlli sulla centrale; così si evita l'errore *"Timeout waiting for strategy element"* dopo un riavvio.
 - **Plancia automatica, nuova vista Uscite**: tutte le uscite in ordine alfabetico (un tocco per accendere o spegnere) e le tapparelle (apri / chiudi / stop). Compare solo se la centrale ne ha; si può aggiungere anche a una plancia esistente con `custom:inim-uscite`.

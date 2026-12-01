@@ -286,6 +286,13 @@ entity: sensor.terminali_vol_garage
 compact: true        # facoltativo: card bassa, due per colonna
 ```
 
+## Radio (solo Prime Native)
+Se la centrale ha un ricevitore radio **BS200**, per ogni rilevatore radio associato a una zona l'integrazione crea, sul dispositivo **Radio**, due sensori diagnostici:
+- **campo radio**: da 0 a 7, lo stesso valore "x/7" del *Monitoraggio radio* di Prime/STUDIO;
+- **batteria**: in percentuale.
+
+Negli attributi ci sono il seriale e il modello del rilevatore (UT100, MC300, DT200T…). I valori si leggono ogni 5 minuti, con poche letture brevi. Compaiono da soli, senza opzioni da attivare. Verificato con rilevatori radio sul firmware 5.00; sul 4.07 è verificata la posizione della tabella dei rilevatori, ma non ancora con un rilevatore vero.
+
 ## Plancia automatica
 L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere entità né scrivere card: la plancia legge le entità dell'integrazione ogni volta che la apri, quindi resta aggiornata se aggiungi zone o espansioni o se rinomini qualcosa.
 

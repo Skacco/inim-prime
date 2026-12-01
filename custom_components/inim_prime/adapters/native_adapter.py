@@ -43,6 +43,8 @@ from inim.prime.native.operations.terminals.get_terminal_resistances import (
     get_line_settings,
     get_terminal_resistances,
 )
+from inim.prime.native.models.radio import radio_devices_address
+from inim.prime.native.operations.radio.get_radio import get_radio_devices, get_radio_status
 from inim.prime.native.operations.thermostats.get_thermostats import (
     get_thermostat_labels,
     get_thermostat_temperatures,
@@ -293,6 +295,8 @@ class NativeAdapter:
         "_thermostat_names",
         "_thermostats",
         "_lines",
+        "_radio_devices",
+        "_radio",
         "_label_pointers",
         "_labels",
         "_scenario_labels",
@@ -340,6 +344,8 @@ class NativeAdapter:
         self._thermostat_names: tuple[dict[int, str], dict[int, str]] | None = None
         self._thermostats: dict = {}
         self._lines: dict[int, TerminalLine] | None = None
+        self._radio_devices: dict | None = None
+        self._radio: dict = {}
         self._label_pointers: dict[str, int] | None = None
         self._labels: dict[tuple[str, int], str] = {}
         self._scenario_labels: dict[int, str] | None = None
@@ -716,6 +722,9 @@ class NativeAdapter:
             if terminal_location(zone.terminal_id) is None:
                 continue
             zone_ids_by_terminal.setdefault(zone.terminal_id, []).append(zone.zone_id)
+        # wireless devices sit on expansion terminals too: no line to read there
+        for terminal_id in await self._load_radio_devices():
+            zone_ids_by_terminal.pop(terminal_id, None)
         settings = await get_line_settings(
             self._read_memory, zone_ids_by_terminal,
             line_settings_base(getattr(self._client, "_firmware", None)),
@@ -742,6 +751,41 @@ class NativeAdapter:
     @property
     def lines(self) -> dict[int, TerminalLine]:
         return self._lines or {}
+
+    # ------------------------------------------------------------------
+    # Wireless devices: field (0..7) and battery (%) (see models.radio)
+    # ------------------------------------------------------------------
+    async def _load_radio_devices(self) -> dict:
+        """The receivers' device table, read once (also used by the lines)."""
+        if self._radio_devices is None:
+            try:
+                self._radio_devices = await get_radio_devices(
+                    self._read_memory,
+                    radio_devices_address(getattr(self._client, "_firmware", None)),
+                )
+            except Exception as err:  # noqa: BLE001 - optional feature
+                _LOGGER.debug("Wireless device table not read: %r", err)
+                return {}
+        return self._radio_devices
+
+    async def update_radio(self) -> dict:
+        """{terminal_id: (RadioDevice, RadioStatus | None)}; device table read once."""
+        async def _do() -> dict:
+            await self._load_radio_devices()
+            status = (
+                await get_radio_status(self._read_memory, self._radio_devices)
+                if self._radio_devices else {}
+            )
+            self._radio = {
+                terminal_id: (device, status.get(terminal_id))
+                for terminal_id, device in self._radio_devices.items()
+            }
+            return self._radio
+        return await self._on_link(_do, "radio")
+
+    @property
+    def radio(self) -> dict:
+        return self._radio
 
     # ------------------------------------------------------------------
     # Scenarios, system faults and event log (see native_extras)
