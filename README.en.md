@@ -5,12 +5,14 @@
 ⭐ If you find this integration useful, star the repository: it helps others find it.
 
 > [!TIP]
-> **New in 1.4.0 — automatic alarm dashboard.** Create an empty dashboard, open the *Raw configuration editor* and paste:
+> **Automatic alarm dashboard.** Create an empty dashboard, open the *Raw configuration editor* and paste:
 > ```yaml
 > strategy:
 >   type: custom:inim-prime
 > ```
-> Home Assistant builds the alarm dashboard by itself: alarm panel, zones, faults, event log and, when enabled, the terminals view in kΩ. It keeps itself up to date when zones or names change. → [How to create it (Italian README)](https://github.com/Skacco/inim-prime#plancia-automatica)
+> Home Assistant builds the dashboard by itself: alarm with zones, faults and event log and, when the panel has them, outputs and shutters, wireless detectors (signal and battery), thermostats and terminals in kΩ. It keeps itself up to date when zones or names change. → [How to create it (Italian README)](https://github.com/Skacco/inim-prime#plancia-automatica)
+>
+> **Cards for your own dashboards**, registered by the integration: `custom:inim-zone-gauge` (a terminal's resistance, like Prime/STUDIO's "Tempo reale") and `custom:inim-radio-card` (signal and battery of a wireless detector). → [Terminals](https://github.com/Skacco/inim-prime#terminali-resistenza-in-tempo-reale) · [Wireless](https://github.com/Skacco/inim-prime#radio-solo-prime-native) (Italian README)
 
 # Introduction
 This custom integration lets Home Assistant communicate with **Inim Prime** and **Inim SmartLiving** alarm panels.

@@ -252,7 +252,7 @@ class InimRadioCard extends HTMLElement {
   }
 
   getCardSize() { return 3; }
-  getGridOptions() { return { columns: 6, rows: 3, min_columns: 6 }; }
+  getGridOptions() { return { columns: 6, rows: "auto", min_columns: 6 }; }
 
   set hass(hass) {
     const c = this._config;
