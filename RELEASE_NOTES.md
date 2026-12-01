@@ -1,4 +1,8 @@
-## Novità 1.5.1
+## Novità 1.5.2
+
+- **Terminali**: stato corretto per i terminali **bilanciati con rivelatore Tapparella o Inerziale**; il sensore Configurazione indica anche il tipo di rivelatore.
+
+### Novità della 1.5.1
 
 - **Terminali**: ora hanno uno stato anche i terminali **normalmente aperti** e **bilanciati** (singolo bilanciamento), con le fasce di Prime/STUDIO; con il firmware 5 i terminali della centrale si leggono correttamente.
 - **Plancia automatica**: niente più errore *"Timeout waiting for strategy element"* se la pagina era aperta durante il riavvio (le card sono registrate come risorsa di Lovelace).

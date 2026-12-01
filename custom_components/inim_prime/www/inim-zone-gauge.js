@@ -46,7 +46,7 @@ const STATE_COLORS = {
 const fmt = (v, d) => v.toLocaleString("it-IT", { minimumFractionDigits: d, maximumFractionDigits: d });
 
 // Bands for each balancing type: [from threshold index, colour]; index -1 = 0.
-function bandsFor(type, t, max) {
+function bandsFor(type, t, max, pulse) {
   const edge = (i) => (i < 0 ? 0 : t[i]);
   let spec;
   switch (type) {
@@ -56,8 +56,12 @@ function bandsFor(type, t, max) {
     case 1: // normally closed
       spec = [[-1, "ok"], [1, "alarm"]];
       break;
-    case 2: // single balancing ("Bilanciato"): short, rest, open
-      spec = [[-1, "tamper"], [1, "ok"], [2, "alarm"]];
+    case 2: // single balancing ("Bilanciato")
+      spec = pulse
+        // Tapparella / Inerziale: rest between 1st and 2nd, tamper outside
+        ? [[-1, "tamper"], [0, "ok"], [1, "tamper"]]
+        // Zona generica: short, rest, open
+        : [[-1, "tamper"], [1, "ok"], [2, "alarm"]];
       break;
     case 3: // double balancing
       spec = [[-1, "tamper"], [0, "ok"], [1, "alarm"], [2, "tamper"]];
@@ -142,7 +146,8 @@ class InimZoneGauge extends HTMLElement {
     const labelEvery = compact ? 5 : 2.5;
 
     let svg = "";
-    for (const band of bandsFor(a.tipo_bilanciamento, t, max)) {
+    const pulse = !!a.rivelatore && a.rivelatore !== "Zona generica";
+    for (const band of bandsFor(a.tipo_bilanciamento, t, max, pulse)) {
       if (band.to <= band.from) continue;
       svg += `<rect x="${barX}" y="${y(band.to)}" width="${barW}" height="${y(band.from) - y(band.to)}" fill="${band.color}"/>`;
     }
@@ -155,7 +160,7 @@ class InimZoneGauge extends HTMLElement {
       }
     }
     // only the thresholds the balancing type uses (NC: the second one only)
-    const used = { 0: [3], 1: [1], 2: [1, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[a.tipo_bilanciamento] || [];
+    const used = { 0: [3], 1: [1], 2: pulse ? [0, 1] : [1, 2], 3: [0, 1, 2], 4: [0, 1, 2, 3], 5: [0, 1, 2, 3, 4] }[a.tipo_bilanciamento] || [];
     for (const k of used.map((i) => t[i]).filter((k) => k !== undefined)) {
       if (k > max) continue;
       const x0 = scaleX + 13;

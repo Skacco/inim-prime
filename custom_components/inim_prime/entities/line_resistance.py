@@ -95,6 +95,7 @@ class LineResistanceSensor(
             "terminale": terminal_label(line.terminal_id),
             "bilanciamento": setting.balance_label,
             "tipo_bilanciamento": setting.balance,
+            "rivelatore": setting.detector_label,
             "soglie_kohm": setting.thresholds_kohm,
             "zona": self._zone_labels[0] if self._zone_labels else None,
             "stato": states[0].value if states else None,
@@ -135,7 +136,11 @@ class LineConfigurationSensor(
     @property
     def native_value(self) -> str | None:
         line = self._line
-        return line.setting.balance_label if line else None
+        if line is None:
+            return None
+        setting = line.setting
+        # "Singolo bilanciamento · Tapparella" for the pulse-counting detectors
+        return f"{setting.balance_label} · {setting.detector_label}" if setting.pulse_detector else setting.balance_label
 
     @property
     def extra_state_attributes(self) -> dict:

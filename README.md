@@ -279,7 +279,7 @@ Per ogni terminale cablato (centrale ed espansioni) crea, nel dispositivo **Term
 - un sensore con la **resistenza in kΩ** (lo stesso valore del "Tempo reale" di Prime/STUDIO), con grafico storico. Negli attributi: `stato` (`riposo`, `allarme`, `aperto` per le zone NC, `corto`, `taglio`, `sabotaggio`) ricavato dalle soglie e dal bilanciamento programmati nella centrale, `aperto` al fondo scala e, per le zone doppie, `zona_2` e `stato_zona_2`;
 - un sensore diagnostico **Configurazione** con il tipo di bilanciamento, il terminale fisico e le soglie.
 
-Bilanciamenti supportati: tutti quelli di Prime/STUDIO (normalmente aperto, normalmente chiuso, bilanciato, doppio bilanciamento, zona doppia, zona doppia con EOL), con le stesse fasce del "Tempo reale". Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
+Bilanciamenti supportati: tutti quelli di Prime/STUDIO (normalmente aperto, normalmente chiuso, bilanciato, doppio bilanciamento, zona doppia, zona doppia con EOL), con le stesse fasce del "Tempo reale"; per il bilanciato anche con rivelatore *Tapparella* o *Inerziale* (riposo tra la 1ª e la 2ª soglia, l'allarme lo danno gli impulsi). Verificato su Prime120 firmware 4.07: se la memoria della centrale non è quella attesa non viene creato nessun sensore (avviso nel log).
 
 Card singola, se vuoi metterla in una tua plancia (registrata dall'integrazione, nessuna risorsa da aggiungere):
 ```yaml
