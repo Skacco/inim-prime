@@ -1,7 +1,7 @@
 ## Novità 1.4.1
 
 - **Radio** (Native): per ogni rilevatore radio dei ricevitori BS200, **campo radio** (0–7, come in Prime/STUDIO) e **batteria** in %, sul nuovo dispositivo **Radio**. Compaiono da soli se ci sono rilevatori.
-- **Plancia automatica**: nuove viste **Uscite** (uscite in ordine alfabetico e tapparelle), **Radio** (campo e batteria colorati) e **Termostati** (temperature e grafico 24 ore), visibili solo se servono.
+- **Plancia automatica**: nuove viste **Uscite** (uscite in ordine alfabetico e tapparelle), **Radio** (una card per rilevatore con segnale e batteria) e **Termostati** (temperature e grafico 24 ore), visibili solo se servono.
 - **Firmware 5**: ora funzionano anche la lettura dei terminali (kΩ) e le uscite dedicate della scheda (relè, Uscita 1, Uscita 2…).
 - **Terminali**: quelli con un rilevatore radio non hanno più il sensore in kΩ.
 - **Diagnostica**: nuovo servizio `debug_find_bytes`; la lettura dei terminali arriva fino al 1599.
