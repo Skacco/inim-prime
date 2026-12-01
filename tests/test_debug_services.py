@@ -28,6 +28,8 @@ async def test_only_read_actions_are_registered(hass):
 async def test_non_admin_cannot_call_them(hass, hass_read_only_user, service):
     debug_services.async_register(hass)
     data = {"address": 0, "length": 1} if service in ("debug_read_memory", "debug_memory_diff") else {}
+    if service == "debug_find_bytes":
+        data = {"address": 0, "length": 1, "pattern": "00"}
 
     with pytest.raises(Unauthorized):
         await hass.services.async_call(

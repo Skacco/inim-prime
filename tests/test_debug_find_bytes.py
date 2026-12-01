@@ -24,7 +24,7 @@ async def test_find_bytes(hass, monkeypatch):
     memory[1022:1027] = bytes.fromhex("10385b7db4")      # across the first two reads
     client, reads = _client(bytes(memory), base, broken = {base + 3072})
     monkeypatch.setattr(ds, "_native_client", lambda _hass: client)
-    call = SimpleNamespace(data = ds.FIND_BYTES_SCHEMA({"address": base, "length": 4096}))
+    call = SimpleNamespace(data = ds.FIND_BYTES_SCHEMA({"address": base, "length": 4096, "pattern": "10 38 5b 7d b4"}))
     result = await ds._find_bytes(hass, call)
     assert [m["address"] for m in result["matches"]] == [base + 100, base + 1022]
     assert result["matches"][0]["bytes"].startswith("10 38 5b 7d b4")

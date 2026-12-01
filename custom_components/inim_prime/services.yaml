@@ -40,15 +40,15 @@ debug_read_memory:
 debug_find_bytes:
   fields:
     address:
-      default: 335544320
+      required: true
       selector:
         number: {min: 0, max: 4294967295, mode: box}
     length:
-      default: 1048576
+      required: true
       selector:
         number: {min: 1, max: 8388608, mode: box}
     pattern:
-      default: "10 38 5b 7d b4"
+      required: true
       selector:
         text:
     max_matches:

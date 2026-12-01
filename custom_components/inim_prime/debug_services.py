@@ -62,9 +62,9 @@ MEMORY_DIFF_SCHEMA = vol.Schema({
 })
 
 FIND_BYTES_SCHEMA = vol.Schema({
-    vol.Optional("address", default = 0x14000000): vol.Coerce(int),
-    vol.Optional("length", default = 0x100000): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 0x800000)),
-    vol.Optional("pattern", default = "10 38 5b 7d b4"): cv.string,
+    vol.Required("address"): vol.Coerce(int),
+    vol.Required("length"): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 0x800000)),
+    vol.Required("pattern"): cv.string,
     vol.Optional("max_matches", default = 20): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 200)),
 })
 _FIND_CHUNK = 1024
@@ -178,7 +178,7 @@ async def _memory_diff(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
 
 
 async def _find_bytes(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
-    """Search a memory range for a byte sequence (e.g. the line thresholds).
+    """Search a memory range for a byte sequence given in hex.
 
     Read-only, 1 KiB at a time with the lock taken per read, so the
     coordinators keep running. Unreadable chunks are skipped and counted.
