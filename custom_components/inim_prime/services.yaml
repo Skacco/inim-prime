@@ -7,10 +7,10 @@ debug_read_terminals:
   fields:
     start:
       selector:
-        number: {min: 0, max: 1009, mode: box}
+        number: {min: 0, max: 1599, mode: box}
     end:
       selector:
-        number: {min: 0, max: 1009, mode: box}
+        number: {min: 0, max: 1599, mode: box}
     only_labelled:
       selector:
         boolean:
@@ -18,10 +18,10 @@ debug_watch_terminals:
   fields:
     start:
       selector:
-        number: {min: 0, max: 1009, mode: box}
+        number: {min: 0, max: 1599, mode: box}
     end:
       selector:
-        number: {min: 0, max: 1009, mode: box}
+        number: {min: 0, max: 1599, mode: box}
     duration:
       selector:
         number: {min: 1, max: 120, unit_of_measurement: s}

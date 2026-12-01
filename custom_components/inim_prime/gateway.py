@@ -286,6 +286,17 @@ class InimPrimeGateway:
             return self.line_resistances
         return await self._native.update_line_resistances()
 
+    @property
+    def radio(self) -> dict:
+        return self._native.radio if self._native is not None else {}
+
+    async def update_radio(self) -> dict:
+        if self._native is None:
+            return {}
+        if self._polling_held() and self.radio:
+            return self.radio
+        return await self._native.update_radio()
+
     async def module_labels(self, count: int) -> dict[int, str]:
         """Domotic-module names from native memory ({module_number: name}).
 

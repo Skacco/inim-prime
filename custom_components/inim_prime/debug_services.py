@@ -34,7 +34,7 @@ SERVICE_FIND_BYTES = "debug_find_bytes"
 SERVICE_PRIMELAN_OUTPUTS = "debug_primelan_outputs"
 _SNAPSHOTS: dict[tuple[int, int], bytes] = {}
 
-_TERMINAL_RANGE = vol.All(vol.Coerce(int), vol.Range(min = 0, max = 1009))
+_TERMINAL_RANGE = vol.All(vol.Coerce(int), vol.Range(min = 0, max = 1599))  # firmware 5: 500 more terminals
 
 READ_TERMINALS_SCHEMA = vol.Schema({
     vol.Optional("start", default = 0): _TERMINAL_RANGE,
