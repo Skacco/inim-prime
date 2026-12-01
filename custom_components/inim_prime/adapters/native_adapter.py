@@ -37,7 +37,12 @@ from inim.prime.native.models.terminals import (
     Terminal as NativeTerminal,
 )
 from ..models.timers import UnifiedTimer
-from inim.prime.native.models.line_resistances import TerminalLine, line_settings_base, terminal_location
+from inim.prime.native.models.line_resistances import (
+    TerminalLine,
+    line_settings_base,
+    panel_resistances_address,
+    terminal_location,
+)
 from inim.prime.native.models.thermostats import Thermostat as UnifiedThermostat, thermostat_name
 from inim.prime.native.operations.terminals.get_terminal_resistances import (
     get_line_settings,
@@ -740,7 +745,10 @@ class NativeAdapter:
         async def _do() -> dict[int, TerminalLine]:
             if self._lines is None:
                 self._lines = await self._load_lines()
-            ohms = await get_terminal_resistances(self._read_memory, self._lines)
+            ohms = await get_terminal_resistances(
+                self._read_memory, self._lines,
+                panel_resistances_address(getattr(self._client, "_firmware", None)),
+            )
             self._lines = {
                 terminal_id: replace(line, ohm = ohms.get(terminal_id))
                 for terminal_id, line in self._lines.items()
