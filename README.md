@@ -5,12 +5,14 @@
 ⭐ Se l'integrazione ti è utile, lascia una stella al repository: aiuta altri a trovarla.
 
 > [!TIP]
-> **Novità 1.4.0 — plancia automatica dell'allarme.** Crea una plancia vuota, apri l'*Editor di configurazione grezza* e incolla:
+> **Plancia automatica dell'allarme.** Crea una plancia vuota, apri l'*Editor di configurazione grezza* e incolla:
 > ```yaml
 > strategy:
 >   type: custom:inim-prime
 > ```
-> Home Assistant crea da solo la plancia con pannello allarme, zone, guasti, registro eventi e, se attiva, la vista dei terminali in kΩ. Si aggiorna da sola quando cambiano zone o nomi. → [Istruzioni passo passo](https://github.com/Skacco/inim-prime#plancia-automatica)
+> Home Assistant crea da solo la plancia: allarme con zone, guasti e registro eventi, e, se la centrale li ha, uscite e tapparelle, rilevatori radio (segnale e batteria), termostati e terminali in kΩ. Si aggiorna da sola quando cambiano zone o nomi. → [Istruzioni passo passo](https://github.com/Skacco/inim-prime#plancia-automatica)
+>
+> **Card per le tue plance**, già registrate dall'integrazione: `custom:inim-zone-gauge` (resistenza di un terminale, come il "Tempo reale" di Prime/STUDIO) e `custom:inim-radio-card` (segnale e batteria di un rilevatore radio). → [Terminali](https://github.com/Skacco/inim-prime#terminali-resistenza-in-tempo-reale) · [Radio](https://github.com/Skacco/inim-prime#radio-solo-prime-native)
 
 # Introduzione
 Questa integrazione personalizzata permette a Home Assistant di comunicare con le centrali di allarme **Inim Prime** e **Inim SmartLiving**.
@@ -343,6 +345,8 @@ La plancia ha fino a cinque viste, che trovi come icone in alto.
 <img width="850" alt="Plancia automatica, vista Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-uscite.png" />
 
 #### Vista Radio (📡, solo se ci sono rilevatori radio)
+
+<img width="900" alt="Plancia automatica, vista Radio" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/plancia-radio.png" />
 Una card per rilevatore con nome della zona, modello, **segnale** (7 barre, come il "x/7" di Prime/STUDIO) e **batteria**: verde se il valore è buono, arancione se è basso (segnale 3, batteria fino al 40%), rosso se è critico (segnale 0–2, batteria fino al 20%). La stessa card si può usare da sola ([vedi sopra](#radio-solo-prime-native)).
 
 #### Vista Termostati (🌡️, solo se la centrale ha termostati)
