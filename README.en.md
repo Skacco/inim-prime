@@ -10,7 +10,7 @@
 > strategy:
 >   type: custom:inim-prime
 > ```
-> Home Assistant builds the alarm dashboard by itself: alarm panel, zones, faults, event log and, when enabled, the terminals view in kΩ. It keeps itself up to date when zones or names change. → [How to create it (Italian README)](README.md#plancia-automatica)
+> Home Assistant builds the alarm dashboard by itself: alarm panel, zones, faults, event log and, when enabled, the terminals view in kΩ. It keeps itself up to date when zones or names change. → [How to create it (Italian README)](https://github.com/Skacco/inim-prime#plancia-automatica)
 
 # Introduction
 This custom integration lets Home Assistant communicate with **Inim Prime** and **Inim SmartLiving** alarm panels.
