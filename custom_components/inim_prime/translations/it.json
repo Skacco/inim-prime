@@ -287,14 +287,14 @@
       "smartliving_other_panel": "A quell'indirizzo risponde un'altra centrale."
     },
     "create_entry": {
-      "plancia": "Fatto. **Plancia automatica dell'allarme**: *Impostazioni → Plance → Aggiungi plancia → Nuova plancia da zero*, aprila, matita → menù ⋮ → **Editor di configurazione grezza**, cancella tutto e incolla:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nIstruzioni complete nel [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
+      "plancia": "Fatto. **Plancia automatica dell'allarme**: *Impostazioni → Plance → Aggiungi plancia → Nuova plancia da zero*, aprila, matita → menù ⋮ → **Editor di configurazione grezza**, cancella tutto e incolla:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nIstruzioni complete nel [README]({readme_url})."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "Opzioni INIM Prime",
-        "description": "Modifica le sezioni che vuoi, poi premi «💾 Salva ed esci» per salvare tutto. La X in alto chiude senza salvare. Per cambiare la modalità di integrazione (Native / PrimeLAN) o i parametri di connessione usa Riconfigura (menù ⋮ sulla scheda dell'integrazione).",
+        "description": "Modifica le sezioni che vuoi, poi premi «💾 Salva ed esci» per salvare tutto. La X in alto chiude senza salvare. Per cambiare la modalità di integrazione (Native / PrimeLAN) o i parametri di connessione usa Riconfigura (menù ⋮ sulla scheda dell'integrazione).\n\n**Plancia automatica dell'allarme**: *Impostazioni → Plance → Aggiungi plancia → Nuova plancia da zero*, aprila, matita → menù ⋮ → **Editor di configurazione grezza**, cancella tutto e incolla:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nIstruzioni complete nel [README]({readme_url}).",
         "menu_options": {
           "params": "Parametri generali",
           "scan": "Intervalli di scansione",
@@ -459,9 +459,6 @@
     "error": {
       "alarm_pin_not_numeric": "Il PIN può contenere solo cifre: il pannello con PIN ha solo il tastierino numerico.",
       "line_resistances_too_low": "Minimo 5000 ms (oppure 0 per disattivare)."
-    },
-    "create_entry": {
-      "plancia": "Fatto. **Plancia automatica dell'allarme**: *Impostazioni → Plance → Aggiungi plancia → Nuova plancia da zero*, aprila, matita → menù ⋮ → **Editor di configurazione grezza**, cancella tutto e incolla:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nIstruzioni complete nel [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
     }
   },
   "services": {
