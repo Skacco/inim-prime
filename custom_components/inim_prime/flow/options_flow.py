@@ -14,7 +14,7 @@ from homeassistant.helpers.selector import (
 from .const import OptionsKey
 from ..port_exposure import async_port_reachable, port_check_result_text
 from ..models.line_resistances import LINE_RESISTANCES_SCAN_INTERVAL_MIN
-from ..const import NATIVE_PORT_CHECK_SERVER_DEFAULT
+from ..const import NATIVE_PORT_CHECK_SERVER_DEFAULT, PLANCIA_README_URL
 from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 from ..const import SHUTTER_COMMAND_FIELDS
 from .models import ConfigOptions, extract_command_partitions
@@ -164,7 +164,10 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
         if self._has_smartliving:
             options.append("port_check_smartliving")
         options.append("save_exit")
-        return self.async_show_menu(step_id="init", menu_options=options)
+        return self.async_show_menu(
+            step_id="init", menu_options=options,
+            description_placeholders={"readme_url": PLANCIA_README_URL},
+        )
 
     async def async_step_port_check(self, user_input: dict[str, Any] | None = None):
         """Ask an external service whether the Native port can be reached
@@ -226,7 +229,7 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             opts.pop(key, None)
         if getattr(self, "_notify_webhook_url", False) and opts.get(OptionsKey.WEBHOOK_ID):
             self._notify_first_webhook_url(opts[OptionsKey.WEBHOOK_ID])
-        return self.async_create_entry(title="", data=opts, description="plancia")
+        return self.async_create_entry(title="", data=opts)
 
     def _notify_first_webhook_url(self, webhook_id: str) -> None:
         """One-time notification with the push URL, shown on first activation.

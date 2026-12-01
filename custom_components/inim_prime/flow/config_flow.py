@@ -22,6 +22,7 @@ from ..adapters.native_adapter import password_refused
 from ..port_exposure import async_port_reachable
 from .schemas import build_connection_schema, build_options_schema
 from ..const import (
+    PLANCIA_README_URL,
     DOMAIN,
     ZONES_SCAN_INTERVAL_NATIVE_DEFAULT,
     ZONES_SCAN_INTERVAL_PRIMELAN_DEFAULT,
@@ -262,7 +263,7 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
                     if model is not None and not model.verified:
                         self._smartliving_model = model.name
                         return await self.async_step_smartliving_experimental()
-                    return self.async_create_entry(**self._smartliving_entry, description = "plancia")
+                    return self.async_create_entry(**self._smartliving_entry, description = "plancia", description_placeholders = {"readme_url": PLANCIA_README_URL})
         defaults = user_input or {}
         schema = vol.Schema({
             vol.Required(DataKey.HOST, default = defaults.get(DataKey.HOST, "")): str,
@@ -429,6 +430,7 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
             data = self._data.to_entry_data(),
             options = self._options.to_options_dict(),
             description = "plancia",
+            description_placeholders = {"readme_url": PLANCIA_README_URL},
         )
 
     @staticmethod
@@ -512,7 +514,7 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
     async def async_step_smartliving_experimental(self, user_input: dict[str, Any] | None = None):
         """Models not tried on a real panel yet: say so before creating the entry."""
         if user_input is not None:
-            return self.async_create_entry(**self._smartliving_entry, description = "plancia")
+            return self.async_create_entry(**self._smartliving_entry, description = "plancia", description_placeholders = {"readme_url": PLANCIA_README_URL})
         return self.async_show_form(
             step_id = "smartliving_experimental",
             data_schema = vol.Schema({}),

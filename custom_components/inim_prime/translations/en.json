@@ -287,14 +287,14 @@
       "smartliving_other_panel": "A different panel answers at that address."
     },
     "create_entry": {
-      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
+      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README]({readme_url})."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "INIM Prime options",
-        "description": "Edit whichever sections you like, then press “💾 Save and exit” to save everything. The X at the top closes without saving. To change the integration mode (Native / PrimeLAN) or the connection settings use Reconfigure (⋮ menu on the integration card).",
+        "description": "Edit whichever sections you like, then press “💾 Save and exit” to save everything. The X at the top closes without saving. To change the integration mode (Native / PrimeLAN) or the connection settings use Reconfigure (⋮ menu on the integration card).\n\n**Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README]({readme_url}).",
         "menu_options": {
           "params": "General parameters",
           "scan": "Scan intervals",
@@ -459,9 +459,6 @@
     "error": {
       "alarm_pin_not_numeric": "The PIN can only contain digits: the PIN panel only has a numeric keypad.",
       "line_resistances_too_low": "At least 5000 ms (or 0 to turn it off)."
-    },
-    "create_entry": {
-      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README](https://github.com/Skacco/inim-prime#plancia-automatica)."
     }
   },
   "services": {
