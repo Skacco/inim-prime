@@ -12,6 +12,7 @@ READ_ONLY = {
     "debug_watch_terminals",
     "debug_read_memory",
     "debug_memory_diff",
+    "debug_find_bytes",
     "debug_primelan_outputs",
 }
 
