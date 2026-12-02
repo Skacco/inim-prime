@@ -1,4 +1,8 @@
-## Novità 1.5.2
+## Novità 1.5.3
+
+- **Termostati e radio**: niente più errori se la centrale chiude la connessione per pochi secondi.
+
+### Novità della 1.5.2
 
 - **Terminali**: stato corretto per i terminali **bilanciati con rivelatore Tapparella o Inerziale**; il sensore Configurazione indica anche il tipo di rivelatore.
 
