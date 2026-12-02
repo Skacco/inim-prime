@@ -102,7 +102,7 @@ class InimPrimeBaseCoordinator(DataUpdateCoordinator):
                 if (
                     self.data is not None
                     and self._last_success is not None
-                    and time.monotonic() - self._last_success <= CONNECTION_GRACE_PERIOD
+                    and time.monotonic() - self._last_success <= self._grace_period
                 ):
                     if not self._riding_through:
                         self._riding_through = True
@@ -140,6 +140,17 @@ class InimPrimeBaseCoordinator(DataUpdateCoordinator):
         self.gateway = gateway
         self.entry_data = get_entry_data(entry)
         self.entry_options = get_entry_options(entry)
+
+    @property
+    def _grace_period(self) -> float:
+        """How long the last data is kept after the last good read.
+
+        At least CONNECTION_GRACE_PERIOD, and never shorter than two polling
+        intervals: a slow coordinator (thermostats, radio) must survive one
+        lost read, which comes a full interval after the last good one.
+        """
+        interval = self.update_interval.total_seconds() if self.update_interval else 0.0
+        return max(CONNECTION_GRACE_PERIOD, 2 * interval)
 
     @property
     def serial_number(self) -> str:
