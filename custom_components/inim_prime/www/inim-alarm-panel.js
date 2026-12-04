@@ -394,15 +394,24 @@ class InimAlarmPanel extends HTMLElement {
     // "da 2 h · Home Assistant": since the last change, and who armed/disarmed (panel log)
     const lastArm = (this._s(p.panel.log_events)?.attributes.events || []).find((e) => /ins/i.test(e.type || ""));
     let who = lastArm ? (lastArm.location || lastArm.agent || "") : "";
-    if (/home assistant/i.test(who)) {
-      // the HA user who armed/disarmed: the context of the alarm panel's last change -> person
-      const userId = [p.panel.alarm_panel_pin, p.panel.alarm_panel]
-        .map((id) => this._s(id)?.context?.user_id).find(Boolean);
+    if (/home assistant/i.test(who) && ap?.last_changed) {
+      // the HA user who did it: the entity pressed just before the change
+      // (alarm panel or scenario button) carries the user in its context
+      const at = Date.parse(ap.last_changed);
+      // alarm panels keep it in last_command (their context is gone by the end
+      // of a slow arm); scenario buttons in the context of the press
+      const src = (p.commands || []).map((id) => this._s(id)).filter(Boolean).map((e) => {
+        const lc = e.attributes.last_command;
+        return lc?.user_id ? { user: lc.user_id, at: Date.parse(lc.at) }
+          : { user: e.context?.user_id, at: Date.parse(e.last_updated) };
+      }).filter((c) => c.user && Math.abs(at - c.at) < 180000)
+        .sort((a, b) => b.at - a.at)[0];
+      const userId = src?.user;
       const person = userId && Object.values(this._hass.states)
         .find((e) => e.entity_id.startsWith("person.") && e.attributes.user_id === userId);
       const name = person?.attributes.friendly_name
         || (userId && this._hass.user?.id === userId ? this._hass.user.name : "");
-      if (name) who = `${name} (Home Assistant)`;
+      if (name) who = name;
     }
     const since = ap?.last_changed ? this._ago(ap.last_changed) : "";
     const sinceLine = [since && `${t("da")} ${since}`, who].filter(Boolean).join(" · ");

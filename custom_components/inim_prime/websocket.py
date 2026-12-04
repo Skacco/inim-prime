@@ -78,7 +78,12 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     thermostats: dict[int, dict] = {}
     radio: dict[int, dict] = {}
     partitions: dict[int, dict] = {}
+    # entities a person can arm/disarm with (scenario buttons, alarm panels):
+    # the panel reads their context to tell which HA user did it
+    commands: list[str] = []
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
+        if entity.disabled_by is None and entity.domain in ("button", "select", "alarm_control_panel"):
+            commands.append(entity.entity_id)
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
         key = entity.unique_id[len(prefix):]
@@ -147,6 +152,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         "shutters": [shutters[k] for k in sorted(shutters)],
         "thermostats": [thermostats[k] for k in sorted(thermostats)],
         "radio": [radio[k] for k in sorted(radio) if "field" in radio[k]],
+        "commands": commands,
     }
 
 
