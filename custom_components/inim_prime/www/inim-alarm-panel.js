@@ -565,17 +565,18 @@ class InimAlarmPanel extends HTMLElement {
       if (on) { this._placeCards(); this._wire(); }
       return;
     }
+    // like HA's own dashboards: the tabs sit in the header bar (icons only on a phone)
     const head = `
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
-        <div class="title">${t("Allarme")}</div>
+        ${p ? `<div class="tabs">${this._tabs(p).map((tab) => `
+          <button class="tab ${tab.id === this._tab ? "sel" : ""}" data-tab="${tab.id}" title="${esc(t(tab.label))}">
+            <ha-icon icon="${tab.icon}"></ha-icon><span>${t(tab.label)}</span>${tab.badge ? `<b class="badge ${tab.badgeCls || ""}">${tab.badge}</b>` : ""}</button>`).join("")}</div>`
+          : `<div class="title">${t("Allarme")}</div>`}
         <button class="sound" data-sound="1" title="${t("Suono in allarme")}"><ha-icon icon="${this._sound ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon></button>
         ${(this._roles || []).length > 1 ? `<select class="entry">${this._roles.map((r, i) =>
           `<option value="${i}" ${i === this._entry ? "selected" : ""}>${esc(r.title)}</option>`).join("")}</select>` : ""}
-      </div>
-      ${p ? `<div class="tabs">${this._tabs(p).map((tab) => `
-        <button class="tab ${tab.id === this._tab ? "sel" : ""}" data-tab="${tab.id}">
-          <ha-icon icon="${tab.icon}"></ha-icon><span>${t(tab.label)}</span>${tab.badge ? `<b class="badge ${tab.badgeCls || ""}">${tab.badge}</b>` : ""}</button>`).join("")}</div>` : ""}`;
+      </div>`;
     if (!this._roles) {
       root.innerHTML = `${css}${this._card ? "" : head}<div class="content"><div class="muted">${t("Caricamento…")}</div></div>`;
       this._wire();
@@ -2316,13 +2317,21 @@ const STYLE = `
   .overlay .key { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.35); }
   .overlay .key.ok { background: #fff; color: var(--inim-alarm); }
   .ov-hide { margin-top: 8px; background: transparent; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 16px; padding: 6px 16px; font-size: 13px; }
-  .tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px; position: sticky; top: var(--header-height, 56px); z-index: 2;
-    background: var(--app-header-background-color, var(--primary-color)); scrollbar-width: none; }
+  .tabs { flex: 1; min-width: 0; align-self: stretch; display: flex; overflow-x: auto; scrollbar-width: none; }
   .tabs::-webkit-scrollbar { display: none; }
-  .tab { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 18px; border: none;
-    background: transparent; color: var(--app-header-text-color, #fff); opacity: .75; font-size: 14px; }
-  .tab ha-icon { --mdc-icon-size: 18px; }
-  .tab.sel { opacity: 1; background: color-mix(in srgb, var(--app-header-text-color, #fff) 16%, transparent); font-weight: 500; }
+  .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-radius: 0;
+    background: transparent; color: var(--app-header-text-color, #fff); opacity: .7; font-size: 14px; cursor: pointer; }
+  .tab ha-icon { --mdc-icon-size: 20px; }
+  .tab::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: 2px; background: transparent; }
+  .tab.sel { opacity: 1; font-weight: 500; }
+  .tab.sel::after { background: var(--app-header-text-color, #fff); }
+  @media (max-width: 700px) {
+    .toolbar { padding: 0 4px; gap: 0; }
+    .tab { padding: 0 13px; }
+    .tab span { display: none; }
+    .tab ha-icon { --mdc-icon-size: 24px; }
+    .tab .badge { position: absolute; top: 9px; right: 3px; margin: 0; min-width: 16px; height: 16px; font-size: 10px; padding: 0 4px; }
+  }
 
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
   /* phone: the zone filters on one line, scrolling sideways */
