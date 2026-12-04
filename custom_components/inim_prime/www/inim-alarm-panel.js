@@ -189,6 +189,11 @@ const EN = {
   "Immagine non valida": "Invalid image",
   "Nome del piano": "Floor name",
   "Piantina salvata": "Floor plan saved",
+  "Un piano alla volta": "One floor at a time",
+  "Un piano grande e gli altri piccoli": "One big floor and the others small",
+  "Tutti i piani insieme": "All floors together",
+  "Sposta prima": "Move earlier",
+  "Sposta dopo": "Move later",
   "Piantina non salvata": "Floor plan not saved",
   "Telecamere": "Cameras",
   "Telecamere da usare": "Cameras to use",
@@ -280,6 +285,7 @@ class InimAlarmPanel extends HTMLElement {
     try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
     try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
+    try { this._planLayout = localStorage.getItem("inim-panel-plan-layout") || "main"; } catch (e) { this._planLayout = "main"; }
   }
 
   set hass(hass) {
@@ -326,20 +332,21 @@ class InimAlarmPanel extends HTMLElement {
 
   // the floor plan fills the room down to the bottom of the screen, without page scroll
   _fitPlan() {
-    const img = this.shadowRoot.querySelector(".plan img");
-    if (!img) return;
-    const top = img.getBoundingClientRect().top - this.getBoundingClientRect().top;
+    const wrap = this.shadowRoot.querySelector(".planwrap");
+    if (!wrap) return;
+    const top = wrap.getBoundingClientRect().top - this.getBoundingClientRect().top;
     const h = Math.max(240, Math.floor(window.innerHeight - top - 28));
-    img.style.maxHeight = `${h}px`;
+    wrap.style.setProperty("--ph", `${h}px`);
     const sc = this._scroller();
     const over = sc ? sc.scrollHeight - sc.clientHeight : 0;
-    if (over > 0 && h - over >= 240) img.style.maxHeight = `${h - over - 4}px`;
+    if (over > 0 && h - over >= 240) wrap.style.setProperty("--ph", `${h - over - 4}px`);
   }
 
   _fitLog() {
     this._fitPlan();
-    const img = this.shadowRoot.querySelector(".plan img");
-    if (img && !img.complete) img.addEventListener("load", () => this._fitPlan(), { once: true });
+    this.shadowRoot.querySelectorAll(".plan img").forEach((img) => {
+      if (!img.complete) img.addEventListener("load", () => this._fitPlan(), { once: true });
+    });
     const col = this.shadowRoot.querySelector(".sidecol");
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
@@ -1014,16 +1021,39 @@ class InimAlarmPanel extends HTMLElement {
         ${admin ? upload : `<div class="muted">${t("Solo un amministratore può caricare la piantina.")}</div>`}</div>`;
     }
     this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
-    const plan = plans[this._planIdx];
+    const edit = this._planEdit;
     const zones = p.zones || [];
     const byId = Object.fromEntries(zones.map((z) => [z.state, z]));
-    const dots = Object.entries(plan.zones || {}).map(([id, [x, y]]) => byId[id]
-      ? this._zoneDot(byId[id], x, y, this._planEdit)
-      : id.startsWith("camera.") && this._s(id) ? this._camDot(id, x, y, this._planEdit) : "").join("");
+    const dots = (pl, drag) => Object.entries(pl.zones || {}).map(([id, [x, y]]) => byId[id]
+      ? this._zoneDot(byId[id], x, y, drag)
+      : id.startsWith("camera.") && this._s(id) ? this._camDot(id, x, y, drag) : "").join("");
     const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
-    const sel = plans.length > 1 || this._planEdit ? `<div class="filters">${plans.map((pl, i) =>
-      `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("")}</div>` : "";
-    const tools = this._planEdit ? `
+    // layouts: one floor at a time, one big + the others small, or all of them together
+    const layout = plans.length > 1 ? this._planLayout : "single";
+    const box = (pl, i, cls) => `<div class="plan ${cls} ${edit && cls !== "thumb" ? "editing" : ""} ${edit && layout === "grid" && i === this._planIdx ? "cur" : ""}" data-pi="${i}"${cls === "thumb" ? ` data-plan="${i}"` : ""}>
+      <img src="${pl.image}" alt="" draggable="false">${dots(pl, edit && cls !== "thumb")}${cls === "thumb" ? `<span class="pname">${esc(pl.name)}</span>` : ""}</div>`;
+    const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"]];
+    const switcher = plans.length > 1 ? `<span class="playout">${L.map(([id, icon, title]) =>
+      `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
+    const ctrl = `${switcher}${!edit && admin ? `<button class="small pedit" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button>` : ""}`;
+    // with one big floor the controls sit above the small ones, so they take no row of their own
+    const inThumbs = layout === "main" && !edit;
+    let body;
+    if (layout === "main") {
+      body = `<div class="planwrap pl-main" style="--pn:${plans.length - 1}"><div class="pmain">${box(plans[this._planIdx], this._planIdx, "big")}</div>
+        <div class="thumbs">${inThumbs ? `<div class="pctl">${ctrl}</div>` : ""}${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`;
+    } else if (layout === "grid") {
+      body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
+    } else {
+      body = `<div class="planwrap pl-single">${box(plans[this._planIdx], this._planIdx, "big")}</div>`;
+    }
+    // floor buttons: always for one floor at a time; in edit mode to pick the floor to rename, move or delete
+    const floors = layout === "single" || edit ? plans.map((pl, i) =>
+      `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("") : "";
+    const arrows = edit && plans.length > 1 ? `<span class="mvb" data-planact="left" title="${t("Sposta prima")}"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
+      <span class="mvb" data-planact="right" title="${t("Sposta dopo")}"><ha-icon icon="mdi:chevron-right"></ha-icon></span>` : "";
+    const bar = inThumbs ? "" : `<div class="pbar"><div class="filters">${floors}${arrows}</div><span class="grow"></span>${ctrl}</div>`;
+    const tools = edit ? `
       <div class="card planedit">
         <div class="ptools">
           <button class="small" data-planact="rename">${t("Rinomina")}</button>
@@ -1041,9 +1071,8 @@ class InimAlarmPanel extends HTMLElement {
         <div class="chips">${this._cameras().filter((c) => !placed.has(c)).map((c) =>
           `<span class="chip pchip" data-pdrag="${esc(c)}"><ha-icon icon="mdi:cctv"></ha-icon>${esc(this._name(c))}</span>`).join("")
           || `<span class="muted">${t("Tutte le telecamere sono sulla piantina.")}</span>`}</div>` : ""}
-      </div>` : (admin ? `<div class="ptop"><button class="small" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button></div>` : "");
-    return `${tools}${sel}
-      <div class="plan ${this._planEdit ? "editing" : ""}"><img src="${plan.image}" alt="" draggable="false">${dots}</div>`;
+      </div>` : "";
+    return `${tools}${bar}${body}`;
   }
 
   // shrink the picture (max 1800 px, JPEG) so it fits HA's storage
@@ -1073,12 +1102,29 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
       this._planIdx = Number(el.dataset.plan); this._sig = ""; this._maybeRender();
     }));
+    root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
+      this._planLayout = el.dataset.playout;
+      try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+    }));
+    // in edit mode, every floor shown on screen is a drop target (and a click picks it)
+    if (this._planEdit) root.querySelectorAll(".plan.cell").forEach((el) => el.addEventListener("click", () => {
+      if (this._planIdx === Number(el.dataset.pi)) return;
+      this._planIdx = Number(el.dataset.pi); this._sig = ""; this._maybeRender();
+    }));
     root.querySelectorAll("[data-planact]").forEach((el) => el.addEventListener("click", async () => {
       const act = el.dataset.planact, plan = this._planDraft?.[this._planIdx];
       if (act === "edit") { this._planEdit = true; this._planDraft = JSON.parse(JSON.stringify(this._plans || [])); }
       else if (act === "cancel") { this._planEdit = false; this._planDraft = null; }
       else if (act === "rename" && plan) { const n = prompt(t("Nome del piano"), plan.name); if (n) plan.name = n.trim() || plan.name; }
       else if (act === "delete" && plan) { this._planDraft.splice(this._planIdx, 1); this._planIdx = 0; }
+      else if ((act === "left" || act === "right") && plan) {
+        const j = this._planIdx + (act === "left" ? -1 : 1);
+        if (j >= 0 && j < this._planDraft.length) {
+          [this._planDraft[this._planIdx], this._planDraft[j]] = [this._planDraft[j], this._planDraft[this._planIdx]];
+          this._planIdx = j;
+        }
+      }
       else if (act === "save") {
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: this._planDraft });
@@ -1091,7 +1137,8 @@ class InimAlarmPanel extends HTMLElement {
     // drag a zone (from the list or already on the plan) with mouse or finger
     root.querySelectorAll("[data-pdrag]").forEach((el) => el.addEventListener("pointerdown", (e) => {
       e.preventDefault();
-      const id = el.dataset.pdrag, planEl = root.querySelector(".plan");
+      e.stopPropagation();
+      const id = el.dataset.pdrag;
       const ghost = el.cloneNode(true);
       ghost.classList.add("ghost");
       ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`;
@@ -1102,12 +1149,18 @@ class InimAlarmPanel extends HTMLElement {
       const up = (ev) => {
         window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
         ghost.remove(); this._dragging = false;
-        const plan = this._planDraft?.[this._planIdx];
-        if (plan && planEl) {
-          const r = planEl.getBoundingClientRect();
-          const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+        if (this._planDraft) {
+          // the floor under the finger, whatever the layout
+          const target = [...root.querySelectorAll(".plan.editing")].find((pe) => {
+            const r = pe.getBoundingClientRect();
+            return ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+          });
           this._planDraft.forEach((pl) => { delete pl.zones[id]; });
-          if (inside) plan.zones[id] = [+((ev.clientX - r.left) / r.width * 100).toFixed(2), +((ev.clientY - r.top) / r.height * 100).toFixed(2)];
+          if (target) {
+            const r = target.getBoundingClientRect(), i = Number(target.dataset.pi);
+            this._planDraft[i].zones[id] = [+((ev.clientX - r.left) / r.width * 100).toFixed(2), +((ev.clientY - r.top) / r.height * 100).toFixed(2)];
+            this._planIdx = i;
+          }
         }
         this._sig = ""; this._maybeRender();
       };
@@ -1670,7 +1723,40 @@ const STYLE = `
   /* the plan fits the screen: as wide as it can, never taller than the window */
   .plan { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 12px; overflow: hidden;
     border: 1px solid var(--divider-color); background: #fff; user-select: none; }
-  .plan img { display: block; max-width: 100%; max-height: calc(100vh - 220px); width: auto; height: auto; min-width: 200px; pointer-events: none; }
+  .plan img { display: block; max-width: 100%; max-height: var(--ph, calc(100vh - 220px)); width: auto; height: auto; min-width: 120px; pointer-events: none; }
+  .pl-main { display: flex; gap: 10px; align-items: flex-start; justify-content: center; }
+  .pmain { flex: 1 1 auto; min-width: 0; display: flex; justify-content: center; }
+  .thumbs { flex: 0 0 22%; display: flex; flex-direction: column; gap: 10px; }
+  .thumbs .plan { cursor: pointer; margin: 0; transition: border-color .15s; }
+  .thumbs .plan:hover { border-color: var(--primary-color); }
+  .thumbs .plan img { max-height: calc((var(--ph, 600px) - (var(--pn, 3) - 1) * 10px) / var(--pn, 3)); }
+  .thumbs .pdot { width: 12px; height: 12px; border-width: 1px; pointer-events: none; }
+  .thumbs .pdot ha-icon, .thumbs .plab { display: none; }
+  .pname { position: absolute; left: 6px; top: 6px; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
+  .pl-grid { display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: start; justify-content: center; }
+  .pl-grid .plan { margin: 0; }
+  .pctl { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+  .pl-grid .plan img { max-height: calc((var(--ph, 600px) - 10px) / 2); }
+  .pl-grid .pdot { width: 22px; height: 22px; }
+  .pl-grid .pdot ha-icon { --mdc-icon-size: 13px; }
+  .plan.cur { outline: 3px solid var(--primary-color); outline-offset: -3px; }
+  @media (max-width: 700px) {
+    .pl-main { flex-direction: column; align-items: stretch; }
+    .thumbs { flex-direction: row; flex-wrap: wrap; }
+    .pctl { flex-basis: 100%; }
+    .thumbs .plan { flex: 1; }
+    .thumbs .plan img { max-height: 110px; margin: 0 auto; }
+    .pl-grid { grid-template-columns: 1fr; }
+  }
+  .pbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pbar .filters { align-items: center; }
+  .playout { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; }
+  .plb { width: 32px; height: 30px; display: grid; place-items: center; border: none; background: transparent; cursor: pointer; color: var(--secondary-text-color); }
+  .plb + .plb { border-left: 1px solid var(--divider-color); }
+  .plb.sel { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
+  .plb ha-icon { --mdc-icon-size: 18px; }
+  .pedit { margin-top: 0; display: inline-flex; align-items: center; gap: 4px; }
+  .pedit ha-icon { --mdc-icon-size: 16px; }
   .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
   .pdot ha-icon { --mdc-icon-size: 17px; }
