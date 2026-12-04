@@ -1091,7 +1091,7 @@ class InimAlarmPanel extends HTMLElement {
     return `
       ${reorderBtn}
       ${edit && this._hass.user?.is_admin ? `<div class="hint two"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
-        <ha-icon icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Manina: si comanda tenendo premuto")}</span></div>` : ""}
+        <ha-icon class="hhand" icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Manina: si comanda tenendo premuto")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="slist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
@@ -2172,6 +2172,7 @@ const STYLE = `
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star ~ ha-icon:not(.hicon) { align-self: flex-end; }   /* the star on the left, the icon on the right */
   .hint.two { display: grid; grid-template-columns: auto 1fr; row-gap: 6px; }
+  .hint ha-icon.hhand { color: var(--primary-color); }
   .holdset { position: absolute; bottom: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
     cursor: pointer; color: var(--secondary-text-color); opacity: .55; }
   .holdset ha-icon { --mdc-icon-size: 18px !important; margin: 0 !important; color: inherit !important; }
