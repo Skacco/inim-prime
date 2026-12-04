@@ -193,11 +193,13 @@ It helps to give these outputs recognisable names (e.g. "Open living room blind"
 
 **Configuration in the integration.** Options → **Roller shutters** (the entry appears only if the panel has shutter modules). Each shutter's name is taken automatically from its Mod.dom module (it is the section title, not editable here). For each one choose the command output for every position: **Open** and **Closed** are required, **1/4 · 1/2 · 3/4** are optional and, if set, enable the position slider. The dropdown lists command outputs only: the raw motor terminals (`Mod.dom XX T03/T04`), used only to detect the shutters, cannot be selected. A shutter without the Open/Closed commands is not created.
 
+**Movement.** The module doesn't report its position: after each command Home Assistant simulates the travel (17 s up, 16.5 s down, proportional for 1/4 · 1/2 · 3/4), so the shutter shows *Opening / Closing* and its position moves until it gets there. After a restart the position is unknown until the first command.
+
 ## Show outputs not available via PrimeLAN
 When off it shows only the outputs PrimeLAN publishes to the connected user; when on it also shows internal/mainboard outputs (siren, aux…).
 
 ## Sidebar
-Two switches in *General parameters*: **Show the Alarm panel in the sidebar** (on by default) and **Also show the automatic dashboard in the sidebar** (off by default; the dashboard made of Home Assistant cards, `strategy: custom:inim-prime`, shown as *Alarm (dashboard)*).
+Two switches in *General parameters*: **Show the Alarm panel in the sidebar** (on by default) and **Also show the automatic dashboard in the sidebar** (off by default; the dashboard made of Home Assistant cards, `strategy: custom:inim-prime`, shown as *Alarm (dashboard)*). **Name in the sidebar** sets the panel entry's name (empty: *Alarm*).
 
 ## Hide unused areas
 Hides the areas never named on the panel (with the default name like `AREA 013`) and their entities.
@@ -273,17 +275,53 @@ A single device with the panel timers: an "active" binary sensor and an "enabled
 Operator, Signal strength, Credit, Supply voltage.
 
 ## Alarm panel (sidebar)
-The **Alarm** entry in the sidebar is a single page made for the alarm. It follows the Home Assistant theme and works on desktop, phone and wall tablets. It reads the integration's entities by itself (renamed entities included) and can be hidden in Options → *General parameters*.
+The **Alarm** entry in the sidebar is a single page made for the alarm. It follows the Home Assistant theme and works on desktop, phone and wall tablets. It reads the integration's entities by itself (renamed entities included) and can be hidden or renamed in Options → *General parameters*.
+
+Tabs sit at the top, like Home Assistant dashboards (icons only on a phone, with the tab title below). The page always opens on the **Dashboard**; the ⚙️ at the top right opens **Settings**.
 
 <img width="900" alt="Alarm panel" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-allarme-en.png" />
 <img width="300" alt="Alarm panel on a phone" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-mobile-en.png" />
 
-- **Alarm tab**: large status with since when and who armed/disarmed (the Home Assistant user, or the keypad/remote from the panel log), panel model and firmware, voltage, active scenario and, with PrimeLAN, GSM operator and signal; Away / Home / Night / Vacation buttons (a keypad when the alarm panel has a PIN); areas; open zones, memories, bypassed zones and faults; favourite outputs and shutters; event log with icons and an *All / Alarms* filter. When the alarm goes off, the panel turns red full screen with the zone and a big *Disarm* button.
+- **Dashboard**: large status with since when and who armed/disarmed (the Home Assistant user, or the keypad/remote from the panel log), panel model and firmware, voltage, active scenario and, with PrimeLAN, GSM operator and signal; Away / Home / Night / Vacation buttons, **held** to confirm (a keypad when the alarm panel has a PIN); areas; open zones, memories, bypassed zones and faults; favourite outputs, shutters, thermostats and cameras (*Reorder* sets their order); event log with an *All / Alarms* filter and a **last 7 days** summary. Areas, log and 7 days can be folded, remembered per user.
+- **Alarm going off**: the panel turns red full screen with the zone, the **live camera** of that zone (plus the snapshot taken at the alarm) and a big *Disarm*. The same screen shows up over any dashboard holding an Inim card.
 - **Zones**: all zones with *Open / Bypassed / Memories / Recent* filters, how long since the last change, *Bypass / Unbypass* with a confirmation that the command was sent.
-- **Outputs**: all outputs and shutters; the ⭐ picks the ones also shown in the Alarm tab (for every device).
-- **Thermostats**, **Radio** (signal and battery), **Terminals** (resistances and the terminals not at rest).
+- **Floor plan**: one image per floor, drag zones and cameras onto it, live colours. Four layouts: one floor, one large and the others small, side by side, and **3D** (stacked floors: tap one to enlarge it, pinch or scroll to zoom).
+- **Outputs**: all outputs and shutters; the ⭐ picks the ones shown on the Dashboard, the **hand** the ones switched by **holding** them (gates, doors). Shutters show their estimated position and "Closing… 60%" while moving.
+- **Cameras**: which cameras to use and, per zone, which one to show when it raises an alarm (*Automatic*: the nearest on the floor plan).
+- **Thermostats** (24 h chart), **Radio** (signal and battery), **Terminals** (resistances and the terminals not at rest).
+- **Settings (⚙️)**: alarm sound on this device; **Notifications** (admins only): each phone with the Home Assistant app chooses what it gets (alarm going off as a critical notification with the zone and the camera snapshot, armed, disarmed with who did it, faults and tampers), tapping one opens the Dashboard; **Visible tabs** per person (admins only).
 
-On a wall tablet, the panel goes back to the Alarm tab after 2 minutes without touches.
+Only Home Assistant admins can change favourites, long press, cameras, notifications and floor plans. On a wall tablet, the panel goes back to the Dashboard after 2 minutes without touches.
+
+<img width="900" alt="Alarm going off" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-scattato.png" />
+<img width="900" alt="3D floor plan" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina-3d.png" />
+
+### Cards for your dashboards
+The integration registers two cards (no resource to add):
+
+```yaml
+type: custom:inim-alarm-card
+pin: true          # the alarm panel with PIN (false: the one without)
+compact: true      # small, like a mushroom card (optional)
+details: false     # no model, firmware, voltage, GSM line (optional)
+blink: false       # compact: no red blinking while armed (optional)
+```
+
+```yaml
+type: custom:inim-output-card
+entity: switch.uscite_garage
+name: GARAGE                          # optional
+icon: mdi:garage                      # optional
+compact: true                         # small, like a mushroom card (optional)
+color: orange                         # icon colour when on (optional)
+hold: true                            # hold to switch it (optional, default: as in the Outputs tab)
+blink: binary_sensor.zone_basculante  # blinks red while this sensor is open (optional)
+badge: switch.uscite_carraio_timer    # timer badge while this entity is on (optional)
+```
+
+The compact alarm card blinks red while armed; when disarmed it has a single button opening a popup with the modes (and the keypad when a PIN is needed). Outputs switched with a tap open their details with a long press.
+
+<img width="600" alt="Compact cards" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-compatte.png" />
 
 # Actions
 ## Connection drops (`inim_prime.connection_drops`)

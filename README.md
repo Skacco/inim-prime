@@ -193,6 +193,8 @@ Conviene dare a queste uscite nomi riconoscibili (es. "Apri tenda sala", "Chiudi
 
 **Configurazione nell'integrazione.** Opzioni → **Tapparelle** (la voce compare solo se la centrale ha moduli tapparella). Il nome di ogni tapparella è preso in automatico dal suo modulo Mod.dom (è il titolo della sezione, non modificabile qui). Per ciascuna scegli l'uscita-comando per ogni posizione: **Aperto** e **Chiuso** sono obbligatorie, **1/4 · 1/2 · 3/4** sono facoltative e, se impostate, abilitano lo slider di posizione. La tendina elenca solo le uscite-comando: i terminali motore grezzi (`Mod.dom XX T03/T04`), usati solo per rilevare le tapparelle, non sono selezionabili. Una tapparella senza i comandi Aperto/Chiuso non viene creata.
 
+**Movimento.** Il modulo non comunica la posizione: dopo ogni comando Home Assistant simula la corsa (17 s in salita, 16,5 s in discesa, in proporzione per 1/4 · 1/2 · 3/4), quindi la tapparella risulta *In apertura / In chiusura* e la posizione scorre fino all'arrivo. Dopo un riavvio la posizione è sconosciuta fino al primo comando.
+
 ## Mostra uscite non disponibili via PrimeLAN
 Se spento mostra solo le uscite che PrimeLAN pubblica all'utente collegato; se acceso mostra anche le uscite interne/scheda madre (sirena, aux…).
 
@@ -201,7 +203,7 @@ Nasconde le aree mai nominate nella centrale (col nome predefinito tipo `AREA 01
 
 ## Barra laterale
 Due interruttori in *Parametri generali*:
-- **Mostra il pannello Allarme nella barra laterale** (acceso di default): il [Pannello Allarme](#pannello-allarme).
+- **Mostra il pannello Allarme nella barra laterale** (acceso di default): il [Pannello Allarme](#pannello-allarme). Con **Nome nella barra laterale** scegli il nome della voce (di default *Allarme*).
 - **Mostra anche la plancia automatica nella barra laterale** (spento di default): la [plancia automatica](#plancia-automatica) fatta con le card di Home Assistant, già pronta come voce *Allarme (plancia)*.
 
 ## Push in tempo reale (opzionale, richiede PrimeLAN)
@@ -307,26 +309,91 @@ name: Poggiolo est                                # facoltativo: di default il n
 Mostra segnale (7 barre e Debole / Scarso / Buono / Ottimo) e batteria, colorati in verde, arancione o rosso; l'icona prende il colore del peggiore dei due. Un tocco sulla batteria apre il sensore della batteria, sul resto della card quello del campo radio.
 
 ## Pannello Allarme
-Nella barra laterale di Home Assistant compare la voce **Allarme**: una pagina unica, fatta apposta per l'allarme, che segue il tema di Home Assistant e funziona su computer, telefono e tablet a parete. Non serve configurarla: legge le entità dell'integrazione (anche se le rinomini). Si può nascondere nelle Opzioni → *Parametri generali*.
+Nella barra laterale di Home Assistant compare la voce **Allarme**: una pagina unica, fatta apposta per l'allarme, che segue il tema di Home Assistant e funziona su computer, telefono e tablet a parete. Non serve configurarla: legge le entità dell'integrazione (anche se le rinomini). Si può nascondere o rinominare nelle Opzioni → *Parametri generali*.
+
+Le schede sono in alto, come nelle plance di Home Assistant (su telefono solo le icone, con il titolo della scheda sotto). Aprendo la pagina si parte sempre dalla **Dashboard**; la ⚙️ in alto a destra apre le **Impostazioni**.
 
 <img width="900" alt="Pannello Allarme" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-allarme.png" />
 <img width="300" alt="Pannello Allarme su telefono" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-mobile.png" />
 
-**Scheda Allarme**
+### Dashboard
 - **Stato** grande, con da quanto tempo e chi ha inserito o disinserito (l'utente di Home Assistant, oppure la tastiera o il telecomando dal registro della centrale), modello e firmware della centrale, tensione, scenario attivo e, con PrimeLAN, operatore e segnale GSM.
-- **Pulsanti** Totale / Parziale / Notte / Vacanza (quelli configurati nel pannello allarme); a impianto inserito restano la modalità attiva e **Disinserisci**. Se il pannello allarme ha un PIN compare il tastierino. Usa il pannello con PIN quando c'è.
+- **Pulsanti** Fuori casa / In casa / Notte / Vacanza (quelli configurati nel pannello allarme), da **tenere premuti** per confermare; a impianto inserito resta **Disinserisci**. Se il pannello allarme ha un PIN compare il tastierino.
 - **Aree** con stato di inserimento e memoria (con *Cancella memoria*).
 - **Zone aperte, memorie, zone escluse, guasti**: una card solo per quello che c'è, altrimenti una riga verde "nessuna memoria · nessuna esclusione · nessun guasto".
-- **Uscite e tapparelle preferite** (vedi scheda Uscite).
-- **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi* (allarmi, sabotaggi e guasti). Su schermo largo sta nella colonna di destra.
-- In **allarme** il pannello diventa rosso a tutto schermo, con la zona che l'ha fatto scattare e un grande *Disinserisci*.
+- **Preferiti**: uscite, tapparelle, termostati e telecamere scelti con la ⭐ nelle altre schede; con *Riordina* li metti nell'ordine che vuoi.
+- **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi*, e il riepilogo degli **ultimi 7 giorni**. Aree, registro e 7 giorni si possono chiudere: la scelta viene ricordata per ogni utente.
 
-**Altre schede** (compaiono solo se servono, con un contatore quando c'è qualcosa da guardare)
-- **Zone**: tutte le zone, filtri *Aperte / Escluse / Memorie / Recenti*, da quando sono nello stato attuale, pulsante *Escludi / Includi* con conferma dell'invio.
-- **Uscite**: tutte le uscite e le tapparelle; con la ⭐ scegli quali mostrare anche nella scheda Allarme (la scelta vale per tutti i dispositivi).
-- **Termostati**, **Radio** (segnale e batteria), **Terminali** (resistenze con le fasce di Prime/STUDIO e l'elenco dei terminali non a riposo).
+### Allarme in corso
+Quando scatta l'allarme il pannello diventa rosso a tutto schermo, con la zona che l'ha fatto scattare, la **telecamera dal vivo** di quella zona (con la foto scattata nel momento dell'allarme) e un grande *Disinserisci*. La stessa schermata compare sopra qualsiasi plancia che contiene una card Inim (vedi [Card per le tue plance](#card-per-le-tue-plance)).
 
-Su un tablet a parete, dopo 2 minuti senza tocchi il pannello torna da solo alla scheda Allarme. Il pannello è in italiano; con Home Assistant in un'altra lingua è in inglese.
+<img width="900" alt="Allarme in corso" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-scattato.png" />
+
+### Zone
+Tutte le zone, filtri *Aperte / Escluse / Memorie / Recenti*, da quando sono nello stato attuale, pulsante *Escludi / Includi* con conferma dell'invio.
+
+<img width="900" alt="Scheda Zone" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-zone.png" />
+
+### Piantina
+Carichi un'immagine per ogni piano (Modifica → *Aggiungi piano*) e trascini le zone e le telecamere al loro posto; le zone si colorano in tempo reale (verde chiusa, rosso aperta, arancione memoria, grigio esclusa). I piani si riordinano con le frecce. Quattro impaginazioni: **un piano**, **uno grande e gli altri piccoli**, **tutti affiancati** e **3D** (piani impilati: tocca un piano per ingrandirlo, pizzica o usa la rotellina per lo zoom).
+
+<img width="900" alt="Piantina" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina.png" />
+<img width="900" alt="Piantina 3D" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina-3d.png" />
+
+### Uscite e tapparelle
+Tutte le uscite e le tapparelle. Con la ⭐ scegli quali mostrare anche nella Dashboard; con la **manina** scegli quali si comandano **tenendo premuto** (cancelli, porte: evita i tocchi involontari). Le scelte valgono per tutti i dispositivi e le fanno solo gli amministratori.
+
+Le tapparelle mostrano una finestrella con la posizione stimata e "In chiusura… 60%" mentre si muovono (vedi [Tapparelle](#tapparelle)); toccando la finestrella o il nome si aprono i dettagli.
+
+<img width="900" alt="Scheda Uscite" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-uscite.png" />
+
+### Telecamere
+Scegli quali telecamere usare e, con la ⭐, quali mostrare nella Dashboard e nella schermata d'allarme. Per ogni zona puoi indicare **quale telecamera mostrare in caso di allarme**; con *Automatica* usa la più vicina alla zona sulla piantina.
+
+<img width="900" alt="Scheda Telecamere" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-telecamere.png" />
+
+### Termostati, Radio, Terminali
+**Termostati** con il grafico delle ultime 24 ore, **Radio** (segnale e batteria), **Terminali** (resistenze con le fasce di Prime/STUDIO e l'elenco dei terminali non a riposo).
+
+### Impostazioni (⚙️)
+- **Questo dispositivo**: suono quando scatta l'allarme (utile sui tablet a parete).
+- **Notifiche** (solo amministratori): per **ogni telefono** con l'app di Home Assistant scegli cosa riceve: *allarme scattato* (notifica critica, suona anche col telefono in silenzioso, con la zona e la foto della telecamera), *allarme inserito*, *allarme disinserito* (con chi l'ha fatto), *guasti e sabotaggi*. Toccando la notifica si apre il pannello sulla Dashboard. *Invia una prova* manda una notifica di test.
+- **Schede visibili** (solo amministratori): quali schede vede ogni persona.
+
+<img width="900" alt="Impostazioni" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-impostazioni.png" />
+
+Solo gli amministratori di Home Assistant possono cambiare preferiti, pressione lunga, telecamere, notifiche e piantine; gli altri utenti vedono e comandano.
+
+Su un tablet a parete, dopo 2 minuti senza tocchi il pannello torna da solo alla Dashboard. Il pannello è in italiano; con Home Assistant in un'altra lingua è in inglese.
+
+### Card per le tue plance
+L'integrazione registra due card da usare nelle tue plance (nessuna risorsa da aggiungere):
+
+```yaml
+type: custom:inim-alarm-card
+pin: true          # usa il pannello allarme con PIN (false: quello senza)
+compact: true      # piccola, come una card mushroom (facoltativo)
+details: false     # senza modello, firmware, tensione, GSM (facoltativo)
+blink: false       # compact: non lampeggiare quando è inserito (facoltativo)
+```
+
+```yaml
+type: custom:inim-output-card
+entity: switch.uscite_garage
+name: GARAGE                          # facoltativo
+icon: mdi:garage                      # facoltativo
+compact: true                         # piccola, come una card mushroom (facoltativo)
+color: orange                         # colore dell'icona quando è accesa (facoltativo)
+hold: true                            # tenere premuto per comandarla (facoltativo, di default come nella scheda Uscite)
+blink: binary_sensor.zone_basculante  # lampeggia in rosso finché questo sensore è aperto (facoltativo)
+badge: switch.uscite_carraio_timer    # bollino col timer finché questa entità è accesa (facoltativo)
+```
+
+La card allarme compatta lampeggia in rosso quando l'impianto è inserito; da disinserita ha un solo pulsante che apre un popup con le modalità (e il tastierino, se serve il PIN). Le uscite comandate con un tocco aprono i dettagli tenendo premuto.
+
+<img width="600" alt="Card compatte" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-compatte.png" />
+<img width="300" alt="Popup della card allarme" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-popup.png" />
+<img width="600" alt="Card a grandezza piena" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-grandi.png" />
 
 ## Plancia automatica
 L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere entità né scrivere card: la plancia legge le entità dell'integrazione ogni volta che la apri, quindi resta aggiornata se aggiungi zone o espansioni o se rinomini qualcosa.
