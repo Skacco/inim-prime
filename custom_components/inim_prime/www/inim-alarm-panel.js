@@ -146,6 +146,10 @@ const EN = {
   "Temperature, ultime 24 ore": "Temperatures, last 24 hours",
   "I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred thermostats are also shown in the <b>Alarm</b> tab.",
   "Terminali non a riposo": "Terminals not at rest",
+  "Terminali sabotati": "Tampered terminals",
+  "Nessun sabotaggio sui terminali": "No tampering on the terminals",
+  "aperto (zona aperta)": "open (open zone)",
+  "aperti (zone aperte)": "open (open zones)",
   "Tutti i terminali a riposo": "All terminals at rest",
   "Card non disponibile": "Card not available",
   "Ultimi eventi": "Latest events",
@@ -182,6 +186,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const THERMO_GRAPH = "graph:thermostats";
+// terminal line states that mean tampering (the others: riposo, allarme, aperto)
+const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
 
 class InimAlarmPanel extends HTMLElement {
   constructor() {
@@ -629,15 +635,19 @@ class InimAlarmPanel extends HTMLElement {
   }
 
 
+  // a terminal line cut, shorted or tampered (either zone of a double line)
+  _tampered(term) {
+    const a = this._s(term.resistance)?.attributes || {};
+    return [a.stato, a.stato_zona_2].some((st) => TAMPER_STATES.includes(st));
+  }
+
   _tabs(p) {
     const on = (id) => this._s(id)?.state === "on";
     const num = (id) => parseFloat(this._s(id)?.state);
-    // badges: what needs a look (memories, bypassed zones, terminals not at rest, weak radio devices)
+    // badges: what needs a look (memories, bypassed zones, tampered terminals, weak radio devices)
     const zoneBadge = (p.zones || []).filter((z) => on(z.alarm_memory) || on(z.bypass)).length;
-    const termBadge = (p.terminals || []).filter((t) => {
-      const st = this._s(t.resistance)?.attributes.stato;
-      return st && st !== "riposo";
-    }).length;
+    // only tampering counts: an open zone (allarme/aperto) is normal
+    const termBadge = (p.terminals || []).filter((t) => this._tampered(t)).length;
     const radioBadge = (p.radio || []).filter((r) => num(r.field) <= 2 || num(r.battery) <= 20).length;
     const tabs = [{ id: "allarme", label: "Allarme", icon: "mdi:shield-home" }];
     if ((p.zones || []).length) tabs.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
@@ -798,14 +808,15 @@ class InimAlarmPanel extends HTMLElement {
     const items = kind === "radio" ? (p.radio || []) : (p.terminals || []);
     let intro = "";
     if (kind === "terminali") {
-      const bad = items.filter((t) => {
-        const a = this._s(t.resistance)?.attributes || {};
-        return a.stato && a.stato !== "riposo";
-      });
+      const bad = items.filter((it) => this._tampered(it));
+      const open = items.filter((it) => {
+        const a = this._s(it.resistance)?.attributes || {};
+        return !this._tampered(it) && [a.stato, a.stato_zona_2].some((st) => st && st !== "riposo");
+      }).length;
       intro = `<div class="card ${bad.length ? "" : "okbox"}">${bad.length
-        ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Terminali non a riposo")} <span class="n">${bad.length}</span></h3>
+        ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Terminali sabotati")} <span class="n">${bad.length}</span></h3>
            <div class="chips">${bad.map((t) => `<button class="chip red" data-more="${esc(t.resistance)}"><ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this._name(t.resistance).replace(/^Terminali\s+/, ""))} · ${esc(this._s(t.resistance).attributes.stato)}</button>`).join("")}</div>`
-        : `<ha-icon icon="mdi:check-circle"></ha-icon> ${t("Tutti i terminali a riposo")}`}</div>`;
+        : `<ha-icon icon="mdi:check-circle"></ha-icon> ${t("Nessun sabotaggio sui terminali")}${open ? ` · ${open} ${t(open === 1 ? "aperto (zona aperta)" : "aperti (zone aperte)")}` : ""}`}</div>`;
     }
     const slots = items.map((it) => {
       const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
