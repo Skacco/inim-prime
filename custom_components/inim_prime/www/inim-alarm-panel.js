@@ -2702,6 +2702,10 @@ if (!customElements.get("inim-alarm-card")) {
 //   hold: true                # optional: long press to switch it (default: as chosen in the Uscite tab)
 //   compact: true             # optional: small, like a mushroom card (round icon, name only)
 //   color: orange             # optional: icon colour when on (HA colour name or #hex)
+//   blink: binary_sensor.zone_basculante   # optional: the card blinks red while this is on/open
+//   badge: switch.uscite_carraio_timer     # optional: a small badge on the icon while this is on
+//   badge_icon: mdi:timer-outline          # optional: the badge's icon (default: a timer)
+// Outputs switched with a tap open their details with a long press.
 let inimPanelsPromise = null;
 class InimOutputCard extends HTMLElement {
   setConfig(config) {
@@ -2711,13 +2715,15 @@ class InimOutputCard extends HTMLElement {
   }
 
   set hass(hass) {
-    const old = this._hass?.states[this._config?.entity];
+    // redraw when the output, the blink sensor or the badge entity change
+    const ids = [this._config?.entity, this._config?.blink, this._config?.badge].filter(Boolean);
+    const old = ids.map((id) => this._hass?.states[id]);
     this._hass = hass;
     window.inimAlarmWatch?.(this, hass);
     if (!this._panelHold) this._loadHold();
     const st = hass.states[this._config?.entity];
     if (this._busyAt && st && st.last_updated !== this._busyLu) this._busyAt = 0;
-    if (st !== old || !this.shadowRoot) this._render();
+    if (ids.some((id, i) => hass.states[id] !== old[i]) || !this.shadowRoot) this._render();
   }
 
   // the outputs chosen for long press in the panel (Uscite tab), shared by all users
@@ -2749,6 +2755,9 @@ class InimOutputCard extends HTMLElement {
     const sub = busy ? (IT_UI ? "Invio…" : "Sending…") : na ? (IT_UI ? "Non disponibile" : "Unavailable")
       : hold ? (IT_UI ? "Tieni premuto" : "Hold") : on ? (IT_UI ? "Acceso" : "On") : (IT_UI ? "Spento" : "Off");
     const compact = Boolean(this._config.compact);
+    const isOn = (eid) => ["on", "open", "opening", "unlocked"].includes(this._hass.states[eid]?.state);
+    const blink = this._config.blink && isOn(this._config.blink);       // e.g. the garage door is open
+    const badge = this._config.badge && isOn(this._config.badge);       // e.g. the gate's timer is on
     const color = this._config.color ? (/^(#|rgb|var\()/.test(this._config.color) ? this._config.color : `var(--${this._config.color}-color, ${this._config.color})`) : "";
     this.shadowRoot.innerHTML = `<style>
       :host { display: block; }
@@ -2781,20 +2790,41 @@ class InimOutputCard extends HTMLElement {
       .cp .nm { font-size: 14px; font-weight: 600; }
       .cp .sb { font-size: 11px; }
       .cp .sb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .bdg { position: absolute; right: -4px; top: -4px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--blue-color, #2196f3); color: #fff; --mdc-icon-size: 12px; }
+      .shp, .icw { position: relative; flex: none; display: grid; place-items: center; }
+      ha-card.blink { animation: soft-blink 1.2s infinite; }
+      @keyframes soft-blink { 50% { background-color: rgba(255, 0, 0, .6); } }
       /* long-press outputs: a small hand at the right, as on the panel tiles */
       .cp .hand { margin-left: auto; flex: none; --mdc-icon-size: 18px; color: var(--secondary-text-color); opacity: .7; }
     </style>
-    <ha-card><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
-      ${compact
-        ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon></span>`
-        : `<ha-icon class="ic" icon="${esc(icon)}"></ha-icon>`}
+    <ha-card class="${blink ? "blink" : ""}" style="animation-delay:-${Date.now() % 1200}ms"><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
+      ${(() => {
+        const b = badge ? `<ha-icon class="bdg" icon="${esc(this._config.badge_icon || "mdi:timer-outline")}"></ha-icon>` : "";
+        return compact
+          ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon>${b}</span>`
+          : `<span class="icw"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon>${b}</span>`;
+      })()}
       <div class="tx"><span class="nm">${esc(name)}</span>${compact && !busy && !na ? "" : `<span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span>`}</div>
       ${compact && hold ? `<ha-icon class="hand" icon="mdi:gesture-tap-hold"></ha-icon>` : ""}
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
     if (hold) holdButton(btn, run, () => this._hint(), 1200);
-    else btn.addEventListener("click", run);
+    else {
+      // a tap switches it; a long press opens the details (like hold_action: more-info)
+      let timer = null, long = false;
+      const start = () => { long = false; timer = setTimeout(() => { long = true; this._more(); }, 600); };
+      const stop = () => clearTimeout(timer);
+      btn.addEventListener("pointerdown", start);
+      ["pointerup", "pointerleave", "pointercancel"].forEach((t) => btn.addEventListener(t, stop));
+      btn.addEventListener("contextmenu", (e) => e.preventDefault());
+      btn.addEventListener("click", () => { if (!long) run(); });
+    }
+  }
+
+  _more() {
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: this._config.entity }, bubbles: true, composed: true }));
   }
 
   _hint() {
