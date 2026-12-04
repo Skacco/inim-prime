@@ -357,18 +357,23 @@ class InimAlarmPanel extends HTMLElement {
   _loadUi() {
     this._uiLoaded = true;
     this._hass.connection.sendMessagePromise({ type: "frontend/get_user_data", key: "inim_prime_ui" }).then((r) => {
-      const ui = r?.value;
-      if (!ui || typeof ui !== "object") return;
+      this._uiReady = true;
+      // a choice made while it was loading wins over the stored one
+      const pending = this._uiPending;
+      const ui = { ...(r?.value && typeof r.value === "object" ? r.value : {}), ...(pending || {}) };
+      this._uiPending = null;
       this._ui = ui;
+      if (pending) this._hass.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: ui }).catch(() => {});
       if (typeof ui.areasHidden === "boolean") this._areasHidden = ui.areasHidden;
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
       if (typeof ui.eventsHidden === "boolean") this._eventsHidden = ui.eventsHidden;
       if (["single", "main", "grid", "3d"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
       this._sig = ""; this._maybeRender();
-    }).catch(() => { /* older HA: this browser only */ });
+    }).catch(() => { this._uiReady = true; /* older HA: this browser only */ });
   }
 
   _saveUi(key, value) {
+    if (!this._uiReady) { this._uiPending = { ...(this._uiPending || {}), [key]: value }; return; }
     this._ui = { ...(this._ui || {}), [key]: value };
     this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
