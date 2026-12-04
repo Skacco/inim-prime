@@ -1474,7 +1474,7 @@ class InimAlarmPanel extends HTMLElement {
     if (!phones.length) return `<div class="card muted">${t("Nessun telefono con l'app Home Assistant.")}</div>${this._tabsCard(p)}`;
     const any = Object.values(n.phones).some((ev) => ev.length);
     return `<div class="card ncard">
-      <h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Chi riceve cosa")}</span></h3>
+      <h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Notifiche")}</span></h3>
       <div class="ntable" style="--cols:${EV.length}">
         <div class="nh"></div>${EV.map(([, icon, title]) => `<div class="nh" title="${esc(t(title))}"><ha-icon icon="${icon}"></ha-icon><span>${esc(t(title))}</span></div>`).join("")}
         ${phones.map((s) => {
@@ -1718,9 +1718,14 @@ class InimAlarmPanel extends HTMLElement {
     if (bar) {
       bar.scrollLeft = this._tabsScroll || 0;
       bar.addEventListener("scroll", () => { this._tabsScroll = bar.scrollLeft; }, { passive: true });
+      // the selected tab always in view (centred when it was cut off)
       const sel = bar.querySelector(".tab.sel");
-      if (sel && (sel.offsetLeft < bar.scrollLeft || sel.offsetLeft + sel.offsetWidth > bar.scrollLeft + bar.clientWidth)) {
-        bar.scrollLeft = this._tabsScroll = Math.max(0, sel.offsetLeft - 16);
+      if (sel) {
+        const br = bar.getBoundingClientRect(), sr = sel.getBoundingClientRect();
+        if (sr.left < br.left || sr.right > br.right) {
+          bar.scrollLeft += (sr.left + sr.width / 2) - (br.left + br.width / 2);
+          this._tabsScroll = bar.scrollLeft;
+        }
       }
     }
     // filter rows that scroll sideways on a phone keep their place across redraws
