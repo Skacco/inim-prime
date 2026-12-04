@@ -2727,12 +2727,11 @@ class InimOutputCard extends HTMLElement {
       .cp .ic { --mdc-icon-size: 22px; }
       .cp .nm { font-size: 14px; font-weight: 600; }
       .cp .sb { font-size: 11px; }
-      .cp .bdg { position: absolute; right: -3px; top: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
-        background: var(--primary-color); color: #fff; --mdc-icon-size: 11px; }
+      .cp .sb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     </style>
     <ha-card><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
       ${compact
-        ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon>${hold ? `<ha-icon class="bdg" icon="mdi:gesture-tap-hold"></ha-icon>` : ""}</span>`
+        ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon></span>`
         : `<ha-icon class="ic" icon="${esc(icon)}"></ha-icon>`}
       <div class="tx"><span class="nm">${esc(name)}</span>${compact && !busy && !na ? "" : `<span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span>`}</div>
     </button></ha-card>`;
@@ -2748,7 +2747,12 @@ class InimOutputCard extends HTMLElement {
       sb = document.createElement("span"); sb.className = "sb";
       this.shadowRoot.querySelector(".tx")?.appendChild(sb);
     }
-    sb.textContent = IT_UI ? "Tieni premuto per confermare" : "Hold to confirm";
+    sb.textContent = this._config?.compact ? (IT_UI ? "Tieni premuto" : "Hold it")
+      : (IT_UI ? "Tieni premuto per confermare" : "Hold to confirm");
+    clearTimeout(this._hintT);
+    // the hint goes away by itself (not while the button is being held)
+    const clear = () => { this.shadowRoot.querySelector("button.holding") ? (this._hintT = setTimeout(clear, 500)) : this._render(); };
+    this._hintT = setTimeout(clear, 2500);
   }
 
   async _toggle() {
