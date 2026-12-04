@@ -1640,8 +1640,10 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
-  .plan { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--divider-color); background: #fff; user-select: none; }
-  .plan img { display: block; width: 100%; height: auto; pointer-events: none; }
+  /* the plan fits the screen: as wide as it can, never taller than the window */
+  .plan { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 12px; overflow: hidden;
+    border: 1px solid var(--divider-color); background: #fff; user-select: none; }
+  .plan img { display: block; max-width: 100%; max-height: calc(100vh - 220px); width: auto; height: auto; pointer-events: none; }
   .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
   .pdot ha-icon { --mdc-icon-size: 17px; }
