@@ -18,6 +18,8 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from aiohttp import web
+from homeassistant.components.http import HomeAssistantView
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 
@@ -152,16 +154,25 @@ def _remove_dashboard(hass: HomeAssistant) -> None:
         data.dashboards.pop(DASHBOARD_URL_PATH, None)
 
 
+class _PanelScriptView(HomeAssistantView):
+    """The panel's script, revalidated by the browser at every load ("no-cache",
+    304 when unchanged): an updated panel shows up with a page reload."""
+
+    url = PANEL_URL
+    name = f"{DOMAIN}:panel_script"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(PANEL_FILE, headers = {"Cache-Control": "no-cache"})
+
+
 async def _async_register_panel(hass: HomeAssistant, state: dict) -> None:
     from homeassistant.components import frontend
-    from homeassistant.components.http import StaticPathConfig
 
     if frontend.async_panel_exists(hass, PANEL_URL_PATH):
         return
     if not state["static"]:
-        await hass.http.async_register_static_paths(
-            [StaticPathConfig(PANEL_URL, str(PANEL_FILE), cache_headers = False)]
-        )
+        hass.http.register_view(_PanelScriptView())
         state["static"] = True
     version = int(PANEL_FILE.stat().st_mtime)
     frontend.async_register_built_in_panel(

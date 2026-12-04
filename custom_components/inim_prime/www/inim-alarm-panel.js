@@ -237,6 +237,7 @@ class InimAlarmPanel extends HTMLElement {
     this._busy = new Map();    // entity_id -> {at, lu, what}: command sent, waiting for the new state
     try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
     try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
+    try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
   }
 
   set hass(hass) {
@@ -552,7 +553,8 @@ class InimAlarmPanel extends HTMLElement {
         ${this._error ? `<div class="card err">${esc(this._error)}</div>` : ""}
         ${keypad}
 
-        ${areas ? `<h2>${t("Aree")}</h2><div class="areas">${areas}</div>` : ""}
+        ${areas ? `<h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
+          ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}` : ""}
 
         ${okline}
         ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
@@ -928,6 +930,12 @@ class InimAlarmPanel extends HTMLElement {
         this._toast(t("Tieni premuto per confermare"));
       });
     });
+    // "Aree" heading: tap to hide/show the areas (remembered on this device)
+    root.querySelector("[data-fold=areas]")?.addEventListener("click", () => {
+      this._areasHidden = !this._areasHidden;
+      try { localStorage.setItem("inim-panel-areas-hidden", this._areasHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelector("[data-saver]")?.addEventListener("click", (e) => {
       e.stopPropagation();
       this._saving = false; this._lastTouch = Date.now();
@@ -997,6 +1005,9 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _toast(message) {
+    // the same message again within 3 s (double tap, double event): once is enough
+    if (this._lastToast === message && Date.now() - this._lastToastAt < 3000) return;
+    this._lastToast = message; this._lastToastAt = Date.now();
     this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
   }
 
@@ -1159,6 +1170,9 @@ const STYLE = `
   .otile .star + ha-icon { align-self: flex-end; }
   .ttile .star + .tname { padding-left: 28px; }
   h2.gh { display: flex; align-items: center; gap: 4px; }
+  h2.fold { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
+  h2.fold ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+  h2.fold .foldn { font-size: 12px; font-weight: 400; color: var(--secondary-text-color); }
   h2.gh .star { position: static; margin-left: -6px; }
   .model span[data-more] { cursor: pointer; }
   .warnv { color: var(--inim-partial); font-weight: 600; }
