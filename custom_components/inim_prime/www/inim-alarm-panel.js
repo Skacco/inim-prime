@@ -7,7 +7,7 @@
 const STATE = {
   disarmed: { label: "Disinserito", color: "var(--inim-ok)", icon: "mdi:shield-off-outline" },
   armed_away: { label: "Inserito totale", color: "var(--inim-armed)", icon: "mdi:shield-lock" },
-  armed_home: { label: "Inserito parziale", color: "var(--inim-partial)", icon: "mdi:shield-home" },
+  armed_home: { label: "Inserito in casa", color: "var(--inim-partial)", icon: "mdi:shield-home" },
   armed_night: { label: "Inserito notte", color: "var(--inim-partial)", icon: "mdi:shield-moon" },
   armed_vacation: { label: "Inserito vacanza", color: "var(--inim-armed)", icon: "mdi:shield-airplane" },
   armed_custom_bypass: { label: "Inserito con esclusioni", color: "var(--inim-partial)", icon: "mdi:shield-half-full" },
@@ -18,7 +18,7 @@ const STATE = {
 };
 const ACTIONS = [
   { service: "alarm_arm_away", state: "armed_away", feature: 2, label: "Totale", icon: "mdi:shield-lock", color: "var(--inim-armed)" },
-  { service: "alarm_arm_home", state: "armed_home", feature: 1, label: "Parziale", icon: "mdi:shield-home", color: "var(--inim-partial)" },
+  { service: "alarm_arm_home", state: "armed_home", feature: 1, label: "In casa", icon: "mdi:shield-home", color: "var(--inim-partial)" },
   { service: "alarm_arm_night", state: "armed_night", feature: 4, label: "Notte", icon: "mdi:shield-moon", color: "#7e88d6" },
   { service: "alarm_arm_vacation", state: "armed_vacation", feature: 32, label: "Vacanza", icon: "mdi:shield-airplane", color: "#26a69a" },
 ];
@@ -96,7 +96,7 @@ const eventKind = (type) => {
 const EN = {
   "Disinserito": "Disarmed",
   "Inserito totale": "Armed away",
-  "Inserito parziale": "Armed home",
+  "Inserito in casa": "Armed home",
   "Inserito notte": "Armed night",
   "Inserito vacanza": "Armed vacation",
   "Inserito con esclusioni": "Armed with bypass",
@@ -106,7 +106,7 @@ const EN = {
   "ALLARME": "ALARM",
   "Non disponibile": "Unavailable",
   "Totale": "Away",
-  "Parziale": "Home",
+  "In casa": "Home",
   "Notte": "Night",
   "Vacanza": "Vacation",
   "Disinserisci": "Disarm",
