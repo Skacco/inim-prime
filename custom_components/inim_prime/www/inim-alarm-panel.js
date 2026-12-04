@@ -392,10 +392,15 @@ class InimAlarmPanel extends HTMLElement {
     // "da 2 h · Home Assistant": since the last change, and who armed/disarmed (panel log)
     const lastArm = (this._s(p.panel.log_events)?.attributes.events || []).find((e) => /ins/i.test(e.type || ""));
     let who = lastArm ? (lastArm.location || lastArm.agent || "") : "";
+    // when it changed: the panel log knows it even after an HA restart
+    // (last_changed is then the restart time)
+    const logAt = lastArm ? Date.parse(lastArm.timestamp) : NaN;
+    const changedAt = ap?.last_changed
+      ? (logAt < Date.parse(ap.last_changed) ? logAt : Date.parse(ap.last_changed)) : NaN;
     if (/home assistant/i.test(who) && ap?.last_changed) {
       // the HA user who did it: the entity pressed just before the change
       // (alarm panel or scenario button) carries the user in its context
-      const at = Date.parse(ap.last_changed);
+      const at = changedAt;
       // alarm panels keep it in last_command (their context is gone by the end
       // of a slow arm); scenario buttons in the context of the press
       const src = (p.commands || []).map((id) => this._s(id)).filter(Boolean).map((e) => {
@@ -411,7 +416,7 @@ class InimAlarmPanel extends HTMLElement {
         || (userId && this._hass.user?.id === userId ? this._hass.user.name : "");
       if (name) who = name;
     }
-    const since = ap?.last_changed ? this._ago(ap.last_changed) : "";
+    const since = isNaN(changedAt) ? "" : this._ago(new Date(changedAt).toISOString());
     const sinceLine = [since && `${t("da")} ${since}`, who].filter(Boolean).join(" · ");
 
     const keypad = this._pending ? `
@@ -447,7 +452,7 @@ class InimAlarmPanel extends HTMLElement {
     this._prevState = ap?.state;
 
     const allEvents = this._s(p.panel.log_events)?.attributes.events || [];
-    const events = allEvents.filter((e) => this._evFilter === "all" || eventKind(e.type).important).slice(0, this._narrow ? 8 : 20);
+    const events = allEvents.filter((e) => this._evFilter === "all" || eventKind(e.type).important).slice(0, this._narrow ? 8 : 60);
     const volt = parseFloat(this._s(p.panel.supply_voltage)?.state);
     const scen = this._s(p.panel.active_scenario)?.state;
     const okv = (id) => { const v = this._s(id)?.state; return v && v !== "unavailable" && v !== "unknown" ? v : null; };
@@ -488,6 +493,7 @@ class InimAlarmPanel extends HTMLElement {
       return isNaN(d) ? "" : d.toLocaleString(LOCALE(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     };
 
+    const evScroll = root.querySelector(".side .events")?.scrollTop || 0;
     root.innerHTML = `${css}${head}
       <div class="content ${this._narrow ? "narrow" : ""}">
        <div class="layout">
@@ -512,7 +518,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
 
         ${allEvents.length ? `
-          <div class="card side">
+          <div class="sidecol"><div class="card side">
             <h3><ha-icon icon="mdi:format-list-bulleted"></ha-icon><span data-more="${esc(p.panel.log_events)}">${t("Ultimi eventi")}</span>
               <span class="evf">
                 <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">${t("Tutti")}</button>
@@ -527,9 +533,11 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
             }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
             </div>
-          </div>` : ""}
+          </div></div>` : ""}
        </div>
       </div>${this._overlay(p)}${this._saver(p)}`;
+    const evs = root.querySelector(".side .events");
+    if (evs) evs.scrollTop = evScroll;
     this._wire();
   }
 
@@ -1036,7 +1044,10 @@ const STYLE = `
   .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
   @media (min-width: 1100px) {
     .layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 26%); }
-    .side { align-self: start; }
+    /* the log is as tall as the left column and scrolls inside */
+    .sidecol { position: relative; align-self: stretch; min-height: 480px; }
+    .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
+    .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px; border-radius: 16px; border: none;
