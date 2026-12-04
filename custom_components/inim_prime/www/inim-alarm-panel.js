@@ -1456,9 +1456,9 @@ class InimAlarmPanel extends HTMLElement {
     const tools = edit ? `
       <div class="card planedit">
         <div class="ptools">
-          <button class="small" data-planact="rename">${t("Rinomina")}</button>
-          ${upload}
-          <button class="small" data-planact="delete">${t("Elimina piano")}</button>
+          <button class="ticon" data-planact="rename" title="${t("Rinomina")}"><ha-icon icon="mdi:rename-outline"></ha-icon></button>
+          <label class="ticon" title="${t("Aggiungi un piano")}"><input type="file" accept="image/*" data-planfile hidden><ha-icon icon="mdi:image-plus"></ha-icon></label>
+          <button class="ticon del" data-planact="delete" title="${t("Elimina piano")}"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
           <span class="grow"></span>
           <button class="small" data-planact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-planact="save">${t("Salva")}</button>
@@ -2491,7 +2491,13 @@ const STYLE = `
   .ptop .small { margin-top: 0; display: inline-flex; align-items: center; gap: 4px; }
   .ptop ha-icon { --mdc-icon-size: 16px; }
   .planedit { display: flex; flex-direction: column; gap: 10px; }
-  .ptools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ptools { display: flex; flex-wrap: nowrap; gap: 6px; align-items: center; }
+  /* rename / add floor / delete: icons only, so the tools fit on one line */
+  .ticon { all: unset; box-sizing: border-box; flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center;
+    cursor: pointer; color: var(--primary-color); border: 1px solid var(--divider-color); }
+  .ticon:hover { background: var(--inim-hover); }
+  .ticon ha-icon { --mdc-icon-size: 20px; }
+  .ticon.del { color: var(--inim-alarm); }
   .ptools .small, .upl { margin-top: 0; }
   .upl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .grow { flex: 1; }
