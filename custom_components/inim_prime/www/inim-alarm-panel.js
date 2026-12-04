@@ -245,6 +245,7 @@ const EN = {
   "spegni": "turn off",
   "accendi": "turn on",
   "Nascondi": "Hide",
+  "Mostra": "Show",
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
   "Al momento dell'allarme": "When it went off",
@@ -339,6 +340,7 @@ class InimAlarmPanel extends HTMLElement {
     try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
     try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
+    try { this._eventsHidden = localStorage.getItem("inim-panel-events-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._planLayout = localStorage.getItem("inim-panel-plan-layout") || "main"; } catch (e) { this._planLayout = "main"; }
   }
 
@@ -360,6 +362,7 @@ class InimAlarmPanel extends HTMLElement {
       this._ui = ui;
       if (typeof ui.areasHidden === "boolean") this._areasHidden = ui.areasHidden;
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
+      if (typeof ui.eventsHidden === "boolean") this._eventsHidden = ui.eventsHidden;
       if (["single", "main", "grid", "3d"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
       this._sig = ""; this._maybeRender();
     }).catch(() => { /* older HA: this browser only */ });
@@ -772,8 +775,8 @@ class InimAlarmPanel extends HTMLElement {
               <span class="evf">
                 <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">${t("Tutti")}</button>
                 <button class="evbtn ${this._evFilter === "alarm" ? "sel" : ""}" data-evf="alarm">${t("Allarmi")}</button>
-              </span></h3>
-            <div class="events">${events.map((e) => {
+              </span><span class="evfold" data-fold="events" title="${t(this._eventsHidden ? "Mostra" : "Nascondi")}"><ha-icon icon="${this._eventsHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></span></h3>
+            ${this._eventsHidden ? "" : `<div class="events">${events.map((e) => {
               const k = eventKind(e.type);
               return `
               <div class="ev ${k.important ? "imp" : ""}" style="--k:${k.color}"><ha-icon icon="${k.icon}"></ha-icon>
@@ -781,7 +784,7 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="w">${esc(e.type)}</span>
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
             }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
-            </div>
+            </div>`}
           </div></div>` : ""}
        </div>
       </div>${this._overlay(p)}${this._saver(p)}`;
@@ -1696,6 +1699,12 @@ class InimAlarmPanel extends HTMLElement {
       e.stopPropagation();
       this._toggleHold(el.dataset.holdset);
     }));
+    root.querySelector("[data-fold=events]")?.addEventListener("click", () => {
+      this._eventsHidden = !this._eventsHidden;
+      try { localStorage.setItem("inim-panel-events-hidden", this._eventsHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._saveUi("eventsHidden", this._eventsHidden);
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
       this._weekHidden = !this._weekHidden;
       try { localStorage.setItem("inim-panel-week-hidden", this._weekHidden ? "1" : "0"); } catch (e) { /* no storage */ }
@@ -2262,6 +2271,8 @@ const STYLE = `
     background: transparent; color: var(--primary-color); font-size: 13px; }
 
   .events { display: flex; flex-direction: column; }
+  .evfold { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; color: var(--secondary-text-color); margin-left: 4px; }
+  .evfold ha-icon { --mdc-icon-size: 22px; }
   .ev { display: grid; grid-template-columns: 30px 92px 1fr; gap: 1px 10px; padding: 8px 4px; border-top: 1px solid var(--divider-color); align-items: start; }
   .ev:first-child { border-top: none; }
   .ev > ha-icon { --mdc-icon-size: 20px; color: var(--k); grid-row: span 2; width: 28px; height: 28px; display: grid; place-items: center;
@@ -2397,12 +2408,14 @@ const STYLE = `
     .content { padding: 12px; gap: 12px; }
     .grid2 { grid-template-columns: 1fr; gap: 12px; }
     .card { padding: 12px; }
-    .hero { padding: 14px; gap: 14px; }
-    .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
-    .state { font-size: 21px; }
-    .summary { font-size: 14px; }
-    .actions { width: 100%; gap: 8px; } .act { flex: 1; width: auto; height: 72px; font-size: 12px; } .act ha-icon { --mdc-icon-size: 26px; }
-    .since { display: block; margin: 2px 0 0; font-size: 13px; }
+    .hero { padding: 12px; gap: 10px 12px; }
+    .hero-text { flex: 1 1 0; }
+    .ring { width: 48px; height: 48px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 26px; }
+    .state { font-size: 20px; }
+    .summary { font-size: 13px; margin-top: 2px; }
+    .model { font-size: 11px; margin-top: 3px; }
+    .actions { width: 100%; gap: 6px; } .act { flex: 1; width: auto; height: 58px; gap: 3px; font-size: 12px; border-radius: 12px; } .act ha-icon { --mdc-icon-size: 22px; }
+    .since { display: block; margin: 1px 0 0; font-size: 12px; }
     .areas { grid-template-columns: 1fr 1fr; }
     .area-state { font-size: 12px; }
   }
