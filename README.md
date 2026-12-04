@@ -324,6 +324,8 @@ Le schede sono in alto, come nelle plance di Home Assistant (su telefono solo le
 - **Preferiti**: uscite, tapparelle, termostati e telecamere scelti con la ⭐ nelle altre schede; con *Riordina* li metti nell'ordine che vuoi.
 - **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi*, e il riepilogo degli **ultimi 7 giorni**. Aree, registro e 7 giorni si possono chiudere: la scelta viene ricordata per ogni utente.
 
+<img width="900" alt="Dashboard completa: preferiti con tapparella in movimento, termostato e telecamera, grafico temperature, ultimi 7 giorni" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
+
 ### Allarme in corso
 Quando scatta l'allarme il pannello diventa rosso a tutto schermo, con la zona che l'ha fatto scattare, la **telecamera dal vivo** di quella zona (con la foto scattata nel momento dell'allarme) e un grande *Disinserisci*. La stessa schermata compare sopra qualsiasi plancia che contiene una card Inim (vedi [Card per le tue plance](#card-per-le-tue-plance)).
 

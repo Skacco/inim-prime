@@ -295,6 +295,8 @@ Only Home Assistant admins can change favourites, long press, cameras, notificat
 
 <img width="900" alt="Alarm going off" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-scattato.png" />
 <img width="900" alt="3D floor plan" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina-3d.png" />
+<img width="900" alt="Cameras tab" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-telecamere.png" />
+<img width="900" alt="Full Dashboard with favourite cameras" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
 
 ### Cards for your dashboards
 The integration registers two cards (no resource to add):
