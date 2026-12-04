@@ -377,6 +377,7 @@ pin: true          # usa il pannello allarme con PIN (false: quello senza)
 compact: true      # piccola, come una card mushroom (facoltativo)
 details: false     # senza modello, firmware, tensione, GSM (facoltativo)
 blink: false       # compact: non lampeggiare quando è inserito (facoltativo)
+icon_style: filled # compact: soft, filled o outline (facoltativo)
 ```
 
 ```yaml
@@ -385,6 +386,7 @@ entity: switch.uscite_garage
 name: GARAGE                          # facoltativo
 icon: mdi:garage                      # facoltativo
 compact: true                         # piccola, come una card mushroom (facoltativo)
+icon_style: filled                    # compact: soft (cerchio tenue, default), filled (cerchio pieno, icona bianca) o outline (solo bordo)
 color: orange                         # colore dell'icona quando è accesa (facoltativo)
 hold: true                            # tenere premuto per comandarla (facoltativo, di default come nella scheda Uscite)
 blink: binary_sensor.zone_basculante  # lampeggia in rosso finché questo sensore è aperto (facoltativo)
@@ -395,6 +397,7 @@ badge: switch.uscite_carraio_timer    # bollino col timer finché questa entità
 type: custom:inim-cover-card
 entity: cover.tenda_sala
 name: Sala                            # facoltativo
+icon_style: filled                    # come sopra (facoltativo)
 ```
 
 La card tapparella mostra la posizione stimata e il movimento ("In chiusura… 60%", con una barra in basso) e ha le frecce su/giù; quando è stretta (mezza colonna) le frecce spariscono e un tocco sull'icona apre o chiude. Toccando il nome si aprono i dettagli.
@@ -402,6 +405,7 @@ La card tapparella mostra la posizione stimata e il movimento ("In chiusura… 6
 La card allarme compatta lampeggia in rosso quando l'impianto è inserito; da disinserita ha un solo pulsante che apre un popup con le modalità (e il tastierino, se serve il PIN). Le uscite comandate con un tocco aprono i dettagli tenendo premuto.
 
 <img width="600" alt="Card compatte" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-compatte.png" />
+<img width="700" alt="Stili delle icone: soft, filled, outline" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-stili.png" />
 <img width="300" alt="Popup della card allarme" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-popup.png" />
 <img width="600" alt="Card a grandezza piena" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-grandi.png" />
 

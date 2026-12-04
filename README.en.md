@@ -307,6 +307,7 @@ pin: true          # the alarm panel with PIN (false: the one without)
 compact: true      # small, like a mushroom card (optional)
 details: false     # no model, firmware, voltage, GSM line (optional)
 blink: false       # compact: no red blinking while armed (optional)
+icon_style: filled # compact: soft, filled or outline (optional)
 ```
 
 ```yaml
@@ -315,6 +316,7 @@ entity: switch.uscite_garage
 name: GARAGE                          # optional
 icon: mdi:garage                      # optional
 compact: true                         # small, like a mushroom card (optional)
+icon_style: filled                    # compact: soft (tinted circle, default), filled (solid circle, white icon) or outline (ring only)
 color: orange                         # icon colour when on (optional)
 hold: true                            # hold to switch it (optional, default: as in the Outputs tab)
 blink: binary_sensor.zone_basculante  # blinks red while this sensor is open (optional)
@@ -325,6 +327,7 @@ badge: switch.uscite_carraio_timer    # timer badge while this entity is on (opt
 type: custom:inim-cover-card
 entity: cover.tenda_sala
 name: Living room                     # optional
+icon_style: filled                    # as above (optional)
 ```
 
 The shutter card shows the estimated position and the movement ("Closing… 60%", with a bar at the bottom) and has up/down arrows; when narrow (half a column) the arrows go away and a tap on the icon opens or closes it. Tapping the name opens the details.
@@ -332,6 +335,7 @@ The shutter card shows the estimated position and the movement ("Closing… 60%"
 The compact alarm card blinks red while armed; when disarmed it has a single button opening a popup with the modes (and the keypad when a PIN is needed). Outputs switched with a tap open their details with a long press.
 
 <img width="600" alt="Compact cards" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-compatte.png" />
+<img width="700" alt="Icon styles: soft, filled, outline" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-stili.png" />
 
 # Actions
 ## Connection drops (`inim_prime.connection_drops`)
