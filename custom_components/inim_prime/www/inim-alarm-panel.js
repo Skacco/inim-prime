@@ -1242,11 +1242,12 @@ const STYLE = `
   .reorder-bar button { display: inline-flex; align-items: center; gap: 4px; }
   .reorder-bar button.sel { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
   .reorder-bar ha-icon { --mdc-icon-size: 16px; }
-  .mv { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; z-index: 2; }
+  .mv { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; z-index: 2; }
   .srow .mv { position: static; order: 9; }
-  .mvb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
-    background: var(--primary-color); color: var(--text-primary-color, #fff); }
-  .mvb ha-icon { --mdc-icon-size: 20px; }
+  .mvb { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
+    color: var(--secondary-text-color); border: 1px solid var(--divider-color); background: var(--inim-card); }
+  .mvb:hover { color: var(--primary-color); border-color: var(--primary-color); }
+  .mvb ha-icon { --mdc-icon-size: 16px; }
   .srow:has(.mv) .sbtns { display: none; }
   .srow .sicon { --mdc-icon-size: 24px; color: var(--secondary-text-color); flex: none; }
   .ttile .star + .tname { padding-left: 28px; }
