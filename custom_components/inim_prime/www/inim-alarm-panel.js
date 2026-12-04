@@ -318,8 +318,28 @@ class InimAlarmPanel extends HTMLElement {
     this._hass = hass;
     LANG = String(hass.locale?.language || hass.language || "it").toLowerCase().startsWith("it") ? "it" : "en";
     if (!this._roles && !this._loading) this._load();
+    if (!this._uiLoaded) this._loadUi();
     this._maybeRender();
     this._cards.forEach((card) => { card.hass = hass; });
+  }
+
+  // folded sections and plan layout follow the HA user on every device (and the app), not only this browser
+  _loadUi() {
+    this._uiLoaded = true;
+    this._hass.connection.sendMessagePromise({ type: "frontend/get_user_data", key: "inim_prime_ui" }).then((r) => {
+      const ui = r?.value;
+      if (!ui || typeof ui !== "object") return;
+      this._ui = ui;
+      if (typeof ui.areasHidden === "boolean") this._areasHidden = ui.areasHidden;
+      if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
+      if (["single", "main", "grid"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
+      this._sig = ""; this._maybeRender();
+    }).catch(() => { /* older HA: this browser only */ });
+  }
+
+  _saveUi(key, value) {
+    this._ui = { ...(this._ui || {}), [key]: value };
+    this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
   connectedCallback() {
     this._camTimer = setInterval(() => this._camRefresh(), 5000);
@@ -1133,6 +1153,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
       this._planLayout = el.dataset.playout;
       try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
+      this._saveUi("planLayout", this._planLayout);
       this._sig = ""; this._maybeRender();
     }));
     // in edit mode, every floor shown on screen is a drop target (and a click picks it)
@@ -1431,6 +1452,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
       this._weekHidden = !this._weekHidden;
       try { localStorage.setItem("inim-panel-week-hidden", this._weekHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._saveUi("weekHidden", this._weekHidden);
       this._sig = ""; this._maybeRender();
     });
     root.querySelectorAll(".wseg").forEach((el) => el.addEventListener("click", () => {
@@ -1441,6 +1463,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-fold=areas]")?.addEventListener("click", () => {
       this._areasHidden = !this._areasHidden;
       try { localStorage.setItem("inim-panel-areas-hidden", this._areasHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._saveUi("areasHidden", this._areasHidden);
       this._sig = ""; this._maybeRender();
     });
     root.querySelector("[data-saver]")?.addEventListener("click", (e) => {
