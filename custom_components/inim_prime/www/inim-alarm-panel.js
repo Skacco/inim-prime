@@ -172,6 +172,8 @@ const EN = {
   "Le uscite con la stella compaiono anche nella <b>Dashboard</b>.": "Starred outputs are also shown on the <b>Dashboard</b>.",
   "Mostra nella Dashboard": "Show on the Dashboard",
   "Riordina": "Reorder",
+  "Telecamere": "Cameras",
+  "Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.": "Starred cameras are also shown on the <b>Dashboard</b> and on the alarm screen.",
   "Ultimi 7 giorni": "Last 7 days",
   "Tocca una barra per vedere orari e chi.": "Tap a bar to see times and who.",
   "Inserimento non riuscito: zone aperte": "Arming failed: open zones",
@@ -267,6 +269,7 @@ class InimAlarmPanel extends HTMLElement {
     this._cards.forEach((card) => { card.hass = hass; });
   }
   connectedCallback() {
+    this._camTimer = setInterval(() => this._camRefresh(), 5000);
     this._onResize = () => this._fitLog();
     window.addEventListener("resize", this._onResize);
     this._tick = setInterval(() => { this._sig = ""; this._maybeRender(); }, 60000);
@@ -309,6 +312,7 @@ class InimAlarmPanel extends HTMLElement {
     if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 4}px`;
   }
   disconnectedCallback() {
+    clearInterval(this._camTimer);
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
     clearInterval(this._idle);
@@ -443,7 +447,7 @@ class InimAlarmPanel extends HTMLElement {
     }
     if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
-      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p),
+      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
       root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._placeCards();
@@ -726,6 +730,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ov-ring"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
         <div class="ov-title">${t("ALLARME")}</div>
         ${what ? `<div class="ov-what">${esc(what)}</div>` : ""}
+        ${(() => { const cam = this._alarmCamera(p, what); return cam ? `<div class="ov-cam" data-more="${esc(cam)}">${this._camImg(cam)}<span>${esc(this._name(cam))}</span></div>` : ""; })()}
         ${keypad}
         <button class="ov-hide" data-ovhide="1">${t("Nascondi")}</button>
       </div>`;
@@ -750,6 +755,7 @@ class InimAlarmPanel extends HTMLElement {
     if ((p.zones || []).length) tabs.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
     if ((p.outputs || []).length || (p.shutters || []).length) tabs.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
     if ((p.thermostats || []).length) tabs.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
+    if (this._cameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
     if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
     if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
     return tabs;
@@ -834,9 +840,11 @@ class InimAlarmPanel extends HTMLElement {
         </div>`;
     }).join("");
     const thermo = edit ? "" : this._thermoTiles(p, false, mv);
+    const cams = edit ? "" : (p.favorites || []).filter((id) => id.startsWith("camera.") && this._s(id))
+      .map((id) => this._camTile(p, id, false, mv)).join("");
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
-    if (!tiles && !shutters && !thermo && !graph) return "";
+    if (!tiles && !shutters && !thermo && !graph && !cams) return "";
     const reorderBtn = edit ? "" : `<div class="reorder-bar"><button class="small ${this._reorder ? "sel" : ""}" data-reorder>
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
@@ -845,6 +853,7 @@ class InimAlarmPanel extends HTMLElement {
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
+      ${cams ? `<h2>${t("Telecamere")}</h2><div class="camgrid">${cams}</div>` : ""}
       ${graph}`;
   }
 
@@ -918,6 +927,51 @@ class InimAlarmPanel extends HTMLElement {
       ${days.join("")}
       <div class="wtip">${esc(this._weekTip || t("Tocca una barra per vedere orari e chi."))}</div>
       <div class="wlegend">${legend}</div></div>`;
+  }
+
+  // every camera in Home Assistant (not only the alarm's)
+  _cameras() {
+    return Object.keys(this._hass?.states || {}).filter((id) => id.startsWith("camera."))
+      .sort((a, b) => this._name(a).localeCompare(this._name(b), "it"));
+  }
+
+  _camImg(id, cls = "") {
+    const pic = this._s(id)?.attributes.entity_picture;
+    return pic ? `<img class="camimg ${cls}" data-cam="${esc(id)}" src="${esc(pic)}${pic.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 5000)}" alt="">`
+      : `<div class="camimg none ${cls}"><ha-icon icon="mdi:cctv-off"></ha-icon></div>`;
+  }
+
+  _camTile(p, id, edit, mv = () => "") {
+    return `<div class="camtile" data-more="${esc(id)}">
+      ${edit ? this._star(p, id) : mv(id)}
+      ${this._camImg(id)}
+      <div class="camname">${esc(this._name(id))}</div></div>`;
+  }
+
+  _camerasTab(p) {
+    return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.")}</span></div>
+      <div class="camgrid">${this._cameras().map((id) => this._camTile(p, id, true)).join("")}</div>`;
+  }
+
+  // the camera to show for an alarm: one in the same HA area as the zone, else the first starred one
+  _alarmCamera(p, what) {
+    const favCams = (p.favorites || []).filter((id) => id.startsWith("camera."));
+    const zone = (p.zones || []).find((z) => what && what.toLowerCase().includes(this._zoneName(z).toLowerCase()));
+    const areaOf = (id) => {
+      const e = this._hass.entities?.[id];
+      return e?.area_id || this._hass.devices?.[e?.device_id]?.area_id || null;
+    };
+    const area = zone && areaOf(zone.state);
+    const near = area && this._cameras().find((c) => areaOf(c) === area);
+    return near || favCams[0] || null;
+  }
+
+  // refresh the camera snapshots every 5 s without redrawing the page
+  _camRefresh() {
+    this.shadowRoot.querySelectorAll("img[data-cam]").forEach((img) => {
+      const pic = this._s(img.dataset.cam)?.attributes.entity_picture;
+      if (pic) img.src = `${pic}${pic.includes("?") ? "&" : "?"}t=${Date.now()}`;
+    });
   }
 
   // last 24 h of a temperature, from the recorder (fetched at most every 5 min)
@@ -1154,7 +1208,7 @@ class InimAlarmPanel extends HTMLElement {
   // move a favorite before/after the next one of its own kind (output, shutter, thermostat)
   async _moveFavorite(id, dir) {
     const p = this._p;
-    const kind = (x) => x.split(".")[0] === "cover" ? "cover"
+    const kind = (x) => x.split(".")[0] === "camera" ? "camera" : x.split(".")[0] === "cover" ? "cover"
       : (p.thermostats || []).some((th) => th.entity === x) ? "thermo" : "output";
     const list = [...(p.favorites || [])];
     const same = list.filter((x) => kind(x) === kind(id));
@@ -1369,6 +1423,16 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .camgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+  .camtile { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
+  .camtile .star, .camtile .mv { z-index: 2; background: rgba(0,0,0,.35); border-radius: 50%; color: #fff; }
+  .camtile .mv { border-radius: 8px; padding: 2px; }
+  .camimg { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+  .camimg.none { display: grid; place-items: center; color: var(--secondary-text-color); background: var(--inim-hover); }
+  .camname { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px; font-size: 13px; color: #fff;
+    background: linear-gradient(transparent, rgba(0,0,0,.6)); }
+  .ov-cam { position: relative; width: min(640px, 90vw); border-radius: 12px; overflow: hidden; cursor: pointer; border: 2px solid rgba(255,255,255,.6); }
+  .ov-cam span { position: absolute; left: 8px; bottom: 6px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; }
   .week { display: flex; flex-direction: column; gap: 6px; }
   .wrow, .wscale { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; }
   .wscale { grid-template-columns: 64px repeat(4, 1fr) 0; font-size: 11px; color: var(--secondary-text-color); }
