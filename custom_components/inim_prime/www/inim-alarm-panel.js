@@ -171,6 +171,8 @@ const EN = {
   "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.": "Pick in the <b>Outputs</b> tab, with the star, which outputs and shutters to show here.",
   "Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred outputs are also shown in the <b>Alarm</b> tab.",
   "Mostra nella scheda Allarme": "Show in the Alarm tab",
+  "Riordina": "Reorder",
+  "Fatto": "Done",
   "Ultime 24 ore": "Last 24 hours",
   "Temperature, ultime 24 ore": "Temperatures, last 24 hours",
   "I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred thermostats are also shown in the <b>Alarm</b> tab.",
@@ -758,31 +760,34 @@ class InimAlarmPanel extends HTMLElement {
   _outputsTab(p, edit) {
     const fav = new Set(p.favorites || []);
     const star = (id) => edit ? this._star(p, id) : "";
+    // Uscite tab: by name; Allarme tab: in the order the user set
+    const favIdx = (id) => (p.favorites || []).indexOf(id);
+    const byFav = (a, b) => favIdx(a.entity) - favIdx(b.entity);
+    const mv = (id) => !edit && this._reorder ? `<span class="mv">
+      <span class="mvb" data-move="${esc(id)}" data-dir="-1"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
+      <span class="mvb" data-move="${esc(id)}" data-dir="1"><ha-icon icon="mdi:chevron-right"></ha-icon></span></span>` : "";
     const outs = (p.outputs || []).filter((o) => edit || fav.has(o.entity))
-      .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"));
+      .sort(edit ? (a, b) => (a.name || "").localeCompare(b.name || "", "it") : byFav);
     const tiles = outs.map((o) => {
       const st = this._s(o.entity);
       const isOn = st?.state === "on";
       return `
         <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
+          ${star(o.entity)}${mv(o.entity)}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
           <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>
         </button>`;
     }).join("");
-    const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).map((c) => {
+    const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).sort(edit ? () => 0 : byFav).map((c) => {
       const st = this._s(c.entity);
-      const pos = st?.attributes.current_position;
-      // panel shutters move by commands and often don't report a position: no "unknown"
-      const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…",
-        unavailable: "Non disponibile" }[st?.state] || "");
+      // panel shutters give no feedback (HA only knows its own last command): no state shown
       return `
         <div class="srow">
-          ${star(c.entity)}
-          <ha-icon class="sicon" icon="${st?.state === "closed" ? "mdi:roller-shade-closed" : "mdi:roller-shade"}"></ha-icon>
+          ${star(c.entity)}${mv(c.entity)}
+          <ha-icon class="sicon" icon="mdi:roller-shade"></ha-icon>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
-            <div class="zsub">${esc([label, pos !== undefined && pos !== null ? `${pos}%` : ""].filter(Boolean).join(" · "))}</div>
+            ${st?.state === "unavailable" ? `<div class="zsub">${t("Non disponibile")}</div>` : ""}
           </div>
           <div class="sbtns">
             <button class="round" data-cover="open_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
@@ -791,11 +796,14 @@ class InimAlarmPanel extends HTMLElement {
           </div>
         </div>`;
     }).join("");
-    const thermo = edit ? "" : this._thermoTiles(p, false);
+    const thermo = edit ? "" : this._thermoTiles(p, false, mv);
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
     if (!tiles && !shutters && !thermo && !graph) return "";
+    const reorderBtn = edit ? "" : `<div class="reorder-bar"><button class="small ${this._reorder ? "sel" : ""}" data-reorder>
+      <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
+      ${reorderBtn}
       ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
@@ -803,16 +811,18 @@ class InimAlarmPanel extends HTMLElement {
       ${graph}`;
   }
 
-  _thermoTiles(p, edit) {
+  _thermoTiles(p, edit, mv = () => "") {
     const fav = new Set(p.favorites || []);
-    const shown = (p.thermostats || []).filter((th) => edit || fav.has(th.entity));
+    const idx = (id) => (p.favorites || []).indexOf(id);
+    const shown = (p.thermostats || []).filter((th) => edit || fav.has(th.entity))
+      .sort((a, b) => (edit ? 0 : idx(a.entity) - idx(b.entity)));
     this._loadHistory((p.thermostats || []).map((th) => th.entity));
     return shown.map((th) => {
       const st = this._s(th.entity);
       const v = st ? parseFloat(st.state) : NaN;
       return `
         <div class="ttile" data-more="${esc(th.entity)}">
-          ${edit ? this._star(p, th.entity) : ""}
+          ${edit ? this._star(p, th.entity) : mv(th.entity)}
           <div class="tname">${esc(th.name || this._name(th.entity))}</div>
           <div class="tval">${Number.isNaN(v) ? "—" : v.toFixed(1)}<span>°C</span></div>
           ${this._spark(th.entity)}
@@ -995,8 +1005,16 @@ class InimAlarmPanel extends HTMLElement {
       this._zoneFilter = el.dataset.filter; this._sig = ""; this._maybeRender();
       try { localStorage.setItem("inim-panel-zone-filter", this._zoneFilter); } catch (e) { /* no storage */ }
     }));
+    root.querySelector("[data-reorder]")?.addEventListener("click", () => {
+      this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._moveFavorite(el.dataset.move, Number(el.dataset.dir));
+    }));
     root.querySelectorAll("[data-toggle]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
+      if (this._reorder) return;
       this._send(el.dataset.toggle, el.dataset.what || "", "homeassistant", "toggle");
     }));
     root.querySelectorAll("[data-fav]").forEach((el) => el.addEventListener("click", (e) => {
@@ -1020,6 +1038,26 @@ class InimAlarmPanel extends HTMLElement {
       this._busy.delete(id);
       this._toast(`${t("Comando non riuscito")}: ${err?.message || what}`);
       this._sig = ""; this._maybeRender();
+    }
+  }
+
+  // move a favorite before/after the next one of its own kind (output, shutter, thermostat)
+  async _moveFavorite(id, dir) {
+    const p = this._p;
+    const kind = (x) => x.split(".")[0] === "cover" ? "cover"
+      : (p.thermostats || []).some((th) => th.entity === x) ? "thermo" : "output";
+    const list = [...(p.favorites || [])];
+    const same = list.filter((x) => kind(x) === kind(id));
+    const i = same.indexOf(id), j = i + dir;
+    if (i < 0 || j < 0 || j >= same.length) return;
+    const a = list.indexOf(id), b = list.indexOf(same[j]);
+    [list[a], list[b]] = [list[b], list[a]];
+    p.favorites = list;
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_favorites", entry_id: p.entry_id, entities: list });
+    } catch (err) {
+      this._toast(`${t("Preferiti non salvati")}: ${err?.message || t("errore")}`);
     }
   }
 
@@ -1200,6 +1238,16 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .reorder-bar { display: flex; justify-content: flex-end; margin-bottom: -40px; position: relative; z-index: 1; }
+  .reorder-bar button { display: inline-flex; align-items: center; gap: 4px; }
+  .reorder-bar button.sel { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+  .reorder-bar ha-icon { --mdc-icon-size: 16px; }
+  .mv { position: absolute; top: 4px; right: 4px; display: flex; gap: 4px; z-index: 2; }
+  .srow .mv { position: static; order: 9; }
+  .mvb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .mvb ha-icon { --mdc-icon-size: 20px; }
+  .srow:has(.mv) .sbtns { display: none; }
   .srow .sicon { --mdc-icon-size: 24px; color: var(--secondary-text-color); flex: none; }
   .ttile .star + .tname { padding-left: 28px; }
   h2.gh { display: flex; align-items: center; gap: 4px; }
