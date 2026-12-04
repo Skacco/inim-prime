@@ -251,6 +251,9 @@ const EN = {
   "Nessuna telecamera abilitata.": "No camera enabled.",
   "Al momento dell'allarme": "When it went off",
   "Notifiche": "Notifications",
+  "Impostazioni": "Settings",
+  "Schede visibili": "Visible tabs",
+  "La Dashboard la vedono tutti; le Impostazioni solo gli amministratori.": "Everyone sees the Dashboard; only admins see the Settings.",
   "Chi riceve cosa": "Who gets what",
   "Telefoni": "Phones",
   "Quando avvisare": "When to notify",
@@ -932,7 +935,7 @@ class InimAlarmPanel extends HTMLElement {
     return [a.stato, a.stato_zona_2].some((st) => TAMPER_STATES.includes(st));
   }
 
-  _tabs(p) {
+  _tabs(p, all = false) {
     const on = (id) => this._s(id)?.state === "on";
     const num = (id) => parseFloat(this._s(id)?.state);
     // badges: what needs a look (memories, bypassed zones, tampered terminals, weak radio devices)
@@ -948,8 +951,11 @@ class InimAlarmPanel extends HTMLElement {
     if (this._allCameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
     if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
     if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
-    if (this._hass.user?.is_admin) tabs.push({ id: "notifiche", label: "Notifiche", icon: "mdi:bell-outline" });
-    return tabs;
+    if (this._hass.user?.is_admin) tabs.push({ id: "notifiche", label: "Impostazioni", icon: "mdi:cog-outline" });
+    if (all) return tabs;
+    // the tabs an admin hid for this user (the Dashboard and the settings stay)
+    const hidden = new Set((p.hidden_tabs || {})[this._hass.user?.id] || []);
+    return tabs.filter((tab) => !hidden.has(tab.id) || tab.id === "allarme" || tab.id === "notifiche");
   }
 
   _zonesTab(p) {
@@ -1465,7 +1471,7 @@ class InimAlarmPanel extends HTMLElement {
       ["disarmed", "mdi:shield-off-outline", "Allarme disinserito", "Con chi l'ha disinserito."],
       ["faults", "mdi:alert", "Guasti e sabotaggi", "Mancanza rete, batteria, sabotaggio, GSM…"],
     ];
-    if (!phones.length) return `<div class="card muted">${t("Nessun telefono con l'app Home Assistant.")}</div>`;
+    if (!phones.length) return `<div class="card muted">${t("Nessun telefono con l'app Home Assistant.")}</div>${this._tabsCard(p)}`;
     const any = Object.values(n.phones).some((ev) => ev.length);
     return `<div class="card ncard">
       <h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Chi riceve cosa")}</span></h3>
@@ -1479,7 +1485,44 @@ class InimAlarmPanel extends HTMLElement {
       </div>
       <div class="nlegend">${EV.map(([, icon, title, sub]) => `<div><ha-icon icon="${icon}"></ha-icon><b>${esc(t(title))}</b> · ${esc(t(sub))}</div>`).join("")}</div>
       <button class="small" data-notifytest ${any ? "" : "disabled"}><ha-icon icon="mdi:send"></ha-icon>${t("Invia una prova")}</button>
+    </div>${this._tabsCard(p)}`;
+  }
+
+  // which tabs each person sees (people with an HA user; the Dashboard always)
+  _tabsCard(p) {
+    const tabs = this._tabs(p, true).filter((tab) => tab.id !== "allarme" && tab.id !== "notifiche");
+    const people = Object.entries(this._hass.states).filter(([id, s]) => id.startsWith("person.") && s?.attributes?.user_id)
+      .map(([id, s]) => ({ entity_id: id, attributes: s.attributes }))
+      .sort((a, b) => this._name(a.entity_id).localeCompare(this._name(b.entity_id), "it"));
+    if (!people.length || !tabs.length) return "";
+    const hidden = p.hidden_tabs || {};
+    return `<div class="card ncard">
+      <h3><ha-icon icon="mdi:tab"></ha-icon><span>${t("Schede visibili")}</span></h3>
+      <div class="ntable" style="--cols:${tabs.length}">
+        <div class="nh"></div>${tabs.map((tab) => `<div class="nh" title="${esc(t(tab.label))}"><ha-icon icon="${tab.icon}"></ha-icon><span>${esc(t(tab.label))}</span></div>`).join("")}
+        ${people.map((pr) => {
+          const uid = pr.attributes.user_id, off = new Set(hidden[uid] || []);
+          return `<div class="nph"><ha-icon icon="mdi:account"></ha-icon>${esc(this._name(pr.entity_id))}</div>
+            ${tabs.map((tab) => `<label class="ncell"><input type="checkbox" data-tabuser="${esc(uid)}" value="${tab.id}" ${off.has(tab.id) ? "" : "checked"}></label>`).join("")}`;
+        }).join("")}
+      </div>
+      <div class="muted">${t("La Dashboard la vedono tutti; le Impostazioni solo gli amministratori.")}</div>
     </div>`;
+  }
+
+  async _setHiddenTabs(uid, tab, visible) {
+    const p = this._p;
+    const map = { ...(p.hidden_tabs || {}) };
+    const set = new Set(map[uid] || []);
+    if (visible) set.delete(tab); else set.add(tab);
+    map[uid] = [...set];
+    p.hidden_tabs = map;
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_hidden_tabs", entry_id: p.entry_id, user_id: uid, tabs: map[uid] });
+    } catch (err) {
+      this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
+    }
   }
 
   async _saveNotify() {
@@ -1773,6 +1816,7 @@ class InimAlarmPanel extends HTMLElement {
     }));
     this._wirePlan(root);
     root.querySelectorAll("[data-camtoggle]").forEach((el) => el.addEventListener("change", () => this._toggleCamera(el.dataset.camtoggle)));
+    root.querySelectorAll("[data-tabuser]").forEach((el) => el.addEventListener("change", () => this._setHiddenTabs(el.dataset.tabuser, el.value, el.checked)));
     root.querySelectorAll("[data-nphone]").forEach((el) => el.addEventListener("change", () => {
       const id = el.dataset.nphone;
       const set = new Set(this._notify.phones[id] || []);
@@ -2168,6 +2212,7 @@ const STYLE = `
   .camrow:first-child { border-top: none; }
   .camrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
   .ncard { display: flex; flex-direction: column; gap: 12px; }
+  .ncard + .ncard { margin-top: 16px; }
   .ntable { display: grid; grid-template-columns: minmax(130px, 1.4fr) repeat(var(--cols), minmax(56px, 1fr)); align-items: center; overflow-x: auto; }
   .ntable > * { padding: 10px 6px; border-bottom: 1px solid var(--divider-color); }
   .nh { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; text-align: center; color: var(--secondary-text-color); }

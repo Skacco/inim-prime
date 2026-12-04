@@ -68,6 +68,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_set_cameras)
     websocket_api.async_register_command(hass, ws_set_hold)
     websocket_api.async_register_command(hass, ws_set_zone_cameras)
+    websocket_api.async_register_command(hass, ws_set_hidden_tabs)
     websocket_api.async_register_command(hass, ws_floorplans_get)
     websocket_api.async_register_command(hass, ws_floorplans_set)
 
@@ -250,6 +251,8 @@ async def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> N
         panel["hold"] = favorites.get(f"{entry.entry_id}:hold", [])
         # camera shown on the alarm screen for a zone, chosen by hand ("" = none)
         panel["zone_cameras"] = favorites.get(f"{entry.entry_id}:zone_cameras", {})
+        # panel tabs each HA user does not see: {user_id: [tab, ...]}
+        panel["hidden_tabs"] = favorites.get(f"{entry.entry_id}:hidden_tabs", {})
         panels.append(panel)
     connection.send_result(msg["id"], {"panels": panels})
 
@@ -368,3 +371,25 @@ async def ws_set_zone_cameras(hass: HomeAssistant, connection, msg: dict) -> Non
     fav["data"][f"{msg['entry_id']}:zone_cameras"] = dict(msg["zone_cameras"])
     await fav["store"].async_save(fav["data"])
     connection.send_result(msg["id"], {"zone_cameras": fav["data"][f"{msg['entry_id']}:zone_cameras"]})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/set_hidden_tabs",
+    vol.Required("entry_id"): str,
+    vol.Required("user_id"): str,
+    vol.Required("tabs"): [str],
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_hidden_tabs(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The panel tabs a user does not see (admins only)."""
+    fav = await _favorites(hass)
+    hidden = dict(fav["data"].get(f"{msg['entry_id']}:hidden_tabs", {}))
+    tabs = [t for t in dict.fromkeys(msg["tabs"]) if t not in ("allarme", "notifiche")]
+    if tabs:
+        hidden[msg["user_id"]] = tabs
+    else:
+        hidden.pop(msg["user_id"], None)
+    fav["data"][f"{msg['entry_id']}:hidden_tabs"] = hidden
+    await fav["store"].async_save(fav["data"])
+    connection.send_result(msg["id"], {"hidden_tabs": hidden})
