@@ -244,6 +244,22 @@ const EN = {
   "Nascondi": "Hide",
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
+  "Notifiche": "Notifications",
+  "Telefoni": "Phones",
+  "Quando avvisare": "When to notify",
+  "Invia una prova": "Send a test",
+  "Notifica di prova inviata": "Test notification sent",
+  "Notifica non inviata": "Notification not sent",
+  "Nessun telefono con l'app Home Assistant.": "No phone with the Home Assistant app.",
+  "Riavvia Home Assistant per attivare le notifiche.": "Restart Home Assistant to turn notifications on.",
+  "Allarme scattato": "Alarm triggered",
+  "Critica: suona anche col telefono in silenzioso. Con la zona e la foto della telecamera.": "Critical: it rings even on silent. With the zone and the camera picture.",
+  "Allarme inserito": "Alarm armed",
+  "Con la modalità e chi l'ha inserito.": "With the mode and who armed it.",
+  "Allarme disinserito": "Alarm disarmed",
+  "Con chi l'ha disinserito.": "With who disarmed it.",
+  "Guasti e sabotaggi": "Faults and tampering",
+  "Mancanza rete, batteria, sabotaggio, GSM…": "Power loss, battery, tampering, GSM…",
   "Automatica": "Automatic",
   "Nessuna": "None",
   "Telecamera da mostrare in caso d'allarme": "Camera shown on alarm",
@@ -546,7 +562,7 @@ class InimAlarmPanel extends HTMLElement {
     }
     if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
-      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p),
+      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p), notifiche: () => this._notifyTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
       root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._fitLog();
@@ -859,6 +875,7 @@ class InimAlarmPanel extends HTMLElement {
     if (this._allCameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
     if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
     if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
+    if (this._hass.user?.is_admin) tabs.push({ id: "notifiche", label: "Notifiche", icon: "mdi:bell-outline" });
     return tabs;
   }
 
@@ -1290,6 +1307,51 @@ class InimAlarmPanel extends HTMLElement {
     }
   }
 
+  // ---- push notifications: which phones, which events (sent by the integration) ----
+  _loadNotify(p) {
+    if (this._notifyEntry === p.entry_id) return;
+    this._notifyEntry = p.entry_id; this._notify = null;
+    this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_get", entry_id: p.entry_id })
+      .then((r) => { this._notify = { targets: r.targets || [], events: r.events || [] }; })
+      .catch(() => { this._notify = { error: true, targets: [], events: [] }; })
+      .finally(() => { this._sig = ""; this._maybeRender(); });
+  }
+
+  _notifyTab(p) {
+    this._loadNotify(p);
+    const n = this._notify;
+    if (!n) return `<div class="muted">${t("Caricamento…")}</div>`;
+    if (n.error) return `<div class="card muted">${t("Riavvia Home Assistant per attivare le notifiche.")}</div>`;
+    const phones = Object.keys(this._hass.services?.notify || {}).filter((s) => s.startsWith("mobile_app_")).sort();
+    const nice = (s) => s.replace(/^mobile_app_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+    const EV = [
+      ["triggered", "mdi:alarm-light", "Allarme scattato", "Critica: suona anche col telefono in silenzioso. Con la zona e la foto della telecamera."],
+      ["armed", "mdi:shield-lock", "Allarme inserito", "Con la modalità e chi l'ha inserito."],
+      ["disarmed", "mdi:shield-off-outline", "Allarme disinserito", "Con chi l'ha disinserito."],
+      ["faults", "mdi:alert", "Guasti e sabotaggi", "Mancanza rete, batteria, sabotaggio, GSM…"],
+    ];
+    const row = (kind, id, on, icon, title, sub) => `<label class="nrow"><input type="checkbox" data-notify="${kind}" value="${esc(id)}" ${on ? "checked" : ""}>
+      ${icon ? `<ha-icon icon="${icon}"></ha-icon>` : `<ha-icon icon="mdi:cellphone"></ha-icon>`}<span><b>${esc(title)}</b>${sub ? `<br><small>${esc(sub)}</small>` : ""}</span></label>`;
+    return `<div class="ngrid">
+      <div class="card"><h3><ha-icon icon="mdi:cellphone-message"></ha-icon><span>${t("Telefoni")}</span></h3>
+        ${phones.map((s) => row("target", `notify.${s}`, n.targets.includes(`notify.${s}`), "", nice(s), "")).join("")
+          || `<div class="muted">${t("Nessun telefono con l'app Home Assistant.")}</div>`}
+        <button class="small" data-notifytest ${n.targets.length ? "" : "disabled"}><ha-icon icon="mdi:send"></ha-icon>${t("Invia una prova")}</button>
+      </div>
+      <div class="card"><h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Quando avvisare")}</span></h3>
+        ${EV.map(([id, icon, title, sub]) => row("event", id, n.events.includes(id), icon, t(title), t(sub))).join("")}
+      </div></div>`;
+  }
+
+  async _saveNotify() {
+    const n = this._notify, p = this._p;
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_set", entry_id: p.entry_id, targets: n.targets, events: n.events });
+    } catch (err) {
+      this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
+    }
+  }
+
   _camerasTab(p) {
     const on = new Set(this._cameras(p));
     const list = this._allCameras().map((id) => `
@@ -1546,6 +1608,20 @@ class InimAlarmPanel extends HTMLElement {
     }));
     this._wirePlan(root);
     root.querySelectorAll("[data-camtoggle]").forEach((el) => el.addEventListener("change", () => this._toggleCamera(el.dataset.camtoggle)));
+    root.querySelectorAll("[data-notify]").forEach((el) => el.addEventListener("change", () => {
+      const key = el.dataset.notify === "target" ? "targets" : "events";
+      const set = new Set(this._notify[key]);
+      if (el.checked) set.add(el.value); else set.delete(el.value);
+      this._notify[key] = [...set];
+      this._sig = ""; this._maybeRender();
+      this._saveNotify();
+    }));
+    root.querySelector("[data-notifytest]")?.addEventListener("click", async () => {
+      try {
+        const r = await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_test", entry_id: this._p.entry_id });
+        this._toast(`${t("Notifica di prova inviata")}: ${r.sent}`);
+      } catch (err) { this._toast(`${t("Notifica non inviata")}: ${err?.message || ""}`); }
+    });
     root.querySelectorAll("[data-zonecam]").forEach((el) => el.addEventListener("change", () => this._setZoneCamera(el.dataset.zonecam, el.value)));
     root.querySelector("[data-reorder]")?.addEventListener("click", () => {
       this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
@@ -1894,6 +1970,14 @@ const STYLE = `
   .camrow { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .camrow:first-child { border-top: none; }
   .camrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  .ngrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+  .nrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
+  .nrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  .nrow ha-icon { color: var(--secondary-text-color); flex: none; }
+  .nrow b { font-weight: 500; }
+  .nrow small { color: var(--secondary-text-color); font-size: 12px; }
+  .ngrid [data-notifytest] { margin-top: 12px; display: inline-flex; align-items: center; gap: 6px; }
+  .ngrid [data-notifytest] ha-icon { --mdc-icon-size: 16px; }
   .zcams { display: flex; flex-direction: column; gap: 8px; }
   .zcgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
   .zcrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--divider-color); font-size: 14px; }

@@ -1,0 +1,209 @@
+"""Push notifications for the alarm, chosen in the panel (Notifiche tab): which phones, which events."""
+from __future__ import annotations
+
+import logging
+import time
+
+import voluptuous as vol
+from homeassistant.components import websocket_api
+from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UNKNOWN
+from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
+
+from .const import DOMAIN
+
+_LOGGER = logging.getLogger(__name__)
+
+_NOTIFY = f"{DOMAIN}_notify"
+_NOTIFY_STORE = f"{DOMAIN}.notify"
+# triggered: the alarm goes off (critical: it rings even with the phone on silent)
+EVENTS = ("triggered", "armed", "disarmed", "faults")
+_ALARM_KEYS = ("alarm_panel", "alarm_panel_native")
+_FAULT_PREFIX = "panel_system_fault_"
+_PANEL_PATH = "/inim-prime-pannello"
+_MODES = {
+    "armed_away": "Fuori casa", "armed_home": "In casa", "armed_night": "Notte",
+    "armed_vacation": "Vacanza", "armed_custom_bypass": "Personalizzato",
+}
+_BAD = (None, STATE_UNAVAILABLE, STATE_UNKNOWN)
+
+
+async def _settings(hass: HomeAssistant) -> dict:
+    data = hass.data.get(_NOTIFY)
+    if data is None:
+        store = Store(hass, 1, _NOTIFY_STORE)
+        data = {"store": store, "data": await store.async_load() or {}, "sent": {}}
+        hass.data[_NOTIFY] = data
+    return data
+
+
+@callback
+def async_register(hass: HomeAssistant) -> None:
+    websocket_api.async_register_command(hass, ws_notify_get)
+    websocket_api.async_register_command(hass, ws_notify_set)
+    websocket_api.async_register_command(hass, ws_notify_test)
+
+    @callback
+    def _listener(event: Event) -> None:
+        entity_id = event.data.get("entity_id", "")
+        if not entity_id.startswith(("alarm_control_panel.", "binary_sensor.")):
+            return
+        old, new = event.data.get("old_state"), event.data.get("new_state")
+        if old is None or new is None or old.state == new.state:
+            return
+        entity = er.async_get(hass).async_get(entity_id)
+        if entity is None or entity.platform != DOMAIN or not entity.config_entry_id:
+            return
+        config_entry = hass.config_entries.async_get_entry(entity.config_entry_id)
+        if config_entry is None:
+            return
+        prefix = f"{config_entry.data.get('serial_number')}_"
+        key = entity.unique_id[len(prefix):] if entity.unique_id.startswith(prefix) else ""
+        if key in _ALARM_KEYS:
+            hass.async_create_task(_on_alarm(hass, config_entry, old.state, new.state))
+        elif key.startswith(_FAULT_PREFIX) and old.state == "off" and new.state == "on":
+            hass.async_create_task(_on_fault(hass, config_entry, new.name))
+
+    hass.bus.async_listen(EVENT_STATE_CHANGED, _listener)
+
+
+def _zone_name(name: str) -> str:
+    return name[5:] if name.lower().startswith(("zone ", "zona ")) else name
+
+
+async def _who(hass: HomeAssistant, entry_id: str) -> str | None:
+    """Who armed/disarmed it from HA in the last 2 minutes (keypad, key or app: None)."""
+    from .websocket import _last_users
+    from homeassistant.util import dt as dt_util
+    last = (await _last_users(hass))["data"].get(entry_id) or {}
+    at = dt_util.parse_datetime(last.get("at") or "")
+    if last.get("name") and at and (dt_util.utcnow() - at).total_seconds() < 120:
+        return last["name"]
+    return None
+
+
+async def _camera(hass: HomeAssistant, entry_id: str, zone_ids: list[str]) -> str | None:
+    """The camera for the zones in alarm: chosen by hand, else the closest on the floor plan, else the first starred."""
+    from .websocket import _favorites, _plans
+    fav = (await _favorites(hass))["data"]
+    enabled = fav.get(f"{entry_id}:cameras")
+    ok = lambda c: hass.states.get(c) is not None and (enabled is None or c in enabled)  # noqa: E731
+    manual = fav.get(f"{entry_id}:zone_cameras", {})
+    for zone in zone_ids:
+        cam = manual.get(zone)
+        if cam == "":
+            return None
+        if cam and ok(cam):
+            return cam
+    plans = (await _plans(hass))["data"].get(entry_id, [])
+    for zone in zone_ids:
+        for plan in plans:
+            pos = plan.get("zones", {}).get(zone)
+            if not pos:
+                continue
+            cams = [(c, p) for c, p in plan["zones"].items() if c.startswith("camera.") and ok(c)]
+            if cams:
+                return min(cams, key=lambda cp: (cp[1][0] - pos[0]) ** 2 + (cp[1][1] - pos[1]) ** 2)[0]
+    return next((c for c in fav.get(entry_id, []) if c.startswith("camera.") and ok(c)), None)
+
+
+async def _on_alarm(hass: HomeAssistant, entry, old: str, new: str) -> None:
+    if old in _BAD or new in _BAD:
+        return
+    settings = await _settings(hass)
+    # the panel with and without PIN change together: one notification
+    last = settings["sent"].get(entry.entry_id)
+    if last and last[0] == new and time.monotonic() - last[1] < 15:
+        return
+    settings["sent"][entry.entry_id] = (new, time.monotonic())
+    if new == "triggered":
+        from .websocket import entities_for_entry
+        roles = entities_for_entry(hass, entry)
+        def on(entity_id: str | None) -> bool:
+            state = hass.states.get(entity_id or "")
+            return state is not None and state.state == "on"
+        zones = [z for z in roles["zones"] if on(z.get("alarm_memory")) or on(z.get("state"))]
+        # the memories first: they are the zones that set it off
+        zones.sort(key=lambda z: not on(z.get("alarm_memory")))
+        names = [_zone_name(hass.states.get(z["state"]).name) for z in zones[:4]]
+        cam = await _camera(hass, entry.entry_id, [z["state"] for z in zones])
+        await _send(hass, entry.entry_id, "triggered", "🚨 ALLARME!",
+                    f"Zona: {', '.join(names)}" if names else "Allarme in corso", critical=True, camera=cam)
+    elif new in _MODES and not old.startswith("armed_"):
+        who = await _who(hass, entry.entry_id)
+        await _send(hass, entry.entry_id, "armed", "Allarme inserito",
+                    f"{_MODES[new]}{f' · da {who}' if who else ''}")
+    elif new == "disarmed" and (old.startswith("armed_") or old in ("triggered", "pending")):
+        who = await _who(hass, entry.entry_id)
+        await _send(hass, entry.entry_id, "disarmed", "Allarme disinserito", f"da {who}" if who else "")
+
+
+async def _on_fault(hass: HomeAssistant, entry, name: str) -> None:
+    # "Centrale Inim Guasto rete" -> "Guasto rete"
+    title = (name or "").replace(entry.title or "", "").strip()
+    title = title[len("Centrale Inim "):] if title.lower().startswith("centrale inim ") else title or name
+    await _send(hass, entry.entry_id, "faults", "⚠️ Guasto centrale", title)
+
+
+async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, message: str,
+                critical: bool = False, camera: str | None = None, force: bool = False) -> int:
+    conf = (await _settings(hass))["data"].get(entry_id) or {}
+    if not force and event not in conf.get("events", []):
+        return 0
+    data: dict = {"url": _PANEL_PATH, "clickAction": _PANEL_PATH, "tag": f"inim_{event}", "group": "inim_prime"}
+    if camera:
+        data["image"] = f"/api/camera_proxy/{camera}"
+        data["entity_id"] = camera
+    if critical:
+        # Android: alarm channel (sound and full screen even in do-not-disturb); iOS: critical alert
+        data.update({"ttl": 0, "priority": "high", "channel": "alarm_stream",
+                     "push": {"sound": {"name": "default", "critical": 1, "volume": 1.0}, "interruption-level": "critical"}})
+    sent = 0
+    for target in conf.get("targets", []):
+        service = target.removeprefix("notify.")
+        if not hass.services.has_service("notify", service):
+            continue
+        try:
+            await hass.services.async_call("notify", service, {"title": title, "message": message or title, "data": data}, blocking=True)
+            sent += 1
+        except Exception as err:  # noqa: BLE001 - one phone failing must not stop the others
+            _LOGGER.warning("Notifica a %s non inviata: %s", service, err)
+    return sent
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/notify_get",
+    vol.Required("entry_id"): str,
+})
+@websocket_api.async_response
+async def ws_notify_get(hass: HomeAssistant, connection, msg: dict) -> None:
+    conf = (await _settings(hass))["data"].get(msg["entry_id"]) or {}
+    connection.send_result(msg["id"], {"targets": conf.get("targets", []), "events": conf.get("events", [])})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/notify_set",
+    vol.Required("entry_id"): str,
+    vol.Required("targets"): [str],
+    vol.Required("events"): [vol.In(EVENTS)],
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_notify_set(hass: HomeAssistant, connection, msg: dict) -> None:
+    settings = await _settings(hass)
+    settings["data"][msg["entry_id"]] = {"targets": list(dict.fromkeys(msg["targets"])), "events": list(dict.fromkeys(msg["events"]))}
+    await settings["store"].async_save(settings["data"])
+    connection.send_result(msg["id"], settings["data"][msg["entry_id"]])
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/notify_test",
+    vol.Required("entry_id"): str,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_notify_test(hass: HomeAssistant, connection, msg: dict) -> None:
+    sent = await _send(hass, msg["entry_id"], "test", "Prova notifica allarme",
+                       "Le notifiche dell'allarme arrivano su questo telefono.", force=True)
+    connection.send_result(msg["id"], {"sent": sent})

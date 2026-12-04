@@ -76,6 +76,9 @@ def async_register(hass: HomeAssistant) -> None:
         _on_call_service(hass, event)
 
     hass.bus.async_listen(EVENT_CALL_SERVICE, _listener)
+    # push notifications chosen in the panel (Notifiche tab)
+    from .alarm_notify import async_register as async_register_notify
+    async_register_notify(hass)
     hass.data[_REGISTERED] = True
 
 
