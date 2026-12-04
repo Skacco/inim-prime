@@ -841,15 +841,17 @@ class InimAlarmPanel extends HTMLElement {
     }
     this._lcSeen = lcKey;
     const fail = this._armFail;
+    // shown as a popup over the page (it used to push everything down)
+    if (fail) { this._armDlg = false; this._pending = null; }
     const failBox = fail ? `
-      <div class="card armfail">
-        <h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Inserimento non riuscito: zone aperte")}</h3>
+      <dialog class="armdlg faildlg">
+        <h3 class="failh"><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Inserimento non riuscito: zone aperte")}</h3>
         <div class="chips">${fail.zones.map((n) => `<label class="chip ${fail.pick.has(n) ? "red" : ""}"><input type="checkbox" data-failpick="${esc(n)}" ${fail.pick.has(n) ? "checked" : ""}>${esc(n)}</label>`).join("")}</div>
         <div class="fbtns">
           <button class="small" data-fail="close">${t("Chiudi")}</button>
           <button class="small primary" data-fail="retry" ${fail.pick.size ? "" : "disabled"}>${t("Escludi e riprova")}</button>
         </div>
-      </div>` : "";
+      </dialog>` : "";
 
     const areas = (p.partitions || []).map((a) => {
       const st = this._s(a.state)?.state;
@@ -957,7 +959,7 @@ class InimAlarmPanel extends HTMLElement {
         const ist = ["soft", "filled", "outline", "white"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : "";
         root.innerHTML = `${css}<ha-card class="inimcard compact ${ist}">${heroC}${errBox}${failBox}</ha-card>${dlg}`;
         this._wire();
-        const d = root.querySelector("dialog.armdlg");
+        const d = root.querySelector("dialog.armdlg:not(.faildlg)");
         if (d) {
           try { d.showModal(); } catch (e) { d.setAttribute("open", ""); }
           const close = () => { this._armDlg = false; this._pending = null; this._code = ""; this._sig = ""; this._maybeRender(); };
@@ -2080,6 +2082,13 @@ class InimAlarmPanel extends HTMLElement {
       if (el.checked) f.pick.add(el.dataset.failpick); else f.pick.delete(el.dataset.failpick);
       this._sig = ""; this._maybeRender();
     }));
+    const fd = root.querySelector("dialog.faildlg");
+    if (fd) {
+      try { fd.showModal(); } catch (e) { fd.setAttribute("open", ""); }
+      const fclose = () => { this._armFail = null; this._sig = ""; this._maybeRender(); };
+      fd.addEventListener("cancel", (e) => { e.preventDefault(); fclose(); });
+      fd.addEventListener("click", (e) => { if (e.target === fd) fclose(); });   // tap outside
+    }
     root.querySelectorAll("[data-fail]").forEach((el) => el.addEventListener("click", () => {
       const f = this._armFail;
       this._armFail = null;
@@ -2568,11 +2577,8 @@ const STYLE = `
   .wtip { font-size: 13px; color: var(--secondary-text-color); min-height: 18px; margin-top: 4px; }
   .wlegend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--secondary-text-color); }
   .wlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
-  .armfail { border-color: var(--inim-alarm); }
-  .armfail h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 16px; color: var(--inim-alarm); }
-  .armfail .chip { cursor: pointer; }
-  .armfail .chip input { margin: 0 4px 0 0; accent-color: var(--inim-alarm); }
-  .armfail .fbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .faildlg .chip { cursor: pointer; }
+  .faildlg .chip input { margin: 0 4px 0 0; accent-color: var(--inim-alarm); }
   .small.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
   .small:disabled { opacity: .5; }
   .reorder-bar { display: flex; justify-content: flex-end; margin-bottom: -40px; position: relative; z-index: 1; }
@@ -2820,6 +2826,10 @@ const STYLE = `
   .dlg-acts .act { width: auto; height: 88px; }
   .dlg-hint { margin-top: 12px; text-align: center; font-size: 13px; color: var(--secondary-text-color); }
   dialog.armdlg .keypad { background: none; border: none; padding: 0; }
+  .faildlg .failh { color: var(--inim-alarm); display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 17px; }
+  .faildlg .failh ha-icon { color: var(--inim-alarm); }
+  .faildlg .chips { margin-bottom: 14px; }
+  .faildlg .fbtns { display: flex; justify-content: flex-end; gap: 8px; }
   /* compact card, armed: the whole card pulses red, easy to spot from afar (blink: false turns it off) */
   .inimcard.compact .hero.armblink { animation: armblink 1.2s ease-in-out infinite; }
   @keyframes armblink { 50% { background: color-mix(in srgb, var(--inim-alarm) 60%, transparent); } }

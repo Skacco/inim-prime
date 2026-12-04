@@ -15,6 +15,7 @@ from homeassistant.components.alarm_control_panel import (
 )
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.core import callback
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .panel import create_panel_device_info
@@ -49,7 +50,57 @@ _COMMAND_FEATURE: dict[str, AlarmControlPanelEntityFeature] = {
 }
 
 
+_AREAS_DATA = f"{DOMAIN}_scenario_areas"
+
+
+class _ScenarioAreasMixin:
+    """Which areas each scenario arms, learnt by watching the panel.
+
+    The panel doesn't tell which areas a scenario arms. When a scenario is the
+    current one and the armed areas have settled, they are remembered (kept
+    across restarts). When an arm fails for open zones, only the open zones of
+    those areas are reported: the others don't stop that scenario.
+    """
+
+    async def _load_scenario_areas(self) -> None:
+        all_data = self.hass.data.setdefault(_AREAS_DATA, {})
+        entry_id = self.coordinator.config_entry.entry_id
+        if entry_id not in all_data:
+            store = Store(self.hass, 1, f"{DOMAIN}.scenario_areas.{entry_id}")
+            stored = await store.async_load() or {}
+            all_data[entry_id] = {
+                "store": store,
+                "areas": {int(k): set(v) for k, v in stored.items()},
+            }
+        self._areas_mem = all_data[entry_id]
+
+    @callback
+    def _learn_scenario_areas(self) -> None:
+        mem = getattr(self, "_areas_mem", None)
+        if mem is None or self._pending is not None or time.monotonic() < self._settle_until:
+            return
+        sid = self._active_scenario_id()
+        armed = set(self._armed_set())
+        if sid is None or not armed or mem["areas"].get(sid) == armed:
+            return
+        mem["areas"][sid] = armed
+        mem["store"].async_delay_save(lambda: {str(k): sorted(v) for k, v in mem["areas"].items()}, 5)
+
+    def _open_zones_for(self, scenario_id: int | None) -> list[str]:
+        """Open zones that stop this scenario (all of them if its areas aren't known yet)."""
+        mem = getattr(self, "_areas_mem", None)
+        areas = mem["areas"].get(scenario_id) if mem and scenario_id is not None else None
+        zones = getattr(self.coordinator.gateway, "zones", None) or {}
+        return [
+            zone.label or f"Zone {zone.zone_id}"
+            for zone in zones.values()
+            if zone.state == UnifiedZoneState.ALARM and not zone.bypass
+            and (not areas or not zone.partitions or set(zone.partitions) & areas)
+        ]
+
+
 class ScenarioAlarmPanel(
+    _ScenarioAreasMixin,
     CoordinatorEntity[InimPrimeScenariosUpdateCoordinator],
     AlarmControlPanelEntity,
 ):
@@ -123,6 +174,7 @@ class ScenarioAlarmPanel(
             self._partitions_coordinator.async_add_listener(self._handle_partitions_update)
         )
         self._armed_snapshot = self._armed_set()
+        await self._load_scenario_areas()
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -130,6 +182,7 @@ class ScenarioAlarmPanel(
         if assumed is not None and self._read_active_scenario_id() == assumed[0]:
             # The panel now reports the scenario we assumed: it is real.
             self._assumed_scenario = None
+        self._learn_scenario_areas()
         self.async_write_ha_state()
 
     @callback
@@ -376,7 +429,7 @@ class ScenarioAlarmPanel(
             "command": command,
             "scenario_id": target,
             "success": success,
-            "open_zones": [] if success else self._open_zones(),
+            "open_zones": [] if success else self._open_zones_for(target),
         }
         self.hass.bus.async_fire(EVENT_COMMAND_RESULT, {
             "entity_id": self.entity_id,
@@ -600,6 +653,7 @@ class PartitionAlarmPanel(
 
 
 class HybridAlarmPanel(
+    _ScenarioAreasMixin,
     CoordinatorEntity[InimPrimeScenariosUpdateCoordinator],
     AlarmControlPanelEntity,
 ):
@@ -685,6 +739,7 @@ class HybridAlarmPanel(
             self._partitions_coordinator.async_add_listener(self._handle_partitions_update)
         )
         self._armed_snapshot = self._armed_set()
+        await self._load_scenario_areas()
 
     @callback
     def _handle_coordinator_update(self) -> None:
@@ -692,6 +747,7 @@ class HybridAlarmPanel(
         if assumed is not None and self._read_active_scenario_id() == assumed[0]:
             # The panel now reports the scenario we assumed: it is real.
             self._assumed_scenario = None
+        self._learn_scenario_areas()
         self.async_write_ha_state()
 
     @callback
@@ -953,7 +1009,7 @@ class HybridAlarmPanel(
             "command": command,
             "scenario_id": target,
             "success": success,
-            "open_zones": [] if success else self._open_zones(),
+            "open_zones": [] if success else self._open_zones_for(target),
         }
         self.hass.bus.async_fire(EVENT_COMMAND_RESULT, {
             "entity_id": self.entity_id,
