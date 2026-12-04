@@ -803,7 +803,7 @@ class InimAlarmPanel extends HTMLElement {
           .replace(`<div class="summary">${esc(summary)}</div>`, `<div class="summary">${esc(sinceLine || summary)}</div>`);
         const dlg = this._armDlg || this._pending ? `
       <dialog class="armdlg">
-        <div class="dlg-head"><span>${t(this._pending ? (this._pending.label === "disinserire" ? "Disinserisci" : "Inserisci") : "Inserisci")}</span>
+        <div class="dlg-head"><span>${t("Allarme")}</span>
           <button class="dlg-x" data-dlgclose title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button></div>
         ${this._pending ? keypad : `<div class="dlg-acts">${actions.map((a) => `
           <button class="act" style="--b:${a.color}" data-service="${a.service}">
