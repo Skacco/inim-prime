@@ -779,6 +779,7 @@ class InimAlarmPanel extends HTMLElement {
       return `
         <div class="srow">
           ${star(c.entity)}
+          <ha-icon class="sicon" icon="${st?.state === "closed" ? "mdi:roller-shade-closed" : "mdi:roller-shade"}"></ha-icon>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             <div class="zsub">${esc([label, pos !== undefined && pos !== null ? `${pos}%` : ""].filter(Boolean).join(" · "))}</div>
@@ -1199,6 +1200,7 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .srow .sicon { --mdc-icon-size: 24px; color: var(--secondary-text-color); flex: none; }
   .ttile .star + .tname { padding-left: 28px; }
   h2.gh { display: flex; align-items: center; gap: 4px; }
   h2.fold { display: flex; align-items: center; gap: 6px; cursor: pointer; user-select: none; }
