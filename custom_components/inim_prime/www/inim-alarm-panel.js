@@ -213,6 +213,12 @@ const EN = {
   "Tocca una barra per vedere orari e chi.": "Tap a bar to see times and who.",
   "Inserimento non riuscito: zone aperte": "Arming failed: open zones",
   "Escludi e riprova": "Exclude and retry",
+  "Inserito": "Armed",
+  "Inserimento in corso…": "Arming…",
+  "Esclusione zone…": "Excluding zones…",
+  "Inserimento non riuscito": "Arming failed",
+  "La centrale non ha confermato": "The panel did not confirm",
+  "Tieni premuto una modalità per inserire": "Press and hold a mode to arm",
   "Chiudi": "Close",
   "Zone non trovate": "Zones not found",
   "Esclusione di": "Excluding",
@@ -839,7 +845,11 @@ class InimAlarmPanel extends HTMLElement {
     // the last arm was refused because of open zones: say which, offer to exclude them
     const lc = ap?.attributes.last_command;
     const lcKey = lc ? JSON.stringify(lc) : "";
-    if (this._armReq && lc && lcKey !== this._lcSeen && lc.success === false && (lc.open_zones || []).length
+    // the same refusal twice leaves the attributes unchanged: then the end of
+    // the "arming" state says the new attempt is over
+    const busy = ["arming", "pending"].includes(ap?.state);
+    if (this._armReq && busy) this._armReq.saw = true;
+    if (this._armReq && lc && (lcKey !== this._lcSeen || (this._armReq.saw && !busy)) && lc.success === false && (lc.open_zones || []).length
         && Date.now() - this._armReq.at < 120000) {
       this._armFail = { ...this._armReq, zones: lc.open_zones, pick: new Set(lc.open_zones) };
       this._armReq = null;
@@ -848,15 +858,15 @@ class InimAlarmPanel extends HTMLElement {
     const fail = this._armFail;
     // shown as a popup over the page (it used to push everything down)
     if (fail) { this._armDlg = false; this._pending = null; }
-    const failBox = fail ? `
-      <dialog class="armdlg faildlg">
+    const failInner = fail ? `
         <h3 class="failh"><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Inserimento non riuscito: zone aperte")}</h3>
         <div class="chips">${fail.zones.map((n) => `<label class="chip ${fail.pick.has(n) ? "red" : ""}"><input type="checkbox" data-failpick="${esc(n)}" ${fail.pick.has(n) ? "checked" : ""}>${esc(n)}</label>`).join("")}</div>
         <div class="fbtns">
           <button class="small" data-fail="close">${t("Chiudi")}</button>
           <button class="small primary" data-fail="retry" ${fail.pick.size ? "" : "disabled"}>${t("Escludi e riprova")}</button>
-        </div>
-      </dialog>` : "";
+        </div>` : "";
+    // compact card: shown inside its own popup (see the arming flow there)
+    const failBox = fail && !(this._card && this._config?.compact) ? `<dialog class="armdlg faildlg">${failInner}</dialog>` : "";
 
     const areas = (p.partitions || []).map((a) => {
       const st = this._s(a.state)?.state;
@@ -943,7 +953,17 @@ class InimAlarmPanel extends HTMLElement {
       // Lovelace card: only the state, the buttons and the keypad
       if (this._config?.compact) {
         // compact: one button on the card; the arming modes and the code open in a popup
-        if (armed) this._armDlg = false;
+        if (armed && !this._flow) this._armDlg = false;
+        // the arming flow stays in the popup: in progress, then the open zones or the result
+        const fl = this._flow;
+        if (fl && fl.phase === "run") {
+          if (fail) fl.phase = "fail";
+          else if (ap?.state?.startsWith("armed")) {
+            fl.phase = "ok";
+            setTimeout(() => { if (this._flow === fl) { this._flow = null; this._armDlg = false; this._sig = ""; this._maybeRender(); } }, 2500);
+          } else if (this._error || (!this._armReq && !fl.excluding) || Date.now() - fl.at > 90000
+            || (this._armReq?.saw && !busy && ap?.state === "disarmed" && lc?.success === false)) fl.phase = "err";
+        }
         const one = armed ? buttons : `
       <div class="actions">
         <button class="act arm" style="--b:var(--inim-armed)" data-armopen>
@@ -952,14 +972,36 @@ class InimAlarmPanel extends HTMLElement {
         // under the state: since when and who ("da 30 min · Pamela"), not the open zones
         const heroC = hero.replace(buttons, one)
           .replace(`<div class="summary">${esc(summary)}</div>`, `<div class="summary">${esc(sinceLine || summary)}</div>`);
-        const dlg = this._armDlg || this._pending ? `
+        const fa = fl ? (ACTIONS.find((a) => a.service === fl.service) || ACTIONS[0]) : null;
+        const flBody = !fl ? "" : fl.phase === "fail" && fail ? failInner
+          : fl.phase === "ok" ? `
+          <div class="flow ok" style="--b:${fa.color}">
+            <div class="fring"><ha-icon icon="${fa.icon}"></ha-icon><span class="fcheck"><ha-icon icon="mdi:check"></ha-icon></span></div>
+            <div class="ft">${t("Inserito")}</div>
+            <div class="fs">${esc(scen && scen !== "unavailable" && !/^spento$/i.test(scen) ? scen : t(fa.label))}</div>
+          </div>`
+          : fl.phase === "err" ? `
+          <div class="flow err">
+            <div class="fring"><ha-icon icon="mdi:alert-outline"></ha-icon></div>
+            <div class="ft">${t("Inserimento non riuscito")}</div>
+            <div class="fs">${esc(this._error || t("La centrale non ha confermato"))}</div>
+          </div>
+          <div class="fbtns"><button class="small" data-flowclose>${t("Chiudi")}</button></div>`
+          : `
+          <div class="flow run" style="--b:${fa.color}">
+            <div class="fring"><ha-icon icon="${fa.icon}"></ha-icon></div>
+            <div class="ft">${t(fl.excluding ? "Esclusione zone…" : "Inserimento in corso…")}</div>
+            <div class="fs">${t(fa.label)}</div>
+          </div>`;
+        const dlg = this._armDlg || this._pending || fl ? `
       <dialog class="armdlg">
         <div class="dlg-head"><span>${t("Allarme")}</span>
           <button class="dlg-x" data-dlgclose title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button></div>
-        ${this._pending ? keypad : `<div class="dlg-acts">${actions.map((a) => `
+        ${fl ? flBody : this._pending ? keypad : `
+          <div class="dlg-sub"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon>${t("Tieni premuto una modalità per inserire")}</div>
+          <div class="dlg-acts">${actions.map((a) => `
           <button class="act" style="--b:${a.color}" data-service="${a.service}">
-            <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}</div>
-          <div class="dlg-hint">${t("Tieni premuto per confermare")}</div>`}
+            <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}</div>`}
       </dialog>` : "";
         const ist = ["soft", "filled", "outline", "white"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : "";
         root.innerHTML = `${css}<ha-card class="inimcard compact ${ist}">${heroC}${errBox}${failBox}</ha-card>${dlg}`;
@@ -967,7 +1009,8 @@ class InimAlarmPanel extends HTMLElement {
         const d = root.querySelector("dialog.armdlg:not(.faildlg)");
         if (d) {
           try { d.showModal(); } catch (e) { d.setAttribute("open", ""); }
-          const close = () => { this._armDlg = false; this._pending = null; this._code = ""; this._sig = ""; this._maybeRender(); };
+          const close = () => { this._armDlg = false; this._pending = null; this._code = ""; this._flow = null; this._armFail = null; this._sig = ""; this._maybeRender(); };
+          d.querySelector("[data-flowclose]")?.addEventListener("click", close);
           d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
           d.addEventListener("click", (e) => { if (e.target === d) close(); });   // tap outside
           d.querySelector("[data-dlgclose]")?.addEventListener("click", close);
@@ -2011,7 +2054,11 @@ class InimAlarmPanel extends HTMLElement {
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
     // arm/disarm: hold for 1.2 s (a filling bar), so a stray tap on a wall tablet does nothing
-    root.querySelectorAll("button.act[data-service]").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
+    root.querySelectorAll("button.act[data-service]").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => {
+      const sub = el.closest("dialog")?.querySelector(".dlg-sub");
+      if (!sub) { this._toast(t("Tieni premuto per confermare")); return; }
+      [sub, el].forEach((x) => { x.classList.remove("nudge"); void x.offsetWidth; x.classList.add("nudge"); });
+    }));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
       if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
     }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1200));
@@ -2097,6 +2144,10 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-fail]").forEach((el) => el.addEventListener("click", () => {
       const f = this._armFail;
       this._armFail = null;
+      if (this._flow) {
+        if (f && el.dataset.fail === "retry") this._flow = { phase: "run", service: f.service, at: Date.now(), excluding: true };
+        else { this._flow = null; this._armDlg = false; }
+      }
       if (f && el.dataset.fail === "retry") this._excludeAndRetry(f);
       this._sig = ""; this._maybeRender();
     }));
@@ -2262,6 +2313,10 @@ class InimAlarmPanel extends HTMLElement {
     this._error = "";
     // an arm the panel refuses (open zones) is offered again with those zones excluded
     this._armReq = service === "alarm_disarm" ? null : { service, id, code, at: Date.now() };
+    if (this._card && this._config?.compact && service !== "alarm_disarm") {
+      this._flow = { phase: "run", service, at: Date.now() };
+      this._armDlg = true;
+    }
     try {
       await this._hass.callService("alarm_control_panel", service, { entity_id: id, ...(code ? { code } : {}) });
     } catch (e) {
@@ -2829,7 +2884,33 @@ const STYLE = `
   .dlg-x { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--secondary-text-color); }
   .dlg-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   .dlg-acts .act { width: auto; height: 88px; }
-  .dlg-hint { margin-top: 12px; text-align: center; font-size: 13px; color: var(--secondary-text-color); }
+  .dlg-sub { display: flex; align-items: center; gap: 6px; margin: -6px 0 14px; font-size: 13px; color: var(--secondary-text-color); }
+  .dlg-sub ha-icon { --mdc-icon-size: 18px; }
+  .dlg-sub.nudge { animation: subnudge .9s ease; }
+  @keyframes subnudge { 0%, 100% { color: var(--secondary-text-color); } 20%, 70% { color: var(--primary-text-color); } }
+  .dlg-acts .act.nudge { animation: actnudge .35s ease; }
+  @keyframes actnudge { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .flow { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 0 6px; }
+  .flow .fring { position: relative; width: 104px; height: 104px; border-radius: 50%; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--b, var(--inim-alarm)) 16%, transparent); color: var(--b, var(--inim-alarm)); margin-bottom: 14px; }
+  .flow .fring > ha-icon { --mdc-icon-size: 52px; }
+  .flow.run .fring::after { content: ""; position: absolute; inset: -6px; border-radius: 50%;
+    border: 3px solid transparent; border-top-color: var(--b); animation: fspin 1s linear infinite; }
+  @keyframes fspin { to { transform: rotate(360deg); } }
+  .flow.ok .fring { background: var(--b); color: #fff; animation: fpop .4s ease; }
+  @keyframes fpop { 0% { transform: scale(.7); } 70% { transform: scale(1.06); } 100% { transform: scale(1); } }
+  .flow .fcheck { position: absolute; right: -2px; bottom: -2px; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+    background: var(--inim-ok); color: #fff; border: 3px solid var(--card-background-color, #1c1c1c); }
+  .flow .fcheck ha-icon { --mdc-icon-size: 20px; }
+  .flow .ft { font-size: 20px; font-weight: 600; }
+  .flow .fs { margin-top: 4px; font-size: 15px; color: var(--secondary-text-color); }
+  .flow.ok .fs { font-size: 18px; color: var(--primary-text-color); }
+  .flow.err .fring { --b: var(--inim-alarm); }
+  dialog.armdlg .fbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+  dialog.armdlg .failh { color: var(--inim-alarm); display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 17px; }
+  dialog.armdlg .chips { margin-bottom: 14px; }
+  dialog.armdlg .chip { cursor: pointer; }
+  dialog.armdlg .chip input { margin: 0 4px 0 0; accent-color: var(--inim-alarm); }
   dialog.armdlg .keypad { background: none; border: none; padding: 0; }
   .faildlg .failh { color: var(--inim-alarm); display: flex; align-items: center; gap: 8px; margin: 0 0 12px; font-size: 17px; }
   .faildlg .failh ha-icon { color: var(--inim-alarm); }
