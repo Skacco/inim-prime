@@ -193,6 +193,8 @@ const EN = {
   "Un piano grande e gli altri piccoli": "One big floor and the others small",
   "Tutti i piani insieme": "All floors together",
   "Vista 3D dei piani": "3D view of the floors",
+  "Tutti i piani": "All floors",
+  "Apri in 2D": "Open in 2D",
   "Sposta prima": "Move earlier",
   "Sposta dopo": "Move later",
   "Piantina non salvata": "Floor plan not saved",
@@ -1182,8 +1184,13 @@ class InimAlarmPanel extends HTMLElement {
       };
       const order = plans.map((pl, i) => ({ pl, i, lv: level(pl, i) })).sort((a, b) => a.lv - b.lv);
       const n = order.length;
-      body = `<div class="planwrap pl-3d"><div class="stage" style="--rz:${this._rot3d ?? -28}deg">
-        ${order.map(({ pl, i }, k) => `<div class="lvl" data-plan3d="${i}" style="--z:${(k - (n - 1) / 2)}">
+      const foc = this._focus3d;
+      const has = foc !== undefined && foc !== null && plans[foc];
+      body = `<div class="planwrap pl-3d">
+        ${has ? `<div class="b3d"><button class="small" data-back3d><ha-icon icon="mdi:layers-triple-outline"></ha-icon>${t("Tutti i piani")}</button>
+          <button class="small" data-open2d><ha-icon icon="mdi:arrow-expand"></ha-icon>${t("Apri in 2D")}</button></div>` : ""}
+        <div class="stage ${has ? "focused" : ""}" style="--rz:${this._rot3d ?? -28}deg; --zoom:${this._zoom3d ?? 1}">
+        ${order.map(({ pl, i }, k) => `<div class="lvl ${has ? (i === foc ? "focus" : "dim") : ""}" data-plan3d="${i}" style="--z:${(k - (n - 1) / 2)}">
           <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
           </div>`).join("")}
       </div></div>`;
@@ -1249,23 +1256,42 @@ class InimAlarmPanel extends HTMLElement {
     }));
     const stage = root.querySelector(".pl-3d .stage");
     if (stage) {
-      let x0 = null, r0 = 0, moved = false;
-      stage.addEventListener("pointerdown", (e) => { x0 = e.clientX; r0 = this._rot3d ?? -28; moved = false; });
-      stage.addEventListener("pointermove", (e) => {
-        if (x0 === null) return;
+      // one finger (or the mouse): turn; two fingers: pinch to zoom; mouse wheel: zoom
+      const area = root.querySelector(".pl-3d");
+      const pts = new Map();
+      let r0 = 0, x0 = 0, d0 = 0, z0 = 1, moved = false;
+      const zoom = (z) => { this._zoom3d = Math.max(.5, Math.min(3.5, z)); stage.style.setProperty("--zoom", this._zoom3d); };
+      const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+      area.addEventListener("pointerdown", (e) => {
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size === 1) { x0 = e.clientX; r0 = this._rot3d ?? -28; moved = false; }
+        if (pts.size === 2) { d0 = dist(); z0 = this._zoom3d ?? 1; moved = true; }
+      });
+      area.addEventListener("pointermove", (e) => {
+        if (!pts.has(e.pointerId)) return;
+        pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (pts.size >= 2) { if (d0) zoom(z0 * dist() / d0); return; }
         const dx = e.clientX - x0;
         if (Math.abs(dx) > 4) moved = true;
         this._rot3d = Math.max(-80, Math.min(80, r0 + dx / 4));
         stage.style.setProperty("--rz", `${this._rot3d}deg`);
       });
-      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => stage.addEventListener(ev, () => { x0 = null; }));
+      ["pointerup", "pointercancel"].forEach((ev) => area.addEventListener(ev, (e) => { pts.delete(e.pointerId); d0 = 0; }));
+      area.addEventListener("wheel", (e) => { e.preventDefault(); zoom((this._zoom3d ?? 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
+      // tap a floor: it comes forward, the others fade; again: back to all floors
       root.querySelectorAll("[data-plan3d]").forEach((el) => el.addEventListener("click", (e) => {
         if (moved || e.target.closest(".pdot")) return;
-        this._planIdx = Number(el.dataset.plan3d); this._planLayout = "main";
+        const i = Number(el.dataset.plan3d);
+        this._focus3d = this._focus3d === i ? null : i;
+        this._sig = ""; this._maybeRender();
+      }));
+      root.querySelector("[data-back3d]")?.addEventListener("click", () => { this._focus3d = null; this._sig = ""; this._maybeRender(); });
+      root.querySelector("[data-open2d]")?.addEventListener("click", () => {
+        this._planIdx = this._focus3d; this._focus3d = null; this._planLayout = "main";
         try { localStorage.setItem("inim-panel-plan-layout", "main"); } catch (err) { /* no storage */ }
         this._saveUi("planLayout", "main");
         this._sig = ""; this._maybeRender();
-      }));
+      });
     }
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
       this._planLayout = el.dataset.playout;
@@ -2044,9 +2070,15 @@ const STYLE = `
   .pl-grid .pdot ha-icon { --mdc-icon-size: 13px; }
   /* 3D: the floors in perspective, one above the other; the dots stand up to face you */
   .pl-3d { height: var(--ph, 600px); min-height: 360px; perspective: 3200px; display: flex; align-items: center; justify-content: center; overflow: hidden;
-    user-select: none; touch-action: pan-y; }
+    user-select: none; touch-action: none; position: relative; }
   .pl-3d .stage { position: relative; width: min(36%, calc(var(--ph, 600px) * .62)); aspect-ratio: 1.45; transform-style: preserve-3d;
-    transform: rotateX(60deg) rotateZ(var(--rz, -28deg)); transition: transform .08s linear; cursor: grab; }
+    transform: scale(var(--zoom, 1)) rotateX(60deg) rotateZ(var(--rz, -28deg)); transition: transform .08s linear; cursor: grab; }
+  .pl-3d .lvl { transition: transform .35s ease, opacity .35s ease; }
+  .pl-3d .stage.focused .lvl.dim { opacity: .1; pointer-events: none; }
+  .pl-3d .stage.focused .lvl.focus { transform: translateZ(0) scale(1.8); }
+  .b3d { position: absolute; top: 8px; left: 8px; z-index: 2; display: flex; gap: 8px; }
+  .b3d .small { margin-top: 0; display: inline-flex; align-items: center; gap: 6px; background: var(--inim-card); }
+  .b3d ha-icon { --mdc-icon-size: 16px; }
   .pl-3d .lvl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-style: preserve-3d;
     transform: translateZ(calc(var(--z) * min(20vh, 165px))); cursor: pointer; }
   .pl-3d .plan { margin: 0; max-width: 100%; max-height: 100%; box-shadow: 0 18px 40px rgba(0,0,0,.45); transform-style: preserve-3d;
