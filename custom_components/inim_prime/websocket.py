@@ -23,6 +23,10 @@ _FAVORITES_STORE = f"{DOMAIN}.favorites"
 # across restarts (the context of a state is not)
 _LAST_USER = f"{DOMAIN}_last_user"
 _LAST_USER_STORE = f"{DOMAIN}.last_user"
+# floor plans of the panel: {entry_id: [{"id", "name", "image" (data URL), "zones": {entity_id: [x, y]}}]}
+_PLANS = f"{DOMAIN}_floorplans"
+_PLANS_STORE = f"{DOMAIN}.floorplans"
+_PLAN_IMAGE_MAX = 3_000_000  # characters of the data URL (the panel shrinks the picture first)
 _COMMAND_DOMAINS = ("alarm_control_panel", "button", "select")
 _LAST_USER_LOG = 300
 
@@ -61,6 +65,8 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_dashboard_entities)
     websocket_api.async_register_command(hass, ws_set_favorites)
     websocket_api.async_register_command(hass, ws_last_user)
+    websocket_api.async_register_command(hass, ws_floorplans_get)
+    websocket_api.async_register_command(hass, ws_floorplans_set)
 
     @callback
     def _listener(event: Event) -> None:
@@ -262,3 +268,45 @@ async def ws_last_user(hass: HomeAssistant, connection, msg: dict) -> None:
         msg["id"],
         {"name": data.get("name"), "at": data.get("at"), "log": data.get("log", [])} if data else None,
     )
+
+
+async def _plans(hass: HomeAssistant) -> dict:
+    plans = hass.data.get(_PLANS)
+    if plans is None:
+        store = Store(hass, 1, _PLANS_STORE)
+        plans = {"store": store, "data": await store.async_load() or {}}
+        hass.data[_PLANS] = plans
+    return plans
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/floorplans_get",
+    vol.Required("entry_id"): str,
+})
+@websocket_api.async_response
+async def ws_floorplans_get(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The floor plans of a panel, with the zones placed on them."""
+    connection.send_result(msg["id"], {"plans": (await _plans(hass))["data"].get(msg["entry_id"], [])})
+
+
+_PLAN_SCHEMA = vol.Schema({
+    vol.Required("id"): str,
+    vol.Required("name"): str,
+    vol.Required("image"): vol.All(str, vol.Length(max = _PLAN_IMAGE_MAX)),
+    vol.Required("zones"): {str: [vol.Coerce(float)]},
+}, extra = vol.REMOVE_EXTRA)
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/floorplans_set",
+    vol.Required("entry_id"): str,
+    vol.Required("plans"): [_PLAN_SCHEMA],
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_floorplans_set(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Save the floor plans (admins only: they are shared by every user)."""
+    plans = await _plans(hass)
+    plans["data"][msg["entry_id"]] = msg["plans"]
+    await plans["store"].async_save(plans["data"])
+    connection.send_result(msg["id"], {"saved": len(msg["plans"])})

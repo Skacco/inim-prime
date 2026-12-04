@@ -172,6 +172,22 @@ const EN = {
   "Le uscite con la stella compaiono anche nella <b>Dashboard</b>.": "Starred outputs are also shown on the <b>Dashboard</b>.",
   "Mostra nella Dashboard": "Show on the Dashboard",
   "Riordina": "Reorder",
+  "Piantina": "Floor plan",
+  "Aggiungi un piano": "Add a floor",
+  "Carica la piantina": "Upload the floor plan",
+  "Carica un'immagine della casa (una foto o una pianta per piano) e trascina le zone al loro posto.": "Upload a picture of the house (a photo or a plan per floor) and drag the zones where they are.",
+  "Solo un amministratore può caricare la piantina.": "Only an administrator can upload the floor plan.",
+  "Rinomina": "Rename",
+  "Elimina piano": "Delete floor",
+  "Salva": "Save",
+  "Modifica": "Edit",
+  "Trascina le zone sulla piantina. Per togliere una zona, trascinala fuori.": "Drag the zones onto the plan. To remove one, drag it out.",
+  "Tutte le zone sono sulla piantina.": "All the zones are on the plan.",
+  "Piano": "Floor",
+  "Immagine non valida": "Invalid image",
+  "Nome del piano": "Floor name",
+  "Piantina salvata": "Floor plan saved",
+  "Piantina non salvata": "Floor plan not saved",
   "Telecamere": "Cameras",
   "Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.": "Starred cameras are also shown on the <b>Dashboard</b> and on the alarm screen.",
   "Ultimi 7 giorni": "Last 7 days",
@@ -388,7 +404,7 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _maybeRender() {
-    if (!this._hass) return;
+    if (!this._hass || this._dragging) return;
     const st = this._hass.states;
     this._busy.forEach((b, id) => {
       if (st[id]?.last_updated !== b.lu) this._busy.delete(id);          // the panel answered
@@ -447,7 +463,7 @@ class InimAlarmPanel extends HTMLElement {
     }
     if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
-      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p),
+      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
       root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._placeCards();
@@ -753,6 +769,7 @@ class InimAlarmPanel extends HTMLElement {
     const radioBadge = (p.radio || []).filter((r) => num(r.field) <= 2 || num(r.battery) <= 20).length;
     const tabs = [{ id: "allarme", label: "Dashboard", icon: "mdi:view-dashboard-outline" }];
     if ((p.zones || []).length) tabs.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
+    if ((p.zones || []).length) tabs.push({ id: "piantina", label: "Piantina", icon: "mdi:floor-plan" });
     if ((p.outputs || []).length || (p.shutters || []).length) tabs.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
     if ((p.thermostats || []).length) tabs.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
     if (this._cameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
@@ -927,6 +944,131 @@ class InimAlarmPanel extends HTMLElement {
       ${days.join("")}
       <div class="wtip">${esc(this._weekTip || t("Tocca una barra per vedere orari e chi."))}</div>
       <div class="wlegend">${legend}</div></div>`;
+  }
+
+  // ---- floor plans: zones placed on a picture of the house ----
+  _loadPlans(p) {
+    if (this._plans !== undefined && this._plansEntry === p.entry_id) return;
+    this._plans = null; this._plansEntry = p.entry_id;
+    this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_get", entry_id: p.entry_id })
+      .then((r) => { this._plans = r.plans || []; this._sig = ""; this._maybeRender(); })
+      .catch(() => { this._plans = []; this._sig = ""; this._maybeRender(); });
+  }
+
+  _zoneDot(z, x, y, edit) {
+    const on = (id) => this._s(id)?.state === "on";
+    const cls = on(z.bypass) ? "byp" : on(z.state) ? "open" : on(z.alarm_memory) ? "mem" : "ok";
+    return `<span class="pdot ${cls}" style="left:${x}%;top:${y}%" ${edit ? `data-pdrag="${esc(z.state)}"` : `data-more="${esc(z.state)}"`}>
+      <ha-icon icon="${nameIcon(this._zoneName(z), cls === "open")}"></ha-icon><span class="plab">${esc(this._zoneName(z))}</span></span>`;
+  }
+
+  _planTab(p) {
+    this._loadPlans(p);
+    if (this._plans === null) return `<div class="muted">${t("Caricamento…")}</div>`;
+    const admin = this._hass.user?.is_admin;
+    const plans = this._planEdit ? this._planDraft : this._plans;
+    const upload = `<label class="small primary upl"><input type="file" accept="image/*" data-planfile hidden>
+      <ha-icon icon="mdi:image-plus"></ha-icon>${t(plans.length ? "Aggiungi un piano" : "Carica la piantina")}</label>`;
+    if (!plans.length) {
+      return `<div class="card planempty"><ha-icon icon="mdi:floor-plan"></ha-icon>
+        <div>${t("Carica un'immagine della casa (una foto o una pianta per piano) e trascina le zone al loro posto.")}</div>
+        ${admin ? upload : `<div class="muted">${t("Solo un amministratore può caricare la piantina.")}</div>`}</div>`;
+    }
+    this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
+    const plan = plans[this._planIdx];
+    const zones = p.zones || [];
+    const byId = Object.fromEntries(zones.map((z) => [z.state, z]));
+    const dots = Object.entries(plan.zones || {}).filter(([id]) => byId[id])
+      .map(([id, [x, y]]) => this._zoneDot(byId[id], x, y, this._planEdit)).join("");
+    const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
+    const sel = plans.length > 1 || this._planEdit ? `<div class="filters">${plans.map((pl, i) =>
+      `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("")}</div>` : "";
+    const tools = this._planEdit ? `
+      <div class="card planedit">
+        <div class="ptools">
+          <button class="small" data-planact="rename">${t("Rinomina")}</button>
+          ${upload}
+          <button class="small" data-planact="delete">${t("Elimina piano")}</button>
+          <span class="grow"></span>
+          <button class="small" data-planact="cancel">${t("Annulla")}</button>
+          <button class="small primary" data-planact="save">${t("Salva")}</button>
+        </div>
+        <div class="muted">${t("Trascina le zone sulla piantina. Per togliere una zona, trascinala fuori.")}</div>
+        <div class="chips">${zones.filter((z) => !placed.has(z.state)).map((z) =>
+          `<span class="chip pchip" data-pdrag="${esc(z.state)}"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon>${esc(this._zoneName(z))}</span>`).join("")
+          || `<span class="muted">${t("Tutte le zone sono sulla piantina.")}</span>`}</div>
+      </div>` : (admin ? `<div class="ptop"><button class="small" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button></div>` : "");
+    return `${tools}${sel}
+      <div class="plan ${this._planEdit ? "editing" : ""}"><img src="${plan.image}" alt="" draggable="false">${dots}</div>`;
+  }
+
+  // shrink the picture (max 1800 px, JPEG) so it fits HA's storage
+  async _readPlanImage(file) {
+    const url = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(file); });
+    const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = url; });
+    const k = Math.min(1, 1800 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", 0.82);
+  }
+
+  _wirePlan(root) {
+    root.querySelector("[data-planfile]")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const image = await this._readPlanImage(file);
+        if (!this._planEdit) { this._planEdit = true; this._planDraft = JSON.parse(JSON.stringify(this._plans || [])); }
+        const n = this._planDraft.length + 1;
+        this._planDraft.push({ id: `p${Date.now()}`, name: `${t("Piano")} ${n}`, image, zones: {} });
+        this._planIdx = this._planDraft.length - 1;
+      } catch (err) { this._toast(t("Immagine non valida")); }
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
+      this._planIdx = Number(el.dataset.plan); this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-planact]").forEach((el) => el.addEventListener("click", async () => {
+      const act = el.dataset.planact, plan = this._planDraft?.[this._planIdx];
+      if (act === "edit") { this._planEdit = true; this._planDraft = JSON.parse(JSON.stringify(this._plans || [])); }
+      else if (act === "cancel") { this._planEdit = false; this._planDraft = null; }
+      else if (act === "rename" && plan) { const n = prompt(t("Nome del piano"), plan.name); if (n) plan.name = n.trim() || plan.name; }
+      else if (act === "delete" && plan) { this._planDraft.splice(this._planIdx, 1); this._planIdx = 0; }
+      else if (act === "save") {
+        try {
+          await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: this._planDraft });
+          this._plans = this._planDraft; this._planEdit = false; this._planDraft = null;
+          this._toast(t("Piantina salvata"));
+        } catch (err) { this._toast(`${t("Piantina non salvata")}: ${err?.message || ""}`); }
+      }
+      this._sig = ""; this._maybeRender();
+    }));
+    // drag a zone (from the list or already on the plan) with mouse or finger
+    root.querySelectorAll("[data-pdrag]").forEach((el) => el.addEventListener("pointerdown", (e) => {
+      e.preventDefault();
+      const id = el.dataset.pdrag, planEl = root.querySelector(".plan");
+      const ghost = el.cloneNode(true);
+      ghost.classList.add("ghost");
+      ghost.style.left = `${e.clientX}px`; ghost.style.top = `${e.clientY}px`;
+      root.appendChild(ghost);
+      if (el.classList.contains("pdot")) el.style.opacity = ".3";
+      this._dragging = true;
+      const move = (ev) => { ghost.style.left = `${ev.clientX}px`; ghost.style.top = `${ev.clientY}px`; };
+      const up = (ev) => {
+        window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", up);
+        ghost.remove(); this._dragging = false;
+        const plan = this._planDraft?.[this._planIdx];
+        if (plan && planEl) {
+          const r = planEl.getBoundingClientRect();
+          const inside = ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom;
+          this._planDraft.forEach((pl) => { delete pl.zones[id]; });
+          if (inside) plan.zones[id] = [+((ev.clientX - r.left) / r.width * 100).toFixed(2), +((ev.clientY - r.top) / r.height * 100).toFixed(2)];
+        }
+        this._sig = ""; this._maybeRender();
+      };
+      window.addEventListener("pointermove", move); window.addEventListener("pointerup", up);
+    }));
   }
 
   // every camera in Home Assistant (not only the alarm's)
@@ -1169,6 +1311,7 @@ class InimAlarmPanel extends HTMLElement {
       if (f && el.dataset.fail === "retry") this._excludeAndRetry(f);
       this._sig = ""; this._maybeRender();
     }));
+    this._wirePlan(root);
     root.querySelector("[data-reorder]")?.addEventListener("click", () => {
       this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
     });
@@ -1423,6 +1566,32 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .plan { position: relative; border-radius: 12px; overflow: hidden; border: 1px solid var(--divider-color); background: #fff; user-select: none; }
+  .plan img { display: block; width: 100%; height: auto; pointer-events: none; }
+  .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
+    cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
+  .pdot ha-icon { --mdc-icon-size: 17px; }
+  .pdot.ok { background: var(--inim-ok); }
+  .pdot.open { background: var(--inim-alarm); animation: pdot 1.4s infinite; }
+  .pdot.mem { background: var(--inim-partial); }
+  .pdot.byp { background: #8a8f98; }
+  @keyframes pdot { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.7); } 70% { box-shadow: 0 0 0 14px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
+  .plab { position: absolute; top: 100%; margin-top: 3px; white-space: nowrap; font-size: 11px; padding: 1px 6px; border-radius: 6px;
+    background: rgba(0,0,0,.65); color: #fff; pointer-events: none; opacity: 0; transition: opacity .15s; }
+  .pdot:hover .plab, .pdot.open .plab, .plan.editing .plab { opacity: 1; }
+  .plan.editing .pdot { cursor: grab; }
+  .pchip { cursor: grab; touch-action: none; user-select: none; }
+  .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -50%); opacity: .9; }
+  .planempty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 32px; }
+  .planempty > ha-icon { --mdc-icon-size: 48px; color: var(--secondary-text-color); }
+  .ptop { display: flex; justify-content: flex-end; }
+  .ptop .small { margin-top: 0; display: inline-flex; align-items: center; gap: 4px; }
+  .ptop ha-icon { --mdc-icon-size: 16px; }
+  .planedit { display: flex; flex-direction: column; gap: 10px; }
+  .ptools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ptools .small, .upl { margin-top: 0; }
+  .upl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .grow { flex: 1; }
   .camgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   .camtile { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
   .camtile .star, .camtile .mv { z-index: 2; background: rgba(0,0,0,.35); border-radius: 50%; color: #fff; }
