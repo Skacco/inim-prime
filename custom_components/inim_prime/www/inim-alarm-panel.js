@@ -1151,9 +1151,9 @@ class InimAlarmPanel extends HTMLElement {
   // the name of the open tab, on top of the page (on a phone the tab bar has only icons)
   _pageTitle(p) {
     const tab = this._tabs(p, true).find((x) => x.id === this._tab);
-    const pen = tab?.id === "piantina" && this._hass.user?.is_admin && !this._planEdit && this._plans?.length
-      ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : "";
-    return tab ? `<div class="ptitle"><ha-icon icon="${tab.icon}"></ha-icon>${esc(t(tab.label))}${pen}</div>` : "";
+    // floor plan: the view buttons and the pencil at the right of the title (phone only)
+    const extra = tab?.id === "piantina" && this._planCtrl ? `<span class="tctrl">${this._planCtrl}</span>` : "";
+    return tab ? `<div class="ptitle"><ha-icon icon="${tab.icon}"></ha-icon>${esc(t(tab.label))}${extra}</div>` : "";
   }
 
   _tabs(p, all = false) {
@@ -1419,6 +1419,7 @@ class InimAlarmPanel extends HTMLElement {
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     // the pencil: icon only, at the far right (on a phone it sits in the page title line)
     const ctrl = `${switcher}${!edit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
+    this._planCtrl = ctrl;   // on a phone the same buttons sit in the page title line
     let body;
     if (layout === "main") {
       body = `<div class="planwrap pl-main" style="--pn:${plans.length - 1}"><div class="pmain">${box(plans[this._planIdx], this._planIdx, "big")}</div>
@@ -2468,8 +2469,9 @@ const STYLE = `
   .pedit:hover { background: var(--inim-hover); color: var(--primary-text-color); }
   .pedit ha-icon { --mdc-icon-size: 20px; }
   .pbar .pedit { margin-left: 4px; }
-  .ptitle .pedit { margin-left: auto; }
-  @media (max-width: 700px) { .pbar .pedit { display: none; } }
+  .ptitle .tctrl { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; font-size: 14px; font-weight: 400; }
+  .ptitle .tctrl .pedit { margin-left: 0; }
+  @media (max-width: 700px) { .pbar .pedit, .pbar .playout { display: none; } .pbar:not(:has(.filter)) { display: none; } }
   .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
   .pdot ha-icon { --mdc-icon-size: 17px; }
