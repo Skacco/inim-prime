@@ -676,7 +676,7 @@ class InimAlarmPanel extends HTMLElement {
       <div class="zlist">${rows || `<div class="card muted">${t("Nessuna zona")}</div>`}</div>`;
   }
 
-  // the star (top right, everywhere) that puts an item on the "Allarme" tab
+  // the star (top left, everywhere) that puts an item on the "Allarme" tab
   _star(p, id) {
     const on = (p.favorites || []).includes(id);
     return `<span class="star ${on ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella scheda Allarme")}"><ha-icon icon="${on ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`;
@@ -704,6 +704,7 @@ class InimAlarmPanel extends HTMLElement {
       const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "");
       return `
         <div class="srow">
+          ${star(c.entity)}
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             <div class="zsub">${esc(label)}${pos !== undefined && pos !== null ? ` · ${pos}%` : ""}</div>
@@ -713,7 +714,6 @@ class InimAlarmPanel extends HTMLElement {
             <button class="round" data-cover="stop_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:stop"></ha-icon></button>
             <button class="round" data-cover="close_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
           </div>
-          ${star(c.entity)}
         </div>`;
     }).join("");
     const thermo = edit ? "" : this._thermoTiles(p, false);
@@ -727,7 +727,9 @@ class InimAlarmPanel extends HTMLElement {
 
   _thermoTiles(p, edit) {
     const fav = new Set(p.favorites || []);
-    return (p.thermostats || []).filter((th) => edit || fav.has(th.entity)).map((th) => {
+    const shown = (p.thermostats || []).filter((th) => edit || fav.has(th.entity));
+    this._loadHistory((p.thermostats || []).map((th) => th.entity));
+    return shown.map((th) => {
       const st = this._s(th.entity);
       const v = st ? parseFloat(st.state) : NaN;
       return `
@@ -735,8 +737,46 @@ class InimAlarmPanel extends HTMLElement {
           ${edit ? this._star(p, th.entity) : ""}
           <div class="tname">${esc(th.name || this._name(th.entity))}</div>
           <div class="tval">${Number.isNaN(v) ? "—" : v.toFixed(1)}<span>°C</span></div>
+          ${this._spark(th.entity)}
         </div>`;
     }).join("");
+  }
+
+  // last 24 h of a temperature, from the recorder (fetched at most every 5 min)
+  _loadHistory(ids) {
+    if (!ids.length || this._histLoading || Date.now() - (this._histAt || 0) < 300000) return;
+    this._histLoading = true;
+    const start = new Date(Date.now() - 86400000).toISOString();
+    this._hass.connection.sendMessagePromise({
+      type: "history/history_during_period", start_time: start, entity_ids: ids,
+      minimal_response: true, no_attributes: true, significant_changes_only: false,
+    }).then((res) => {
+      this._hist = {};
+      for (const [id, rows] of Object.entries(res || {})) {
+        this._hist[id] = rows.map((r) => [(r.lu || r.lc || 0) * 1000, parseFloat(r.s)]).filter((r) => !Number.isNaN(r[1]));
+      }
+      this._histAt = Date.now();
+      this._sig = ""; this._maybeRender();
+    }).catch(() => { this._histAt = Date.now(); }).finally(() => { this._histLoading = false; });
+  }
+
+  _spark(id) {
+    const pts = (this._hist || {})[id] || [];
+    const cur = parseFloat(this._s(id)?.state);
+    const all = Number.isNaN(cur) ? pts : [...pts, [Date.now(), cur]];
+    if (all.length < 2) return `<div class="spark"></div>`;
+    const t0 = Date.now() - 86400000, vals = all.map((r) => r[1]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    if (hi - lo < 1) { const m = (hi + lo) / 2; lo = m - 0.5; hi = m + 0.5; }
+    // a step line: a temperature holds its value until the next reading
+    let d = "";
+    all.forEach(([ts, v], i) => {
+      const x = Math.max(0, (ts - t0) / 864000).toFixed(2), y = (28 - ((v - lo) / (hi - lo)) * 26).toFixed(2);
+      d += i ? ` H${x} V${y}` : `M${x} ${y}`;
+    });
+    d += " H100";
+    return `<div class="spark"><svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>
+      <span>${Math.min(...vals).toFixed(1)}° – ${Math.max(...vals).toFixed(1)}° · 24 h</span></div>`;
   }
 
   _climateTab(p) {
@@ -1046,11 +1086,13 @@ const STYLE = `
     color: var(--secondary-text-color); border: 1px dashed var(--divider-color); }
   .hint ha-icon { --mdc-icon-size: 20px; color: var(--inim-partial); }
   .otile { position: relative; }
-  .star { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+  .star { position: absolute; top: 6px; left: 6px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
     cursor: pointer; color: var(--secondary-text-color); }
   .star ha-icon { --mdc-icon-size: 20px !important; margin: 0 !important; color: inherit !important; }
   .star.on { color: var(--inim-partial); }
-  .srow .star { position: static; flex: none; margin-left: -4px; }
+  .srow .star { position: static; flex: none; margin-right: -4px; }
+  .otile .star + ha-icon { align-self: flex-end; }
+  .ttile .star + .tname { padding-left: 28px; }
   .model span[data-more] { cursor: pointer; }
   .warnv { color: var(--inim-partial); font-weight: 600; }
 
@@ -1167,6 +1209,10 @@ const STYLE = `
   .tname { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tval { font-size: 32px; font-weight: 300; margin-top: 4px; }
   .tval span { font-size: 16px; color: var(--secondary-text-color); margin-left: 2px; }
+  .spark { margin-top: 6px; min-height: 52px; }
+  .spark svg { width: 100%; height: 36px; display: block; overflow: visible; }
+  .spark path { fill: none; stroke: var(--primary-color); stroke-width: 2; stroke-linejoin: round; }
+  .spark span { font-size: 11px; color: var(--secondary-text-color); }
 
   .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
   .cgrid.terminali { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
