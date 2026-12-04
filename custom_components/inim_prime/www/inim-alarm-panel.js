@@ -39,6 +39,25 @@ const EVENT_KINDS = [
   [/timer/i, "mdi:timer-outline", "var(--primary-color)", false],
   [/scenario/i, "mdi:palette-outline", "#7e88d6", false],
 ];
+// zone/area icon from its name (Italian installers' usual words)
+const NAME_ICONS = [
+  [/scur|tapp|persian|tenda|avvolg/i, "mdi:window-shutter", "mdi:window-shutter-open"],
+  [/fin|vasist|lucern|velux|vetr/i, "mdi:window-closed-variant", "mdi:window-open-variant"],
+  [/garage|basculan|box|autorim/i, "mdi:garage", "mdi:garage-open"],
+  [/cancell|carraio|pedonal/i, "mdi:gate", "mdi:gate-open"],
+  [/allag|acqua|galleggi/i, "mdi:water-alert", "mdi:water-alert"],
+  [/fumo|gas|incend/i, "mdi:smoke-detector", "mdi:smoke-detector-alert"],
+  [/sirena|tamper|sabot/i, "mdi:alarm-light-outline", "mdi:alarm-light"],
+  [/help|soccor|panico|rapina/i, "mdi:lifebuoy", "mdi:lifebuoy"],
+  [/^vol|volum|pir\b|movim|radar|ir\b/i, "mdi:motion-sensor", "mdi:motion-sensor"],
+  [/^est|estern|perimetr|barrier|recinz/i, "mdi:fence", "mdi:fence"],
+  [/porta|portone|ingress|blindat|uscio/i, "mdi:door-closed", "mdi:door-open"],
+];
+const nameIcon = (name, open, fallback = "mdi:door") => {
+  const k = NAME_ICONS.find(([re]) => re.test(name || ""));
+  return k ? (open ? k[2] : k[1]) : (open ? "mdi:door-open" : fallback);
+};
+
 const eventKind = (type) => {
   const k = EVENT_KINDS.find(([re]) => re.test(type || ""));
   return k ? { icon: k[1], color: k[2], important: k[3] } : { icon: "mdi:information-outline", color: "var(--secondary-text-color)", important: false };
@@ -146,7 +165,10 @@ const EN = {
   "escludi": "bypass",
   "spegni": "turn off",
   "accendi": "turn on",
-  "Nascondi": "Hide"
+  "Nascondi": "Hide",
+  "Tieni premuto per confermare": "Hold to confirm",
+  "Tocca per tornare al pannello": "Tap to go back to the panel",
+  "Suono in allarme": "Alarm sound"
   };
 let LANG = "it";
 const t = (s) => (LANG === "it" ? s : EN[s] ?? s);
@@ -168,6 +190,10 @@ class InimAlarmPanel extends HTMLElement {
     this._tab = "allarme";
     this._zoneFilter = "all";
     this._evFilter = "all";
+    this._saving = false;      // wall tablet screensaver
+    this._prevOpen = null;     // open zones of the last render (new ones get an animation)
+    this._prevState = null;
+    try { this._sound = localStorage.getItem("inim-panel-sound") !== "0"; } catch (e) { this._sound = true; }
     this._cards = new Map();   // Lovelace cards reused across renders (radio, terminali)
     this._busy = new Map();    // entity_id -> {at, lu, what}: command sent, waiting for the new state
     try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
@@ -184,7 +210,7 @@ class InimAlarmPanel extends HTMLElement {
     this._tick = setInterval(() => { this._sig = ""; this._maybeRender(); }, 60000);
     // wall tablet: back to the "Allarme" tab after 2 minutes without touches
     this._lastTouch = Date.now();
-    this._onTouch = () => { this._lastTouch = Date.now(); };
+    this._onTouch = () => { this._lastTouch = Date.now(); this._unlockAudio(); };
     ["pointerdown", "keydown", "wheel", "touchstart"].forEach((t) => this.addEventListener(t, this._onTouch, { passive: true }));
     this._idle = setInterval(() => {
       if (this._tab !== "allarme" && !this._pending && Date.now() - this._lastTouch > 120000) {
@@ -192,11 +218,18 @@ class InimAlarmPanel extends HTMLElement {
         this._sig = ""; this._maybeRender();
         this.shadowRoot.querySelector(".content")?.scrollIntoView({ block: "start" });
       }
+      const ap = this._p && this._s(this._p.panel.alarm_panel_pin || this._p.panel.alarm_panel);
+      if (!this._saving && !this._narrow && !this._pending && ap?.state !== "triggered"
+          && Date.now() - this._lastTouch > 300000) {
+        this._saving = true;
+        this._sig = ""; this._maybeRender();
+      }
     }, 15000);
   }
   disconnectedCallback() {
     clearInterval(this._tick);
     clearInterval(this._idle);
+    this._beep(false);
     ["pointerdown", "keydown", "wheel", "touchstart"].forEach((t) => this.removeEventListener(t, this._onTouch));
   }
 
@@ -272,12 +305,15 @@ class InimAlarmPanel extends HTMLElement {
     });
     const sig = [
       this._roles ? this._roles.length : -1, this._entry, this._narrow, this._pending?.service, this._tab, this._zoneFilter, this._evFilter,
-      this._code.length, this._error, Math.floor(Date.now() / 60000), this._overlayHidden, [...this._busy.keys()].join(","), (this._p?.favorites || []).join(","),
+      this._code.length, this._error, Math.floor(Date.now() / 60000), this._overlayHidden, this._saving, this._sound, [...this._busy.keys()].join(","), (this._p?.favorites || []).join(","),
       ...this._ids().map((id) => `${id}=${st[id]?.last_updated}`),
     ].join("|");
     if (sig === this._sig) return;
     this._sig = sig;
     this._render();
+    const p = this._p;
+    const ap = p && this._s(p.panel.alarm_panel_pin || p.panel.alarm_panel);
+    this._beep(Boolean(this._sound && ap?.state === "triggered" && !this._overlayHidden));
   }
 
   _s(id) { return id ? this._hass.states[id] : undefined; }
@@ -298,6 +334,7 @@ class InimAlarmPanel extends HTMLElement {
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
         <div class="title">${t("Allarme")}</div>
+        <button class="sound" data-sound="1" title="${t("Suono in allarme")}"><ha-icon icon="${this._sound ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon></button>
         ${(this._roles || []).length > 1 ? `<select class="entry">${this._roles.map((r, i) =>
           `<option value="${i}" ${i === this._entry ? "selected" : ""}>${esc(r.title)}</option>`).join("")}</select>` : ""}
       </div>
@@ -318,7 +355,7 @@ class InimAlarmPanel extends HTMLElement {
     if (this._tab !== "allarme") {
       const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
-      root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}`;
+      root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._placeCards();
       this._wire();
       return;
@@ -389,14 +426,18 @@ class InimAlarmPanel extends HTMLElement {
       const cls = st === "alarm" || st === "tamper" ? "alarm" : arm && arm !== "disarmed" ? "armed" : "ok";
       return `
         <div class="area ${cls}" data-more="${esc(a.arming || a.state)}">
-          <div class="area-name">${esc(a.name || this._name(a.state))}</div>
+          <div class="area-name"><ha-icon icon="${nameIcon(a.name || "", false, "mdi:home-outline")}"></ha-icon>${esc(a.name || this._name(a.state))}</div>
           <div class="area-arm">${esc(t(ARMING[arm] || arm || "—"))}${st && st !== "ok" ? ` · <b>${esc(t(AREA_STATE[st] || st))}</b>` : ""}${mem ? ` · <b>${t("memoria")}</b>` : ""}</div>
           ${mem && a.reset_memory ? `<button class="small" data-press="${esc(a.reset_memory)}">${t("Cancella memoria")}</button>` : ""}
         </div>`;
     }).join("");
 
+    const prevOpen = this._prevOpen;
     const chips = (list, cls, icon) => list.map((z) =>
-      `<button class="chip ${cls}" data-more="${esc(z.state)}"><ha-icon icon="${icon}"></ha-icon>${esc(this._zoneName(z))}</button>`).join("");
+      `<button class="chip ${cls} ${cls === "red" && prevOpen && !prevOpen.has(z.state) ? "new" : ""}" data-more="${esc(z.state)}"><ha-icon icon="${icon || nameIcon(this._zoneName(z), true)}"></ha-icon>${esc(this._zoneName(z))}</button>`).join("");
+    this._prevOpen = new Set(open.map((z) => z.state));
+    const changed = this._prevState !== null && this._prevState !== ap?.state;
+    this._prevState = ap?.state;
 
     const allEvents = this._s(p.panel.log_events)?.attributes.events || [];
     const events = allEvents.filter((e) => this._evFilter === "all" || eventKind(e.type).important).slice(0, this._narrow ? 8 : 20);
@@ -420,7 +461,7 @@ class InimAlarmPanel extends HTMLElement {
           </div>`;
     const boxes = [];
     const empty = [];
-    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", "mdi:alert-circle")));
+    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", null)));
     else empty.push(t("nessuna zona aperta"));
     if (memories.length) boxes.push(box(t("Memorie di allarme"), "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : ""));
@@ -444,7 +485,7 @@ class InimAlarmPanel extends HTMLElement {
       <div class="content ${this._narrow ? "narrow" : ""}">
        <div class="layout">
         <div class="main">
-        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""}" style="--c:${info.color}">
+        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color}">
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
             <div class="state">${esc(t(info.label))}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
@@ -481,8 +522,56 @@ class InimAlarmPanel extends HTMLElement {
             </div>
           </div>` : ""}
        </div>
-      </div>${this._overlay(p)}`;
+      </div>${this._overlay(p)}${this._saver(p)}`;
     this._wire();
+  }
+
+  // wall tablet screensaver: dark, a big clock and the alarm state; a tap brings the panel back
+  _saver(p) {
+    const ap = this._s(p.panel.alarm_panel_pin || p.panel.alarm_panel);
+    if (!this._saving || ap?.state === "triggered") return "";
+    const info = STATE[ap?.state] || { label: t("Non disponibile"), color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
+    const now = new Date();
+    const open = (p.zones || []).filter((z) => this._s(z.state)?.state === "on").length;
+    const shift = (now.getMinutes() % 6) * 8 - 20;   // move a little every minute (no burn-in)
+    return `
+      <div class="saver" data-saver="1">
+        <div class="sv-box" style="transform: translate(${shift}px, ${-shift}px); --c:${info.color}">
+          <div class="sv-clock">${now.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" })}</div>
+          <div class="sv-date">${esc(now.toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long" }))}</div>
+          <div class="sv-state"><ha-icon icon="${info.icon}"></ha-icon>${esc(t(info.label))}</div>
+          ${open ? `<div class="sv-sub">${open} ${t(open === 1 ? "zona aperta" : "zone aperte")}</div>` : ""}
+          <div class="sv-hint">${t("Tocca per tornare al pannello")}</div>
+        </div>
+      </div>`;
+  }
+
+  // alarm sound (Web Audio): a two-tone beep every second while the alarm screen is shown
+  _unlockAudio() {
+    try {
+      if (!this._ac) this._ac = new (window.AudioContext || window.webkitAudioContext)();
+      if (this._ac.state === "suspended") this._ac.resume();
+    } catch (e) { /* no audio */ }
+  }
+  _beep(on) {
+    if (!on) { clearInterval(this._beeper); this._beeper = null; return; }
+    if (this._beeper) return;
+    const tone = () => {
+      try {
+        this._unlockAudio();
+        const ac = this._ac;
+        [[880, 0], [660, 0.3]].forEach(([f, at]) => {
+          const o = ac.createOscillator(), g = ac.createGain();
+          o.type = "square"; o.frequency.value = f;
+          g.gain.setValueAtTime(0.15, ac.currentTime + at);
+          g.gain.exponentialRampToValueAtTime(0.001, ac.currentTime + at + 0.28);
+          o.connect(g).connect(ac.destination);
+          o.start(ac.currentTime + at); o.stop(ac.currentTime + at + 0.3);
+        });
+      } catch (e) { /* no audio */ }
+    };
+    tone();
+    this._beeper = setInterval(tone, 1000);
   }
 
   // full screen while the panel is in alarm: the zone that triggered it and a big "Disinserisci"
@@ -550,7 +639,7 @@ class InimAlarmPanel extends HTMLElement {
       const cls = byp ? "grey" : open ? "red" : "ok";
       return `
         <div class="zrow ${cls}" data-more="${esc(z.state)}">
-          <ha-icon icon="${byp ? "mdi:minus-circle-outline" : open ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon>
+          <ha-icon icon="${byp ? "mdi:minus-circle-outline" : nameIcon(this._zoneName(z), open)}"></ha-icon>
           <div class="zmain">
             <div class="zname">${esc(this._zoneName(z))}</div>
             <div class="zsub">${t(byp ? "Esclusa" : open ? "Aperta" : "Chiusa")}${this._changed(z.state)}${mem ? ` · <b class="memo">${t("memoria")}</b>` : ""}</div>
@@ -681,7 +770,37 @@ class InimAlarmPanel extends HTMLElement {
       e.stopPropagation();
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
-    root.querySelectorAll("button.act").forEach((el) => el.addEventListener("click", () => this._action(el.dataset.service)));
+    // arm/disarm: hold for 0.7 s (a filling bar), so a stray tap on a wall tablet does nothing
+    root.querySelectorAll("button.act").forEach((el) => {
+      let timer = null;
+      const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
+      el.addEventListener("contextmenu", (e) => e.preventDefault());
+      el.addEventListener("pointerdown", () => {
+        if (el.disabled) return;
+        el.classList.add("holding");
+        timer = setTimeout(() => {
+          timer = null; el._held = true; el.classList.remove("holding");
+          try { navigator.vibrate?.(40); } catch (e) { /* no vibration */ }
+          this._action(el.dataset.service);
+        }, 700);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
+      el.addEventListener("click", () => {
+        if (el._held) { el._held = false; return; }
+        this._toast(t("Tieni premuto per confermare"));
+      });
+    });
+    root.querySelector("[data-saver]")?.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._saving = false; this._lastTouch = Date.now();
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelector("[data-sound]")?.addEventListener("click", () => {
+      this._sound = !this._sound;
+      try { localStorage.setItem("inim-panel-sound", this._sound ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._unlockAudio();
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelectorAll("button.key").forEach((el) => el.addEventListener("click", () => this._key(el.dataset.key)));
     root.querySelectorAll("button.tab").forEach((el) => el.addEventListener("click", () => {
       this._tab = el.dataset.tab;
@@ -833,6 +952,32 @@ const STYLE = `
     background: color-mix(in srgb, var(--b) 14%, transparent); border: 1px solid color-mix(in srgb, var(--b) 40%, transparent);
     transition: transform .1s, background .15s; }
   .act:not(:disabled):active { transform: scale(.96); }
+  .act { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .act > * { position: relative; z-index: 1; }
+  .act::after { content: ""; position: absolute; inset: 0; background: var(--b); opacity: .45; transform: scaleY(0); transform-origin: bottom; }
+  .act.holding::after { animation: fillup .7s linear forwards; }
+  .act.on::after { display: none; }
+  @keyframes fillup { to { transform: scaleY(1); } }
+  .sound { background: transparent; border: none; color: inherit; padding: 8px; border-radius: 50%; display: grid; place-items: center; }
+  .sound ha-icon { --mdc-icon-size: 22px; }
+  .area-name { display: flex; align-items: center; gap: 6px; }
+  .area-name ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); flex: none; }
+  .chip.new { animation: pop .5s ease-out; }
+  @keyframes pop { 0% { transform: scale(.6); opacity: 0; } 70% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
+  .changed .ring { animation: ringin .6s ease-out; }
+  .changed .state { animation: fadein .6s ease-out; }
+  @keyframes ringin { 0% { transform: scale(.7); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
+  @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+  .saver { position: fixed; inset: 0; z-index: 9; background: #000; color: #ddd; display: grid; place-items: center; cursor: pointer;
+    animation: fadein 1.2s ease-out; }
+  .sv-box { text-align: center; transition: transform 2s ease-in-out; }
+  .sv-clock { font-size: 140px; font-weight: 200; line-height: 1; letter-spacing: .02em; color: #e8e8e8; }
+  .sv-date { font-size: 22px; color: #888; margin-top: 8px; text-transform: capitalize; }
+  .sv-state { margin-top: 36px; display: inline-flex; align-items: center; gap: 12px; font-size: 30px; font-weight: 500;
+    color: var(--c); padding: 10px 26px; border-radius: 40px; border: 2px solid color-mix(in srgb, var(--c) 60%, transparent); }
+  .sv-state ha-icon { --mdc-icon-size: 34px; }
+  .sv-sub { margin-top: 14px; color: #999; font-size: 18px; }
+  .sv-hint { margin-top: 48px; color: #555; font-size: 13px; }
   .act span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .act ha-icon { --mdc-icon-size: 32px; color: var(--b); }
   .act.on { background: var(--b); border-color: var(--b); color: #fff; cursor: default; }
