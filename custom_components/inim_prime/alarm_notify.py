@@ -1,7 +1,9 @@
 """Push notifications for the alarm, chosen in the panel (Notifiche tab): which phones, which events."""
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
 import time
 
 import voluptuous as vol
@@ -10,6 +12,7 @@ from homeassistant.const import EVENT_STATE_CHANGED, STATE_UNAVAILABLE, STATE_UN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
+from homeassistant.util import dt as dt_util
 
 from .const import DOMAIN
 
@@ -27,6 +30,10 @@ _MODES = {
     "armed_vacation": "Vacanza", "armed_custom_bypass": "Personalizzato",
 }
 _BAD = (None, STATE_UNAVAILABLE, STATE_UNKNOWN)
+# the last alarm of each panel (zones, camera, picture taken when it went off), for the alarm screen
+_LAST_ALARM = f"{DOMAIN}_last_alarm"
+_SHOTS_DIR = "inim_prime_alarm"   # under www/: served as /local/inim_prime_alarm/...
+_SHOTS_KEEP = 40
 
 
 async def _settings(hass: HomeAssistant) -> dict:
@@ -43,6 +50,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_notify_get)
     websocket_api.async_register_command(hass, ws_notify_set)
     websocket_api.async_register_command(hass, ws_notify_test)
+    websocket_api.async_register_command(hass, ws_last_alarm)
 
     @callback
     def _listener(event: Event) -> None:
@@ -75,7 +83,6 @@ def _zone_name(name: str) -> str:
 async def _who(hass: HomeAssistant, entry_id: str) -> str | None:
     """Who armed/disarmed it from HA in the last 2 minutes (keypad, key or app: None)."""
     from .websocket import _last_users
-    from homeassistant.util import dt as dt_util
     last = (await _last_users(hass))["data"].get(entry_id) or {}
     at = dt_util.parse_datetime(last.get("at") or "")
     if last.get("name") and at and (dt_util.utcnow() - at).total_seconds() < 120:
@@ -128,8 +135,18 @@ async def _on_alarm(hass: HomeAssistant, entry, old: str, new: str) -> None:
         zones.sort(key=lambda z: not on(z.get("alarm_memory")))
         names = [_zone_name(hass.states.get(z["state"]).name) for z in zones[:4]]
         cam = await _camera(hass, entry.entry_id, [z["state"] for z in zones])
-        await _send(hass, entry.entry_id, "triggered", "🚨 ALLARME!",
-                    f"Zona: {', '.join(names)}" if names else "Allarme in corso", critical=True, camera=cam)
+        last = hass.data.setdefault(_LAST_ALARM, {})[entry.entry_id] = {
+            "at": dt_util.utcnow().isoformat(), "zones": names,
+            "zone_ids": [z["state"] for z in zones], "camera": cam, "image": None,
+        }
+
+        async def shot() -> None:
+            # the picture of the moment, for the alarm screen (the notification does not wait for it)
+            if cam:
+                last["image"] = await _snapshot(hass, entry.entry_id, cam)
+
+        await asyncio.gather(shot(), _send(hass, entry.entry_id, "triggered", "🚨 ALLARME!",
+                             f"Zona: {', '.join(names)}" if names else "Allarme in corso", critical=True, camera=cam))
     elif new in _MODES and not old.startswith("armed_"):
         who = await _who(hass, entry.entry_id)
         await _send(hass, entry.entry_id, "armed", "Allarme inserito",
@@ -137,6 +154,26 @@ async def _on_alarm(hass: HomeAssistant, entry, old: str, new: str) -> None:
     elif new == "disarmed" and (old.startswith("armed_") or old in ("triggered", "pending")):
         who = await _who(hass, entry.entry_id)
         await _send(hass, entry.entry_id, "disarmed", "Allarme disinserito", f"da {who}" if who else "")
+
+
+async def _snapshot(hass: HomeAssistant, entry_id: str, camera: str) -> str | None:
+    """Save a picture of the camera now; its /local URL (None if the camera did not answer)."""
+    folder = hass.config.path("www", _SHOTS_DIR)
+    name = f"{entry_id[:8]}_{dt_util.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+
+    def prepare() -> None:
+        os.makedirs(folder, exist_ok=True)
+        old = sorted(f for f in os.listdir(folder) if f.endswith(".jpg"))
+        for f in old[:-_SHOTS_KEEP]:
+            os.remove(os.path.join(folder, f))
+
+    try:
+        await hass.async_add_executor_job(prepare)
+        await hass.services.async_call("camera", "snapshot", {"entity_id": camera, "filename": os.path.join(folder, name)}, blocking=True)
+    except Exception as err:  # noqa: BLE001 - no picture is not a reason to skip the notification
+        _LOGGER.warning("Foto dell'allarme da %s non riuscita: %s", camera, err)
+        return None
+    return f"/local/{_SHOTS_DIR}/{name}"
 
 
 async def _on_fault(hass: HomeAssistant, entry, name: str) -> None:
@@ -207,3 +244,13 @@ async def ws_notify_test(hass: HomeAssistant, connection, msg: dict) -> None:
     sent = await _send(hass, msg["entry_id"], "test", "Prova notifica allarme",
                        "Le notifiche dell'allarme arrivano su questo telefono.", force=True)
     connection.send_result(msg["id"], {"sent": sent})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/last_alarm",
+    vol.Required("entry_id"): str,
+})
+@callback
+def ws_last_alarm(hass: HomeAssistant, connection, msg: dict) -> None:
+    """The last alarm since Home Assistant started: zones, camera and the picture of the moment."""
+    connection.send_result(msg["id"], hass.data.get(_LAST_ALARM, {}).get(msg["entry_id"]))

@@ -244,6 +244,7 @@ const EN = {
   "Nascondi": "Hide",
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
+  "Al momento dell'allarme": "When it went off",
   "Notifiche": "Notifications",
   "Telefoni": "Phones",
   "Quando avvisare": "When to notify",
@@ -285,6 +286,9 @@ const WEEK_COLORS = {
 };
 // terminal line states that mean tampering (the others: riposo, allarme, aperto)
 const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
+
+// panels and alarm cards on screen: they show the alarm screen themselves
+const FULL_VIEWS = new Set();
 
 // hold for 1.2 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
 function holdButton(el, run, tapped, ms = 1200) {
@@ -362,6 +366,7 @@ class InimAlarmPanel extends HTMLElement {
     this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
   connectedCallback() {
+    if (!this._popup) FULL_VIEWS.add(this);
     this._camTimer = setInterval(() => this._camRefresh(), 5000);
     this._onResize = () => this._fitLog();
     window.addEventListener("resize", this._onResize);
@@ -427,6 +432,7 @@ class InimAlarmPanel extends HTMLElement {
     if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 4}px`;
   }
   disconnectedCallback() {
+    FULL_VIEWS.delete(this);
     clearInterval(this._camTimer);
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
@@ -539,6 +545,13 @@ class InimAlarmPanel extends HTMLElement {
     const root = this.shadowRoot;
     const p = this._p;
     const css = `<style>${STYLE}</style>`;
+    if (this._popup) {
+      // shown over a dashboard with Inim cards, unless the panel or the alarm card is there (they have their own)
+      const on = p && this._s(this._alarmId(p))?.state === "triggered" && ![...FULL_VIEWS].some((v) => v.isConnected);
+      root.innerHTML = on ? `${css}${this._overlay(p)}` : "";
+      if (on) { this._placeCards(); this._wire(); }
+      return;
+    }
     const head = `
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
@@ -846,12 +859,58 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ov-ring"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
         <div class="ov-title">${t("ALLARME")}</div>
         ${what ? `<div class="ov-what">${esc(what)}</div>` : ""}
-        ${(() => { const cam = this._alarmCamera(p, what); return cam ? `<div class="ov-cam" data-more="${esc(cam)}">${this._camImg(cam)}<span>${esc(this._name(cam))}</span></div>` : ""; })()}
+        ${this._ovCams(p, what, ap)}
         ${keypad}
         <button class="ov-hide" data-ovhide="1">${t("Nascondi")}</button>
       </div>`;
   }
 
+
+  // the alarm screen's cameras: live (big) and the picture taken by the integration when it went off
+  _ovCams(p, what, ap) {
+    this._loadLastAlarm(p, ap);
+    const last = this._lastAlarm;
+    const cam = (last?.camera && this._s(last.camera) ? last.camera : null) || this._alarmCamera(p, what);
+    if (!cam) return "";
+    const at = last?.at ? new Date(last.at).toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit", second: "2-digit" }) : "";
+    return `<div class="ov-cams">
+      <div class="ov-cam"><div class="slot" data-card="live:${esc(cam)}"></div>
+        <span class="ov-lab"><b class="live">LIVE</b> ${esc(this._name(cam))}</span></div>
+      ${last?.image ? `<div class="ov-shot" data-more="${esc(cam)}"><img src="${esc(last.image)}" alt="">
+        <span class="ov-lab">${t("Al momento dell'allarme")}${at ? ` · ${at}` : ""}</span></div>` : ""}
+    </div>`;
+  }
+
+  // the last alarm (zones, camera, picture) from the integration; the picture comes a few seconds later
+  _loadLastAlarm(p, ap) {
+    const key = `${p.entry_id}|${ap?.last_changed}`;
+    if (this._lastAlarmKey === key && (this._lastAlarm?.image || Date.now() - (this._lastAlarmAt || 0) < 3000)) return;
+    if (this._lastAlarmKey === key && Date.now() - Date.parse(ap?.last_changed || 0) > 30000) return;
+    if (this._lastAlarmBusy) return;
+    if (this._lastAlarmKey !== key) this._lastAlarm = null;
+    this._lastAlarmKey = key; this._lastAlarmAt = Date.now(); this._lastAlarmBusy = true;
+    this._hass.connection.sendMessagePromise({ type: "inim_prime/last_alarm", entry_id: p.entry_id })
+      .then((r) => { this._lastAlarm = r || null; })
+      .catch(() => { /* older integration */ })
+      .finally(() => {
+        this._lastAlarmBusy = false; this._sig = ""; this._maybeRender();
+        if (!this._lastAlarm?.image) setTimeout(() => { this._sig = ""; this._maybeRender(); }, 3500);
+      });
+  }
+
+  // a live view of a camera (HA's own picture card), kept across redraws
+  _liveCard(cam) {
+    const box = document.createElement("div");
+    box.className = "livebox";
+    let inner = null;
+    Object.defineProperty(box, "hass", { set: (h) => { if (inner) inner.hass = h; } });
+    (window.loadCardHelpers ? window.loadCardHelpers() : Promise.reject(new Error("no helpers"))).then((helpers) => {
+      inner = helpers.createCardElement({ type: "picture-entity", entity: cam, camera_view: "live", show_name: false, show_state: false, tap_action: { action: "more-info" } });
+      inner.hass = this._hass;
+      box.appendChild(inner);
+    }).catch(() => { box.innerHTML = this._camImg(cam); });
+    return box;
+  }
 
   // a terminal line cut, shorted or tampered (either zone of a double line)
   _tampered(term) {
@@ -1508,6 +1567,7 @@ class InimAlarmPanel extends HTMLElement {
       const key = slot.dataset.card;
       let card = this._cards.get(key);
       if (!card && key === THERMO_GRAPH) card = this._graphCard(p);
+      if (!card && key.startsWith("live:")) { card = this._liveCard(key.slice(5)); this._cards.set(key, card); }
       if (!card) {
         const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
         const tag = kind === "radio" ? "inim-radio-card" : "inim-zone-gauge";
@@ -1996,6 +2056,15 @@ const STYLE = `
     background: linear-gradient(transparent, rgba(0,0,0,.6)); }
   .ov-cam { position: relative; width: min(640px, 90vw); border-radius: 12px; overflow: hidden; cursor: pointer; border: 2px solid rgba(255,255,255,.6); }
   .ov-cam span { position: absolute; left: 8px; bottom: 6px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; }
+  .ov-cams { position: relative; display: flex; justify-content: center; }
+  .ov-cam .slot, .ov-cam .livebox { display: block; }
+  .ov-cam .livebox ha-card, .ov-cam .livebox hui-picture-entity-card { border-radius: 0; border: none; }
+  .ov-lab { position: absolute; left: 8px; bottom: 6px; font-size: 13px; color: #fff; text-shadow: 0 1px 3px #000; z-index: 1; pointer-events: none; }
+  .ov-lab .live { background: #e53935; color: #fff; font-size: 11px; padding: 1px 6px; border-radius: 4px; margin-right: 4px; text-shadow: none; }
+  .ov-shot { position: absolute; right: -12px; bottom: -12px; width: min(220px, 34vw); border-radius: 10px; overflow: hidden; cursor: pointer;
+    border: 2px solid #fff; box-shadow: 0 4px 16px rgba(0,0,0,.5); background: #000; }
+  .ov-shot img { display: block; width: 100%; }
+  .ov-shot .ov-lab { font-size: 11px; left: 0; right: 0; bottom: 0; padding: 3px 6px; background: rgba(0,0,0,.6); text-shadow: none; }
   .week { display: flex; flex-direction: column; gap: 6px; }
   .wrow, .wscale { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; }
   .wscale { grid-template-columns: 64px repeat(4, 1fr) 0; font-size: 11px; color: var(--secondary-text-color); }
@@ -2250,6 +2319,7 @@ class InimOutputCard extends HTMLElement {
   set hass(hass) {
     const old = this._hass?.states[this._config?.entity];
     this._hass = hass;
+    window.inimAlarmWatch?.(this, hass);
     if (!this._panelHold) this._loadHold();
     const st = hass.states[this._config?.entity];
     if (this._busyAt && st && st.last_updated !== this._busyLu) this._busyAt = 0;
@@ -2351,3 +2421,39 @@ if (!customElements.get("inim-output-card")) {
     preview: true,
   });
 }
+
+// The alarm screen over any dashboard with an Inim card (outputs, zones, radio…): the cards call
+// window.inimAlarmWatch(this, hass); one full-screen popup per page, hidden while no card is on screen.
+class InimAlarmPopup extends InimAlarmPanel {
+  constructor() {
+    super();
+    this._card = true;
+    this._popup = true;
+    this._tab = "allarme";
+  }
+  connectedCallback() {
+    this.style.cssText = "position:fixed;top:0;left:0;width:0;height:0;z-index:9999";
+    super.connectedCallback();
+  }
+  // more-info from the popup: it lives outside HA's tree, so ask HA's root element
+  dispatchEvent(ev) {
+    if (ev.type === "hass-more-info") return document.querySelector("home-assistant")?.dispatchEvent(ev) ?? false;
+    return super.dispatchEvent(ev);
+  }
+}
+if (!customElements.get("inim-alarm-popup")) customElements.define("inim-alarm-popup", InimAlarmPopup);
+const inimWatched = new Set();
+let inimPopup = null;
+window.inimAlarmWatch = (card, hass) => {
+  inimWatched.add(card);
+  [...inimWatched].forEach((c) => { if (!c.isConnected) inimWatched.delete(c); });
+  if (!inimPopup) inimPopup = document.createElement("inim-alarm-popup");
+  if (!inimPopup.isConnected) document.body.appendChild(inimPopup);
+  if (hass && inimPopup._hass !== hass) inimPopup.hass = hass;
+  clearTimeout(inimPopup._gone);
+  // the dashboard was left: no Inim card on screen any more
+  inimPopup._gone = setTimeout(() => {
+    [...inimWatched].forEach((c) => { if (!c.isConnected) inimWatched.delete(c); });
+    if (!inimWatched.size) inimPopup.remove();
+  }, 5000);
+};

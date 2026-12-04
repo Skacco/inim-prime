@@ -94,6 +94,7 @@ class InimZoneGauge extends HTMLElement {
   }
 
   set hass(hass) {
+    window.inimAlarmWatch?.(this, hass);   // the alarm screen also over this dashboard
     this._hass = hass;
     const state = hass.states[this._config.entity];
     const key = state ? `${state.state}|${state.last_updated}` : "missing";
@@ -266,6 +267,7 @@ class InimRadioCard extends HTMLElement {
   getGridOptions() { return { columns: 6, rows: "auto", min_columns: 6 }; }
 
   set hass(hass) {
+    window.inimAlarmWatch?.(this, hass);   // the alarm screen also over this dashboard
     const c = this._config;
     const fieldState = hass.states[c.field];
     const batteryState = c.battery ? hass.states[c.battery] : undefined;
