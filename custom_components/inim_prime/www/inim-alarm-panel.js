@@ -734,7 +734,7 @@ class InimAlarmPanel extends HTMLElement {
       const isOn = st?.state === "on";
       return `
         <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}<ha-icon icon="${st?.attributes.icon || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
+          ${star(o.entity)}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
           <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>
         </button>`;
