@@ -1063,19 +1063,26 @@ class InimAlarmPanel extends HTMLElement {
     }).join("");
     const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).sort(edit ? () => 0 : byFav).map((c) => {
       const st = this._s(c.entity);
-      // panel shutters give no feedback (HA only knows its own last command): no state shown
+      // no feedback from the module: HA simulates the travel after each command,
+      // so position and movement are an estimate (unknown until the first command)
+      const pos = st?.attributes.current_position;
+      const known = typeof pos === "number";
+      const dir = st?.state === "opening" ? 1 : st?.state === "closing" ? -1 : 0;
+      const sub = st?.state === "unavailable" ? t("Non disponibile")
+        : dir ? `${t(dir > 0 ? "In apertura…" : "In chiusura…")}${known ? ` ${pos}%` : ""}`
+        : !known ? "" : pos <= 0 ? t("Chiusa") : pos >= 100 ? t("Aperta") : `${t("Aperta")} ${pos}%`;
       return `
-        <div class="srow">
+        <div class="srow ${dir ? "moving" : ""}">
           ${star(c.entity)}${mv(c.entity)}
-          <ha-icon class="sicon" icon="mdi:roller-shade"></ha-icon>
+          <span class="shade ${known ? "" : "unk"}" style="--pos:${known ? pos : 100}"><i></i></span>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
-            ${st?.state === "unavailable" ? `<div class="zsub">${t("Non disponibile")}</div>` : ""}
+            ${sub ? `<div class="zsub">${sub}</div>` : ""}
           </div>
           <div class="sbtns" ${st?.state === "unavailable" ? "inert" : ""}>
-            <button data-cover="open_cover" data-id="${esc(c.entity)}" title="${t("Su")}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+            <button class="${dir > 0 ? "on" : ""}" data-cover="open_cover" data-id="${esc(c.entity)}" title="${t("Su")}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
             ${(st?.attributes.supported_features || 0) & 8 ? `<button data-cover="stop_cover" data-id="${esc(c.entity)}" title="${t("Stop")}"><ha-icon icon="mdi:stop"></ha-icon></button>` : ""}
-            <button data-cover="close_cover" data-id="${esc(c.entity)}" title="${t("Giù")}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+            <button class="${dir < 0 ? "on" : ""}" data-cover="close_cover" data-id="${esc(c.entity)}" title="${t("Giù")}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
           </div>
         </div>`;
     }).join("");
@@ -2512,6 +2519,15 @@ const STYLE = `
   .sbtns button:hover { background: var(--inim-hover); }
   .sbtns button:active { background: color-mix(in srgb, var(--primary-color) 25%, transparent); }
   .sbtns button.sent { animation: sent .9s ease-out; }
+  .sbtns button.on { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 18%, transparent); }
+  /* mini window: the shade covers it from the top as much as the shutter is closed */
+  .shade { position: relative; flex: none; width: 22px; height: 26px; border: 2px solid var(--secondary-text-color);
+    border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--primary-color) 22%, transparent); }
+  .shade i { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - var(--pos) * 1%);
+    background: repeating-linear-gradient(to bottom, var(--secondary-text-color) 0 3px, transparent 3px 4px); opacity: .85; }
+  .shade.unk { opacity: .5; }
+  .srow.moving .shade { border-color: var(--primary-color); }
+  .srow.moving .zsub { color: var(--primary-color); }
   @keyframes sent { 0% { background: color-mix(in srgb, var(--primary-color) 45%, transparent); color: var(--primary-color); }
     100% { background: transparent; } }
   .round { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider-color); background: transparent;
