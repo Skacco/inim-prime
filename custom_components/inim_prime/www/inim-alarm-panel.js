@@ -245,7 +245,8 @@ const EN = {
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
   "Pressione lunga": "Long press",
-  "Con la manina accesa l'uscita si comanda tenendo premuto (per cancelli e porte).": "With the hand on, the output is switched by holding it (for gates and doors).",
+  "Stella: anche nella <b>Dashboard</b>": "Star: also on the <b>Dashboard</b>",
+  "Manina: si comanda tenendo premuto (cancelli, porte)": "Hand: switched by holding it (gates, doors)",
   "Tocca per tornare al pannello": "Tap to go back to the panel",
   "Suono in allarme": "Alarm sound"
   };
@@ -935,8 +936,8 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
       ${reorderBtn}
-      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>
-      <div class="hint"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Con la manina accesa l'uscita si comanda tenendo premuto (per cancelli e porte).")}</span></div>` : ""}
+      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
+        <ha-icon icon="mdi:gesture-tap-hold" class="h2"></ha-icon><span>${t("Manina: si comanda tenendo premuto (cancelli, porte)")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
@@ -1749,6 +1750,8 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .hint .h2 { margin-left: 14px; }
+  .hint:has(.h2) { flex-wrap: wrap; row-gap: 4px; }
   .holdset { position: absolute; bottom: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
     cursor: pointer; color: var(--secondary-text-color); opacity: .55; }
   .holdset ha-icon { --mdc-icon-size: 18px !important; margin: 0 !important; color: inherit !important; }
