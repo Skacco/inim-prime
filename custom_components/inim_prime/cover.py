@@ -9,7 +9,8 @@ and one "close" virtual output (e.g. "Apri tenda sala" / "Chiudi ... sala").
 
 Opening/closing sends a short pulse to that command output; the module does
 the rest. There is no stop command and no position feedback, so the cover
-exposes only open and close.
+exposes only open and close. The movement is simulated (SHUTTER_TRAVEL_S)
+so HA shows the shutter opening/closing instead of jumping.
 
 Only `set_output` is used -- the same safe operation as the output switches.
 """
@@ -32,6 +33,7 @@ from .const import (
     DOMAIN,
     INIM_PRIME_DEVICE_MANUFACTURER,
     SHUTTER_PULSE_MS,
+    SHUTTER_TRAVEL_S,
     SHUTTER_FIELD_OPEN,
     SHUTTER_FIELD_CLOSE,
     SHUTTER_PRESET_FIELDS,
@@ -173,6 +175,9 @@ class InimPrimeShutterCover(
                 self._positions[percent] = cmd
         # Optimistic position (no feedback from the Smart module).
         self._position: int | None = None
+        # Simulated travel, so the UI shows the shutter moving (estimated time).
+        self._moving: int = 0          # +1 opening, -1 closing, 0 still
+        self._travel_task: asyncio.Task | None = None
 
         # These Smart modules have no stop (INIM Home has none either): a
         # command runs the full travel and can't be interrupted. So only
@@ -213,6 +218,14 @@ class InimPrimeShutterCover(
         return self._position
 
     @property
+    def is_opening(self) -> bool:
+        return self._moving > 0
+
+    @property
+    def is_closing(self) -> bool:
+        return self._moving < 0
+
+    @property
     def is_closed(self) -> bool | None:
         # Known only after a command set it; the module gives no feedback.
         if self._position is None:
@@ -227,9 +240,42 @@ class InimPrimeShutterCover(
         await self.coordinator.gateway.set_output(output_id, False)
 
     async def _go_to(self, position: int) -> None:
-        self._position = position
+        if self._travel_task is not None:
+            self._travel_task.cancel()
+            self._travel_task = None
+        start = self._position
+        if start is None:
+            # unknown: assume it starts from the other end
+            start = 100 if position < 50 else 0
         await self._trigger(self._positions.get(position))
+        if start == position:
+            self._position, self._moving = position, 0
+            self.async_write_ha_state()
+            return
+        self._position = start
+        self._moving = 1 if position > start else -1
         self.async_write_ha_state()
+        self._travel_task = self.hass.async_create_task(self._travel(start, position))
+
+    async def _travel(self, start: int, target: int) -> None:
+        """Step the optimistic position towards the target over the estimated travel time."""
+        seconds = SHUTTER_TRAVEL_S * abs(target - start) / 100
+        steps = max(1, round(seconds))  # about one update a second
+        try:
+            for i in range(1, steps + 1):
+                await asyncio.sleep(seconds / steps)
+                self._position = round(start + (target - start) * i / steps)
+                if i == steps:
+                    self._moving = 0
+                self.async_write_ha_state()
+        finally:
+            if self._travel_task is asyncio.current_task():
+                self._travel_task = None
+
+    async def async_will_remove_from_hass(self) -> None:
+        if self._travel_task is not None:
+            self._travel_task.cancel()
+        await super().async_will_remove_from_hass()
 
     async def async_open_cover(self, **kwargs: Any) -> None:
         await self._go_to(100)
