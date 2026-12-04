@@ -110,6 +110,7 @@ const EN = {
   "Notte": "Night",
   "Vacanza": "Vacation",
   "Disinserisci": "Disarm",
+  "Inserisci": "Arm",
   "Disinserita": "Disarmed",
   "Inserita totale": "Armed away",
   "Inserita parziale": "Armed home",
@@ -344,7 +345,7 @@ class InimAlarmPanel extends HTMLElement {
     try { this._sound = localStorage.getItem("inim-panel-sound") !== "0"; } catch (e) { this._sound = true; }
     this._cards = new Map();   // Lovelace cards reused across renders (radio, terminali)
     this._busy = new Map();    // entity_id -> {at, lu, what}: command sent, waiting for the new state
-    try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
+    this._tab = "allarme";   // opening the page (sidebar, notification) always starts on the Dashboard
     try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
     try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
@@ -385,14 +386,20 @@ class InimAlarmPanel extends HTMLElement {
     this._ui = { ...(this._ui || {}), [key]: value };
     this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
-  // ?tab=… in the address (e.g. from a notification) opens that tab, then leaves the address clean
-  _tabFromUrl() {
+  // ?tab=… in the address (e.g. from a notification) opens that tab, then leaves the address clean.
+  // Without it, arriving on the page (e.g. "Allarme" in the sidebar, also when already here)
+  // goes back to the Dashboard tab.
+  _tabFromUrl(arrived = false) {
     if (this._card || this._popup) return;
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab");
-    if (!tab) return;
+    if (!tab) {
+      if (arrived && this._tab !== "allarme" && location.pathname.startsWith("/inim-prime")) {
+        this._tab = "allarme"; this._sig = ""; this._maybeRender();
+      }
+      return;
+    }
     this._tab = tab;
-    try { localStorage.setItem("inim-panel-tab", tab); } catch (e) { /* no storage */ }
     params.delete("tab");
     const rest = params.toString();
     history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
@@ -401,10 +408,13 @@ class InimAlarmPanel extends HTMLElement {
 
   connectedCallback() {
     if (!this._popup) FULL_VIEWS.add(this);
+    if (!this._card && !this._popup) this._tab = "allarme";
     this._tabFromUrl();
-    this._onLocation = () => this._tabFromUrl();
+    // a navigation (sidebar click) resets the tab; "back" (also closing an HA dialog) does not
+    this._onLocation = () => this._tabFromUrl(true);
+    this._onPop = () => this._tabFromUrl(false);
     window.addEventListener("location-changed", this._onLocation);
-    window.addEventListener("popstate", this._onLocation);
+    window.addEventListener("popstate", this._onPop);
     this._camTimer = setInterval(() => this._camRefresh(), 5000);
     this._onResize = () => this._fitLog();
     window.addEventListener("resize", this._onResize);
@@ -472,7 +482,7 @@ class InimAlarmPanel extends HTMLElement {
   disconnectedCallback() {
     FULL_VIEWS.delete(this);
     window.removeEventListener("location-changed", this._onLocation);
-    window.removeEventListener("popstate", this._onLocation);
+    window.removeEventListener("popstate", this._onPop);
     clearInterval(this._camTimer);
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
@@ -780,7 +790,38 @@ class InimAlarmPanel extends HTMLElement {
     const errBox = this._error ? `<div class="card err">${esc(this._error)}</div>` : "";
     if (this._card) {
       // Lovelace card: only the state, the buttons and the keypad
-      root.innerHTML = `${css}<ha-card class="inimcard ${this._config?.compact ? "compact" : ""}">${hero}${errBox}${failBox}${keypad}</ha-card>`;
+      if (this._config?.compact) {
+        // compact: one button on the card; the arming modes and the code open in a popup
+        if (armed) this._armDlg = false;
+        const one = armed ? buttons : `
+      <div class="actions">
+        <button class="act arm" style="--b:var(--inim-armed)" data-armopen>
+          <ha-icon icon="mdi:shield-lock-outline"></ha-icon><span>${t("Inserisci")}</span></button>
+      </div>`;
+        const heroC = hero.replace(buttons, one);
+        const dlg = this._armDlg || this._pending ? `
+      <dialog class="armdlg">
+        <div class="dlg-head"><span>${t(this._pending ? (this._pending.label === "disinserire" ? "Disinserisci" : "Inserisci") : "Inserisci")}</span>
+          <button class="dlg-x" data-dlgclose title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button></div>
+        ${this._pending ? keypad : `<div class="dlg-acts">${actions.map((a) => `
+          <button class="act" style="--b:${a.color}" data-service="${a.service}">
+            <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}</div>
+          <div class="dlg-hint">${t("Tieni premuto per confermare")}</div>`}
+      </dialog>` : "";
+        root.innerHTML = `${css}<ha-card class="inimcard compact">${heroC}${errBox}${failBox}</ha-card>${dlg}`;
+        this._wire();
+        const d = root.querySelector("dialog.armdlg");
+        if (d) {
+          try { d.showModal(); } catch (e) { d.setAttribute("open", ""); }
+          const close = () => { this._armDlg = false; this._pending = null; this._code = ""; this._sig = ""; this._maybeRender(); };
+          d.addEventListener("cancel", (e) => { e.preventDefault(); close(); });
+          d.addEventListener("click", (e) => { if (e.target === d) close(); });   // tap outside
+          d.querySelector("[data-dlgclose]")?.addEventListener("click", close);
+        }
+        root.querySelector("[data-armopen]")?.addEventListener("click", () => { this._armDlg = true; this._sig = ""; this._maybeRender(); });
+        return;
+      }
+      root.innerHTML = `${css}<ha-card class="inimcard">${hero}${errBox}${failBox}${keypad}</ha-card>`;
       this._wire();
       return;
     }
@@ -1074,7 +1115,7 @@ class InimAlarmPanel extends HTMLElement {
       return `
         <div class="srow ${dir ? "moving" : ""}">
           ${star(c.entity)}${mv(c.entity)}
-          <span class="shade ${known ? "" : "unk"}" style="--pos:${known ? pos : 100}"><i></i></span>
+          <span class="shade ${known ? "" : "unk"}" style="--pos:${known ? pos : 100}" data-more="${esc(c.entity)}"><i></i></span>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             ${sub ? `<div class="zsub">${sub}</div>` : ""}
@@ -1807,7 +1848,7 @@ class InimAlarmPanel extends HTMLElement {
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
     // arm/disarm: hold for 1.2 s (a filling bar), so a stray tap on a wall tablet does nothing
-    root.querySelectorAll("button.act").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
+    root.querySelectorAll("button.act[data-service]").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
       if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
     }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1200));
@@ -1861,7 +1902,6 @@ class InimAlarmPanel extends HTMLElement {
         this._tabsScroll = Math.max(0, Math.min(x, bar.scrollWidth - bar.clientWidth));
       }
       this._tab = el.dataset.tab;
-      try { localStorage.setItem("inim-panel-tab", this._tab); } catch (e) { /* no storage */ }
       this._sig = ""; this._maybeRender();
     }));
     root.querySelector(".ov-disarm")?.addEventListener("click", () => this._action("alarm_disarm"));
@@ -2526,6 +2566,7 @@ const STYLE = `
   .shade i { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - var(--pos) * 1%);
     background: repeating-linear-gradient(to bottom, var(--secondary-text-color) 0 3px, transparent 3px 4px); opacity: .85; }
   .shade.unk { opacity: .5; }
+  .shade { cursor: pointer; }
   .srow.moving .shade { border-color: var(--primary-color); }
   .srow.moving .zsub { color: var(--primary-color); }
   @keyframes sent { 0% { background: color-mix(in srgb, var(--primary-color) 45%, transparent); color: var(--primary-color); }
@@ -2569,6 +2610,16 @@ const STYLE = `
   .inimcard.compact .act span { display: none; }
   .inimcard.compact .act:only-child span { display: inline; }
   .inimcard.compact .act.holding::after { animation-name: fillx; transform-origin: left; transform: scaleX(0); }
+  /* compact card: the arming modes (and the code) in a popup */
+  dialog.armdlg { border: none; border-radius: 20px; padding: 16px; width: min(92vw, 380px); box-sizing: border-box;
+    background: var(--card-background-color, #1c1c1c); color: var(--primary-text-color); box-shadow: 0 10px 40px rgba(0,0,0,.5); }
+  dialog.armdlg::backdrop { background: rgba(0,0,0,.55); }
+  .dlg-head { display: flex; align-items: center; justify-content: space-between; font-size: 18px; font-weight: 600; margin-bottom: 14px; }
+  .dlg-x { all: unset; cursor: pointer; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--secondary-text-color); }
+  .dlg-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .dlg-acts .act { width: auto; height: 88px; }
+  .dlg-hint { margin-top: 12px; text-align: center; font-size: 13px; color: var(--secondary-text-color); }
+  dialog.armdlg .keypad { background: none; border: none; padding: 0; }
   /* compact card, armed: the whole card pulses red, easy to spot from afar (blink: false turns it off) */
   .inimcard.compact .hero.armblink { animation: armblink 1.2s ease-in-out infinite; }
   @keyframes armblink { 50% { background: color-mix(in srgb, var(--inim-alarm) 60%, transparent); } }
