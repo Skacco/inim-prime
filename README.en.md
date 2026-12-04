@@ -299,7 +299,7 @@ Only Home Assistant admins can change favourites, long press, cameras, notificat
 <img width="900" alt="Full Dashboard with favourite cameras" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
 
 ### Cards for your dashboards
-The integration registers two cards (no resource to add):
+The integration registers three cards (no resource to add):
 
 ```yaml
 type: custom:inim-alarm-card
@@ -320,6 +320,14 @@ hold: true                            # hold to switch it (optional, default: as
 blink: binary_sensor.zone_basculante  # blinks red while this sensor is open (optional)
 badge: switch.uscite_carraio_timer    # timer badge while this entity is on (optional)
 ```
+
+```yaml
+type: custom:inim-cover-card
+entity: cover.tenda_sala
+name: Living room                     # optional
+```
+
+The shutter card shows the estimated position and the movement ("Closing… 60%", with a bar at the bottom) and has up/down arrows; when narrow (half a column) the arrows go away and a tap on the icon opens or closes it. Tapping the name opens the details.
 
 The compact alarm card blinks red while armed; when disarmed it has a single button opening a popup with the modes (and the keypad when a PIN is needed). Outputs switched with a tap open their details with a long press.
 

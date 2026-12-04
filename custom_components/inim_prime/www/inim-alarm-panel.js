@@ -289,6 +289,9 @@ let LANG = "it";
 const t = (s) => (LANG === "it" ? s : EN[s] ?? s);
 const LOCALE = () => (LANG === "it" ? "it-IT" : undefined);
 
+// shutter icon by position and movement (pos: 0 closed … 100 open, dir: +1 opening, -1 closing)
+const coverIcon = (pos, dir) => dir > 0 ? "mdi:arrow-up-bold-box-outline" : dir < 0 ? "mdi:arrow-down-bold-box-outline"
+  : typeof pos !== "number" ? "mdi:roller-shade" : pos <= 0 ? "mdi:roller-shade-closed" : "mdi:roller-shade";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -1117,7 +1120,7 @@ class InimAlarmPanel extends HTMLElement {
       return `
         <div class="srow ${dir ? "moving" : ""}">
           ${star(c.entity)}${mv(c.entity)}
-          <span class="shade ${known ? "" : "unk"}" style="--pos:${known ? pos : 100}" data-more="${esc(c.entity)}"><i></i></span>
+          <span class="shp ${dir ? "cmv" : known && pos > 0 ? "open" : ""}" data-more="${esc(c.entity)}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             ${sub ? `<div class="zsub">${sub}</div>` : ""}
@@ -2270,7 +2273,7 @@ const STYLE = `
   .pl-3d .pdot { width: 20px; height: 20px; border-width: 1.5px; transform-origin: 50% 100%;
     transform: translate(-50%, -100%) rotateZ(calc(var(--rz, -28deg) * -1)) rotateX(-60deg); }
   .pl-3d .pdot ha-icon { --mdc-icon-size: 12px; }
-  .pl-3d .plab { font-size: 10px; }
+  .pl-3d .plab { font-size: 10px; top: 50%; left: 100%; margin: 0 0 0 4px; transform: translateY(-50%); }
   .pl-3d .lname { position: absolute; left: 0; top: 0; transform-origin: 0 100%;
     transform: translateY(-100%) rotateZ(calc(var(--rz, -28deg) * -1)) rotateX(-60deg);
     font-size: 13px; font-weight: 500; white-space: nowrap; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; }
@@ -2567,9 +2570,13 @@ const STYLE = `
     border-radius: 4px; overflow: hidden; background: color-mix(in srgb, var(--primary-color) 22%, transparent); }
   .shade i { position: absolute; left: 0; right: 0; top: 0; height: calc(100% - var(--pos) * 1%);
     background: repeating-linear-gradient(to bottom, var(--secondary-text-color) 0 3px, transparent 3px 4px); opacity: .85; }
-  .shade.unk { opacity: .5; }
-  .shade { cursor: pointer; }
-  .srow.moving .shade { border-color: var(--primary-color); }
+  .srow .shp { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); color: var(--secondary-text-color); }
+  .srow .shp ha-icon { --mdc-icon-size: 22px; }
+  .srow .shp.open { color: var(--state-cover-open-color, #ff9800); background: color-mix(in srgb, var(--state-cover-open-color, #ff9800) 20%, transparent); }
+  .srow .shp.cmv { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 20%, transparent); }
+  .srow .shp.cmv ha-icon { animation: covmv 1s ease-in-out infinite; }
+  @keyframes covmv { 50% { opacity: .45; } }
   .srow.moving .zsub { color: var(--primary-color); }
   @keyframes sent { 0% { background: color-mix(in srgb, var(--primary-color) 45%, transparent); color: var(--primary-color); }
     100% { background: transparent; } }
@@ -2892,6 +2899,117 @@ class InimAlarmPopup extends InimAlarmPanel {
     return super.dispatchEvent(ev);
   }
 }
+// ---------- Lovelace card: one shutter, small (like a mushroom card) ----------
+//   type: custom:inim-cover-card
+//   entity: cover.tenda_sala
+//   name: Sala                 # optional
+// Tap the name for the details; up/down on the right (when the card is narrow there are no
+// buttons and a tap on the icon opens or closes it). The position is the one
+// HA estimates (the module gives no feedback): it shows the shutter moving after each command.
+class InimCoverCard extends HTMLElement {
+  setConfig(config) {
+    if (!config?.entity) throw new Error(IT_UI ? "Manca entity (es. cover.tenda_sala)" : "Missing entity (e.g. cover.living_room)");
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass?.states[this._config?.entity];
+    this._hass = hass;
+    window.inimAlarmWatch?.(this, hass);
+    if (hass.states[this._config?.entity] !== old || !this.shadowRoot) this._render();
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const id = this._config.entity, st = this._hass.states[id];
+    const na = !st || st.state === "unavailable";
+    const pos = st?.attributes.current_position;
+    const known = typeof pos === "number";
+    const dir = st?.state === "opening" ? 1 : st?.state === "closing" ? -1 : 0;
+    const name = this._config.name || st?.attributes.friendly_name || id;
+    const sub = na ? t("Non disponibile")
+      : dir ? `${t(dir > 0 ? "In apertura…" : "In chiusura…")}${known ? ` ${pos}%` : ""}`
+      : !known ? (st.state === "closed" ? t("Chiusa") : st.state === "open" ? t("Aperta") : "")
+      : pos <= 0 ? t("Chiusa") : pos >= 100 ? t("Aperta") : `${t("Aperta")} ${pos}%`;
+    const cls = dir ? "mv" : (known ? pos > 0 : st?.state === "open") ? "open" : "";
+    const stop = (st?.attributes.supported_features || 0) & 8;
+    this.shadowRoot.innerHTML = `<style>
+      :host { display: block; }
+      ha-card { height: 100%; position: relative; overflow: hidden; container-type: inline-size; }
+      .row { display: flex; align-items: center; gap: 10px; padding: 8px 8px 8px 12px; min-height: 40px; }
+      /* narrow (half a column on a phone or tablet): no buttons, the icon opens / closes it */
+      @container (max-width: 250px) { .row .btns { display: none; } .row { padding-right: 12px; } }
+      .shp { flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+        background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); color: var(--secondary-text-color); }
+      .shp ha-icon { --mdc-icon-size: 22px; }
+      .shp.open { color: var(--state-cover-open-color, #ff9800); background: color-mix(in srgb, var(--state-cover-open-color, #ff9800) 20%, transparent); }
+      .shp.mv { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 20%, transparent); }
+      .shp.mv ha-icon { animation: mv 1s ease-in-out infinite; }
+      @keyframes mv { 50% { opacity: .45; } }
+      .tx { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
+      .nm { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .sb { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .mv ~ .tx .sb { color: var(--primary-color); }
+      .btns { flex: none; display: flex; border-radius: 999px; overflow: hidden; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+      .btns[inert] { opacity: .4; }
+      .btns button { all: unset; width: 38px; height: 36px; display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .btns button + button { border-left: 1px solid var(--divider-color); }
+      .btns button ha-icon { --mdc-icon-size: 22px; }
+      .btns button.on { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 18%, transparent); }
+      .btns button:active { background: color-mix(in srgb, var(--primary-color) 30%, transparent); }
+      /* thin bar at the bottom: how open it is */
+      .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: ${known ? pos : 0}%; background: var(--state-cover-open-color, #ff9800); opacity: .7; }
+      .row.mv + .bar { background: var(--primary-color); }
+    </style>
+    <ha-card>
+      <div class="row ${dir ? "mv" : ""}">
+        <span class="shp ${cls}" data-icon><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
+        <div class="tx" data-more><span class="nm">${esc(name)}</span>${sub ? `<span class="sb">${sub}</span>` : ""}</div>
+        <div class="btns" ${na ? "inert" : ""}>
+          <button class="${dir > 0 ? "on" : ""}" data-svc="open_cover" title="${t("Su")}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          ${stop ? `<button data-svc="stop_cover" title="${t("Stop")}"><ha-icon icon="mdi:stop"></ha-icon></button>` : ""}
+          <button class="${dir < 0 ? "on" : ""}" data-svc="close_cover" title="${t("Giù")}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </div>
+      </div>
+      ${known ? `<div class="bar"></div>` : ""}
+    </ha-card>`;
+    const more = () => this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
+    this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", more));
+    // the icon: details when the buttons are there; when narrow (no buttons) it opens a closed
+    // shutter and closes an open one (a moving one goes the other way)
+    this.shadowRoot.querySelector("[data-icon]")?.addEventListener("click", () => {
+      const btns = this.shadowRoot.querySelector(".btns");
+      if (na || (btns && getComputedStyle(btns).display !== "none")) { more(); return; }
+      const opening = dir ? dir < 0 : !(known ? pos > 0 : st?.state === "open");
+      this._hass.callService("cover", opening ? "open_cover" : "close_cover", { entity_id: id });
+    });
+    this.shadowRoot.querySelectorAll("[data-svc]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._hass.callService("cover", el.dataset.svc, { entity_id: id });
+    }));
+  }
+
+  getCardSize() { return 1; }
+  getGridOptions() { return { columns: 6, rows: 1, min_columns: 4 }; }
+  static getStubConfig(hass) {
+    return { entity: Object.keys(hass?.states || {}).find((id) => id.startsWith("cover.")) || "cover." };
+  }
+}
+if (!customElements.get("inim-cover-card")) {
+  customElements.define("inim-cover-card", InimCoverCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "inim-cover-card",
+    name: IT_UI ? "Inim Prime - Tapparella" : "Inim Prime - Shutter",
+    description: IT_UI
+      ? "Una tapparella, piccola: posizione stimata e su/giù."
+      : "One shutter, small: estimated position and up/down.",
+    preview: true,
+  });
+}
+
 if (!customElements.get("inim-alarm-popup")) customElements.define("inim-alarm-popup", InimAlarmPopup);
 const inimWatched = new Set();
 let inimPopup = null;

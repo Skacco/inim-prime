@@ -369,7 +369,7 @@ Solo gli amministratori di Home Assistant possono cambiare preferiti, pressione 
 Su un tablet a parete, dopo 2 minuti senza tocchi il pannello torna da solo alla Dashboard. Il pannello è in italiano; con Home Assistant in un'altra lingua è in inglese.
 
 ### Card per le tue plance
-L'integrazione registra due card da usare nelle tue plance (nessuna risorsa da aggiungere):
+L'integrazione registra tre card da usare nelle tue plance (nessuna risorsa da aggiungere):
 
 ```yaml
 type: custom:inim-alarm-card
@@ -390,6 +390,14 @@ hold: true                            # tenere premuto per comandarla (facoltati
 blink: binary_sensor.zone_basculante  # lampeggia in rosso finché questo sensore è aperto (facoltativo)
 badge: switch.uscite_carraio_timer    # bollino col timer finché questa entità è accesa (facoltativo)
 ```
+
+```yaml
+type: custom:inim-cover-card
+entity: cover.tenda_sala
+name: Sala                            # facoltativo
+```
+
+La card tapparella mostra la posizione stimata e il movimento ("In chiusura… 60%", con una barra in basso) e ha le frecce su/giù; quando è stretta (mezza colonna) le frecce spariscono e un tocco sull'icona apre o chiude. Toccando il nome si aprono i dettagli.
 
 La card allarme compatta lampeggia in rosso quando l'impianto è inserito; da disinserita ha un solo pulsante che apre un popup con le modalità (e il tastierino, se serve il PIN). Le uscite comandate con un tocco aprono i dettagli tenendo premuto.
 
