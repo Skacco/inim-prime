@@ -77,6 +77,8 @@ const OUTPUT_ICONS = [
   [/clima|condiz|split/i, "mdi:air-conditioner", "mdi:air-conditioner"],
   [/citofon|campanel|suoner/i, "mdi:bell-outline", "mdi:bell-ring"],
   [/presa|spina/i, "mdi:power-socket-eu", "mdi:power-socket-eu"],
+  // last: "Luce giardino", "Irrigazione giardino" are caught above
+  [/giardino|portone/i, "mdi:gate", "mdi:gate-open"],
 ];
 const outputIcon = (name, entityId, isOn) => {
   const k = OUTPUT_ICONS.find(([re]) => re.test(name || ""));
@@ -276,7 +278,12 @@ class InimAlarmPanel extends HTMLElement {
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
     const top = col.getBoundingClientRect().top - this.getBoundingClientRect().top;
-    col.style.minHeight = `${Math.max(300, Math.floor(window.innerHeight - top - 16))}px`;
+    let h = Math.max(300, Math.floor(window.innerHeight - top - 16));
+    col.style.minHeight = `${h}px`;
+    // whatever still sticks out below the screen (paddings, HA's frame): take it off
+    const content = this.shadowRoot.querySelector(".content");
+    const over = content ? Math.ceil(content.getBoundingClientRect().bottom - window.innerHeight) : 0;
+    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 1}px`;
   }
   disconnectedCallback() {
     window.removeEventListener("resize", this._onResize);
@@ -744,13 +751,15 @@ class InimAlarmPanel extends HTMLElement {
     const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).map((c) => {
       const st = this._s(c.entity);
       const pos = st?.attributes.current_position;
-      const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "");
+      // panel shutters move by commands and often don't report a position: no "unknown"
+      const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…",
+        unavailable: "Non disponibile" }[st?.state] || "");
       return `
         <div class="srow">
           ${star(c.entity)}
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
-            <div class="zsub">${esc(label)}${pos !== undefined && pos !== null ? ` · ${pos}%` : ""}</div>
+            <div class="zsub">${esc([label, pos !== undefined && pos !== null ? `${pos}%` : ""].filter(Boolean).join(" · "))}</div>
           </div>
           <div class="sbtns">
             <button class="round" data-cover="open_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
