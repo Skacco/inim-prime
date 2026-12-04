@@ -24,7 +24,7 @@ _NOTIFY_STORE = f"{DOMAIN}.notify"
 EVENTS = ("triggered", "armed", "disarmed", "faults")
 _ALARM_KEYS = ("alarm_panel", "alarm_panel_native")
 _FAULT_PREFIX = "panel_system_fault_"
-_PANEL_PATH = "/inim-prime-pannello"
+_PANEL_PATH = "/inim-prime-pannello?tab=allarme"   # a tap on the notification opens the Dashboard tab
 _MODES = {
     "armed_away": "Fuori casa", "armed_home": "In casa", "armed_night": "Notte",
     "armed_vacation": "Vacanza", "armed_custom_bypass": "Personalizzato",

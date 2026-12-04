@@ -383,8 +383,26 @@ class InimAlarmPanel extends HTMLElement {
     this._ui = { ...(this._ui || {}), [key]: value };
     this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
+  // ?tab=… in the address (e.g. from a notification) opens that tab, then leaves the address clean
+  _tabFromUrl() {
+    if (this._card || this._popup) return;
+    const params = new URLSearchParams(location.search);
+    const tab = params.get("tab");
+    if (!tab) return;
+    this._tab = tab;
+    try { localStorage.setItem("inim-panel-tab", tab); } catch (e) { /* no storage */ }
+    params.delete("tab");
+    const rest = params.toString();
+    history.replaceState(history.state, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
+    this._sig = ""; this._maybeRender();
+  }
+
   connectedCallback() {
     if (!this._popup) FULL_VIEWS.add(this);
+    this._tabFromUrl();
+    this._onLocation = () => this._tabFromUrl();
+    window.addEventListener("location-changed", this._onLocation);
+    window.addEventListener("popstate", this._onLocation);
     this._camTimer = setInterval(() => this._camRefresh(), 5000);
     this._onResize = () => this._fitLog();
     window.addEventListener("resize", this._onResize);
@@ -451,6 +469,8 @@ class InimAlarmPanel extends HTMLElement {
   }
   disconnectedCallback() {
     FULL_VIEWS.delete(this);
+    window.removeEventListener("location-changed", this._onLocation);
+    window.removeEventListener("popstate", this._onLocation);
     clearInterval(this._camTimer);
     window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
