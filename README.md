@@ -377,7 +377,7 @@ pin: true          # usa il pannello allarme con PIN (false: quello senza)
 compact: true      # piccola, come una card mushroom (facoltativo)
 details: false     # senza modello, firmware, tensione, GSM (facoltativo)
 blink: false       # compact: non lampeggiare quando è inserito (facoltativo)
-icon_style: filled # compact: soft, filled o outline (facoltativo)
+icon_style: filled # compact: soft, filled, white o outline (facoltativo)
 ```
 
 ```yaml
@@ -386,7 +386,7 @@ entity: switch.uscite_garage
 name: GARAGE                          # facoltativo
 icon: mdi:garage                      # facoltativo
 compact: true                         # piccola, come una card mushroom (facoltativo)
-icon_style: filled                    # compact: soft (cerchio tenue, default), filled (cerchio pieno, icona bianca) o outline (solo bordo)
+icon_style: filled                    # compact: soft (cerchio tenue, default), filled (cerchio pieno, icona bianca), white (cerchio bianco, icona colorata) o outline (solo bordo)
 color: orange                         # colore dell'icona quando è accesa (facoltativo)
 hold: true                            # tenere premuto per comandarla (facoltativo, di default come nella scheda Uscite)
 blink: binary_sensor.zone_basculante  # lampeggia in rosso finché questo sensore è aperto (facoltativo)

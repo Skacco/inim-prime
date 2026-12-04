@@ -307,7 +307,7 @@ pin: true          # the alarm panel with PIN (false: the one without)
 compact: true      # small, like a mushroom card (optional)
 details: false     # no model, firmware, voltage, GSM line (optional)
 blink: false       # compact: no red blinking while armed (optional)
-icon_style: filled # compact: soft, filled or outline (optional)
+icon_style: filled # compact: soft, filled, white or outline (optional)
 ```
 
 ```yaml
@@ -316,7 +316,7 @@ entity: switch.uscite_garage
 name: GARAGE                          # optional
 icon: mdi:garage                      # optional
 compact: true                         # small, like a mushroom card (optional)
-icon_style: filled                    # compact: soft (tinted circle, default), filled (solid circle, white icon) or outline (ring only)
+icon_style: filled                    # compact: soft (tinted circle, default), filled (solid circle, white icon), white (white circle, coloured icon) or outline (ring only)
 color: orange                         # icon colour when on (optional)
 hold: true                            # hold to switch it (optional, default: as in the Outputs tab)
 blink: binary_sensor.zone_basculante  # blinks red while this sensor is open (optional)

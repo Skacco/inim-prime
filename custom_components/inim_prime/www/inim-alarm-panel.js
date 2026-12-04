@@ -813,7 +813,7 @@ class InimAlarmPanel extends HTMLElement {
             <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}</div>
           <div class="dlg-hint">${t("Tieni premuto per confermare")}</div>`}
       </dialog>` : "";
-        const ist = ["soft", "filled", "outline"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : "";
+        const ist = ["soft", "filled", "outline", "white"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : "";
         root.innerHTML = `${css}<ha-card class="inimcard compact ${ist}">${heroC}${errBox}${failBox}</ha-card>${dlg}`;
         this._wire();
         const d = root.querySelector("dialog.armdlg");
@@ -2613,6 +2613,7 @@ const STYLE = `
   .inimcard.is-soft .ring { border-color: transparent; }
   .inimcard.is-filled .ring { background: var(--c); border-color: var(--c); color: #fff; }
   .inimcard.is-outline .ring { background: transparent; }
+  .inimcard.is-white .ring { background: #fff; border-color: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
   .inimcard.compact .ring ha-icon { --mdc-icon-size: 22px; }
   .inimcard.compact .state { font-size: 15px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .inimcard.compact .since, .inimcard.compact .model { display: none; }
@@ -2676,7 +2677,7 @@ if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-p
 //   details: false    # without the line with model, firmware, voltage, scenario and GSM
 //   compact: true     # small, like a mushroom card (icon, state, buttons in one row)
 //   blink: false      # compact only: no red blinking while armed
-//   icon_style: filled  # compact: soft, filled (solid circle, white icon) or outline (default: ring)
+//   icon_style: filled  # compact: soft, filled (solid circle, white icon), white or outline (default: ring)
 class InimAlarmCard extends InimAlarmPanel {
   constructor() {
     super();
@@ -2714,7 +2715,7 @@ if (!customElements.get("inim-alarm-card")) {
 //   icon: mdi:gate            # optional (default: from the name)
 //   hold: true                # optional: long press to switch it (default: as chosen in the Uscite tab)
 //   compact: true             # optional: small, like a mushroom card (round icon, name only)
-//   icon_style: filled        # compact: soft (default), filled (solid circle, white icon) or outline
+//   icon_style: filled        # compact: soft (default), filled (solid circle, white icon), white (white circle, coloured icon) or outline
 //   color: orange             # optional: icon colour when on (HA colour name or #hex)
 //   blink: binary_sensor.zone_basculante   # optional: the card blinks red while this is on/open
 //   badge: switch.uscite_carraio_timer     # optional: a small badge on the icon while this is on
@@ -2810,6 +2811,10 @@ class InimOutputCard extends HTMLElement {
       .is-filled .cp.on .shp { background: var(--ic, var(--state-switch-on-color, #ff9800)); }
       .is-outline .cp .shp { background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--secondary-text-color) 60%, transparent); }
       .is-outline .cp.on .shp { box-shadow: inset 0 0 0 2px var(--ic, var(--state-switch-on-color, #ff9800)); }
+      /* white = white circle, coloured icon (grey when off) */
+      .is-white .cp .shp, .is-white .cp.on .shp { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+      .is-white .cp .ic { color: #8a8f98; }
+      .is-white .cp.on .ic { color: var(--ic, var(--state-switch-on-color, #ff9800)); }
       .bdg { position: absolute; right: -4px; top: -4px; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
         background: var(--blue-color, #2196f3); color: #fff; --mdc-icon-size: 12px; }
       .shp, .icw { position: relative; flex: none; display: grid; place-items: center; }
@@ -2818,7 +2823,7 @@ class InimOutputCard extends HTMLElement {
       /* long-press outputs: a small hand at the right, as on the panel tiles */
       .cp .hand { margin-left: auto; flex: none; --mdc-icon-size: 18px; color: var(--secondary-text-color); opacity: .7; }
     </style>
-    <ha-card class="${blink ? "blink" : ""} ${["filled", "outline"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : ""}" style="animation-delay:-${Date.now() % 1200}ms"><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
+    <ha-card class="${blink ? "blink" : ""} ${["filled", "outline", "white"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : ""}" style="animation-delay:-${Date.now() % 1200}ms"><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
       ${(() => {
         const b = badge ? `<ha-icon class="bdg" icon="${esc(this._config.badge_icon || "mdi:timer-outline")}"></ha-icon>` : "";
         return compact
@@ -2916,7 +2921,7 @@ class InimAlarmPopup extends InimAlarmPanel {
 //   type: custom:inim-cover-card
 //   entity: cover.tenda_sala
 //   name: Sala                 # optional
-//   icon_style: filled         # optional: soft (default), filled (solid circle, white icon) or outline
+//   icon_style: filled         # optional: soft (default), filled (solid circle, white icon), white (white circle, coloured icon) or outline
 // Tap the name for the details; up/down on the right (when the card is narrow there are no
 // buttons and a tap on the icon opens or closes it). The position is the one
 // HA estimates (the module gives no feedback): it shows the shutter moving after each command.
@@ -2967,6 +2972,9 @@ class InimCoverCard extends HTMLElement {
       .is-filled .shp.open { background: var(--state-cover-open-color, #ff9800); color: #fff; }
       .is-filled .shp.mv { background: var(--primary-color); color: #fff; }
       .is-outline .shp { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
+      .is-white .shp { background: #fff; color: #8a8f98; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+      .is-white .shp.open { background: #fff; color: var(--state-cover-open-color, #ff9800); }
+      .is-white .shp.mv { background: #fff; color: var(--primary-color); }
       .tx { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
       .nm { font-size: 14px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .sb { font-size: 12px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -2982,7 +2990,7 @@ class InimCoverCard extends HTMLElement {
       .bar { position: absolute; left: 0; bottom: 0; height: 3px; width: ${known ? pos : 0}%; background: var(--state-cover-open-color, #ff9800); opacity: .7; }
       .row.mv + .bar { background: var(--primary-color); }
     </style>
-    <ha-card class="${["filled", "outline"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : ""}">
+    <ha-card class="${["filled", "outline", "white"].includes(this._config.icon_style) ? `is-${this._config.icon_style}` : ""}">
       <div class="row ${dir ? "mv" : ""}">
         <span class="shp ${cls}" data-icon><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
         <div class="tx" data-more><span class="nm">${esc(name)}</span>${sub ? `<span class="sb">${sub}</span>` : ""}</div>
