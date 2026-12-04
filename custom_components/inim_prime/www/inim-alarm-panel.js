@@ -768,7 +768,7 @@ class InimAlarmPanel extends HTMLElement {
     };
 
     const hero = `
-        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color}">
+        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${this._card && this._config?.compact && this._config?.blink !== false && ap?.state?.startsWith("armed") ? "armblink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color};animation-delay:-${Date.now() % 1200}ms">
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
             <div class="state">${esc(t(info.label))}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
@@ -2569,6 +2569,9 @@ const STYLE = `
   .inimcard.compact .act span { display: none; }
   .inimcard.compact .act:only-child span { display: inline; }
   .inimcard.compact .act.holding::after { animation-name: fillx; transform-origin: left; transform: scaleX(0); }
+  /* compact card, armed: the whole card pulses red, easy to spot from afar (blink: false turns it off) */
+  .inimcard.compact .hero.armblink { animation: armblink 1.2s ease-in-out infinite; }
+  @keyframes armblink { 50% { background: color-mix(in srgb, var(--inim-alarm) 60%, transparent); } }
   @container (max-width: 640px) {
     .hero { padding: 14px; gap: 14px; }
     .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
@@ -2607,6 +2610,7 @@ if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-p
 //   entry: 1          # second Inim panel, if there is more than one (default: 0)
 //   details: false    # without the line with model, firmware, voltage, scenario and GSM
 //   compact: true     # small, like a mushroom card (icon, state, buttons in one row)
+//   blink: false      # compact only: no red blinking while armed
 class InimAlarmCard extends InimAlarmPanel {
   constructor() {
     super();
