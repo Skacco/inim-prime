@@ -252,6 +252,8 @@ const EN = {
   "Al momento dell'allarme": "When it went off",
   "Notifiche": "Notifications",
   "Impostazioni": "Settings",
+  "Questo dispositivo": "This device",
+  "Quando scatta l'allarme questo schermo suona (utile sui tablet a muro).": "When the alarm goes off this screen sounds (handy on wall tablets).",
   "Schede visibili": "Visible tabs",
   "La Dashboard la vedono tutti; le Impostazioni solo gli amministratori.": "Everyone sees the Dashboard; only admins see the Settings.",
   "Chi riceve cosa": "Who gets what",
@@ -572,11 +574,11 @@ class InimAlarmPanel extends HTMLElement {
     const head = `
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
-        ${p ? `<div class="tabs">${this._tabs(p).map((tab) => `
+        ${p ? `<div class="tabs">${this._tabs(p).filter((tab) => tab.id !== "notifiche").map((tab) => `
           <button class="tab ${tab.id === this._tab ? "sel" : ""}" data-tab="${tab.id}" title="${esc(t(tab.label))}">
             <ha-icon icon="${tab.icon}"></ha-icon><span>${t(tab.label)}</span>${tab.badge ? `<b class="badge ${tab.badgeCls || ""}">${tab.badge}</b>` : ""}</button>`).join("")}</div>`
           : `<div class="title">${t("Allarme")}</div>`}
-        <button class="sound" data-sound="1" title="${t("Suono in allarme")}"><ha-icon icon="${this._sound ? "mdi:volume-high" : "mdi:volume-off"}"></ha-icon></button>
+        ${p ? `<button class="sound ${this._tab === "notifiche" ? "sel" : ""}" data-tab="notifiche" title="${t("Impostazioni")}"><ha-icon icon="mdi:cog-outline"></ha-icon></button>` : ""}
         ${(this._roles || []).length > 1 ? `<select class="entry">${this._roles.map((r, i) =>
           `<option value="${i}" ${i === this._entry ? "selected" : ""}>${esc(r.title)}</option>`).join("")}</select>` : ""}
       </div>`;
@@ -594,7 +596,7 @@ class InimAlarmPanel extends HTMLElement {
     if (this._tab !== "allarme") {
       const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p), notifiche: () => this._notifyTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
-      root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}${this._saver(p)}`;
+      root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${this._pageTitle(p)}${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._fitLog();
       this._placeCards();
       this._wire();
@@ -763,6 +765,7 @@ class InimAlarmPanel extends HTMLElement {
     const evScroll = root.querySelector(".side .events")?.scrollTop || 0;
     root.innerHTML = `${css}${head}
       <div class="content ${this._narrow ? "narrow" : ""}">
+       ${this._pageTitle(p)}
        <div class="layout">
         <div class="main">
         ${hero}
@@ -935,6 +938,12 @@ class InimAlarmPanel extends HTMLElement {
     return [a.stato, a.stato_zona_2].some((st) => TAMPER_STATES.includes(st));
   }
 
+  // the name of the open tab, on top of the page (on a phone the tab bar has only icons)
+  _pageTitle(p) {
+    const tab = this._tabs(p, true).find((x) => x.id === this._tab);
+    return tab ? `<div class="ptitle"><ha-icon icon="${tab.icon}"></ha-icon>${esc(t(tab.label))}</div>` : "";
+  }
+
   _tabs(p, all = false) {
     const on = (id) => this._s(id)?.state === "on";
     const num = (id) => parseFloat(this._s(id)?.state);
@@ -951,7 +960,8 @@ class InimAlarmPanel extends HTMLElement {
     if (this._allCameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
     if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
     if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
-    if (this._hass.user?.is_admin) tabs.push({ id: "notifiche", label: "Impostazioni", icon: "mdi:cog-outline" });
+    // settings: everyone (the sound of this device); notifications and tabs only for admins
+    tabs.push({ id: "notifiche", label: "Impostazioni", icon: "mdi:cog-outline" });
     if (all) return tabs;
     // the tabs an admin hid for this user (the Dashboard and the settings stay)
     const hidden = new Set((p.hidden_tabs || {})[this._hass.user?.id] || []);
@@ -1459,10 +1469,20 @@ class InimAlarmPanel extends HTMLElement {
 
   // each phone chooses its own events: a table, phones down the side, events across
   _notifyTab(p) {
+    const device = `<div class="card ncard">
+      <h3><ha-icon icon="mdi:tablet-cellphone"></ha-icon><span>${t("Questo dispositivo")}</span></h3>
+      <label class="nrow"><input type="checkbox" data-sound="1" ${this._sound ? "checked" : ""}>
+        <ha-icon icon="mdi:volume-high"></ha-icon><span><b>${t("Suono in allarme")}</b><br><small>${t("Quando scatta l'allarme questo schermo suona (utile sui tablet a muro).")}</small></span></label>
+    </div>`;
+    if (!this._hass.user?.is_admin) return device;
+    return device + this._adminSettings(p);
+  }
+
+  _adminSettings(p) {
     this._loadNotify(p);
     const n = this._notify;
     if (!n) return `<div class="muted">${t("Caricamento…")}</div>`;
-    if (n.error) return `<div class="card muted">${t("Riavvia Home Assistant per attivare le notifiche.")}</div>`;
+    if (n.error) return `<div class="card muted">${t("Riavvia Home Assistant per attivare le notifiche.")}</div>${this._tabsCard(p)}`;
     const phones = Object.keys(this._hass.services?.notify || {}).filter((s) => s.startsWith("mobile_app_")).sort();
     const nice = (s) => s.replace(/^mobile_app_/, "").replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
     const EV = [
@@ -1786,14 +1806,14 @@ class InimAlarmPanel extends HTMLElement {
       this._saving = false; this._lastTouch = Date.now();
       this._sig = ""; this._maybeRender();
     });
-    root.querySelector("[data-sound]")?.addEventListener("click", () => {
+    root.querySelector("[data-sound]")?.addEventListener("change", () => {
       this._sound = !this._sound;
       try { localStorage.setItem("inim-panel-sound", this._sound ? "1" : "0"); } catch (e) { /* no storage */ }
       this._unlockAudio();
       this._sig = ""; this._maybeRender();
     });
     root.querySelectorAll("button.key").forEach((el) => el.addEventListener("click", () => this._key(el.dataset.key)));
-    root.querySelectorAll("button.tab").forEach((el) => el.addEventListener("click", () => {
+    root.querySelectorAll("button.tab, button.sound[data-tab]").forEach((el) => el.addEventListener("click", () => {
       this._tab = el.dataset.tab;
       try { localStorage.setItem("inim-panel-tab", this._tab); } catch (e) { /* no storage */ }
       this._sig = ""; this._maybeRender();
@@ -2048,6 +2068,11 @@ const STYLE = `
   @keyframes fillup { to { transform: scaleY(1); } }
   .sound { background: transparent; border: none; color: inherit; padding: 8px; border-radius: 50%; display: grid; place-items: center; }
   .sound ha-icon { --mdc-icon-size: 22px; }
+  .sound { cursor: pointer; opacity: .8; }
+  .sound.sel { opacity: 1; background: color-mix(in srgb, var(--app-header-text-color, #fff) 16%, transparent); }
+  .ptitle { display: none; align-items: center; gap: 8px; font-size: 20px; font-weight: 500; margin: 2px 0 -4px; }
+  .ptitle ha-icon { --mdc-icon-size: 22px; color: var(--secondary-text-color); }
+  @media (max-width: 700px) { .ptitle { display: flex; } }
   .area-name { display: flex; align-items: center; gap: 6px; }
   .area-name ha-icon { --mdc-icon-size: 16px; color: var(--secondary-text-color); flex: none; }
   .chip.new { animation: pop .5s ease-out; }
