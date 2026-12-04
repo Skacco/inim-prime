@@ -58,6 +58,33 @@ const nameIcon = (name, open, fallback = "mdi:door") => {
   return k ? (open ? k[2] : k[1]) : (open ? "mdi:door-open" : fallback);
 };
 
+// output icon from its name: [pattern, off, on]
+const OUTPUT_ICONS = [
+  [/fari|faro|spot/i, "mdi:spotlight", "mdi:spotlight-beam"],
+  [/luc[ei]|lamp|led|illumin|plafon|applique/i, "mdi:lightbulb-outline", "mdi:lightbulb-on"],
+  [/sirena|lampeggiant/i, "mdi:alarm-light-outline", "mdi:alarm-light"],
+  [/garage|basculan|box|autorim/i, "mdi:garage", "mdi:garage-open"],
+  [/cancell|carraio|pedonal/i, "mdi:gate", "mdi:gate-open"],
+  [/\bchiud|chiusura.*(zip|tend|tapp|scur)|zip.*chiud/i, "mdi:roller-shade-closed", "mdi:roller-shade-closed"],
+  [/\bapri|zip|tend|tapp|scur|persian|avvolg/i, "mdi:roller-shade", "mdi:roller-shade"],
+  [/chiusura casa|chiudi casa/i, "mdi:home-lock", "mdi:home-lock"],
+  [/apertura casa|apri casa/i, "mdi:home-export-outline", "mdi:home-export-outline"],
+  [/stato impianto|allarme|impianto/i, "mdi:shield-outline", "mdi:shield-check"],
+  [/timer|orologio|programm/i, "mdi:timer-outline", "mdi:timer"],
+  [/irrig|sprinkl/i, "mdi:sprinkler", "mdi:sprinkler-variant"],
+  [/pomp/i, "mdi:pump-off", "mdi:pump"],
+  [/riscald|caldaia|termo|radiator/i, "mdi:radiator-off", "mdi:radiator"],
+  [/clima|condiz|split/i, "mdi:air-conditioner", "mdi:air-conditioner"],
+  [/citofon|campanel|suoner/i, "mdi:bell-outline", "mdi:bell-ring"],
+  [/presa|spina/i, "mdi:power-socket-eu", "mdi:power-socket-eu"],
+];
+const outputIcon = (name, entityId, isOn) => {
+  const k = OUTPUT_ICONS.find(([re]) => re.test(name || ""));
+  if (k) return isOn ? k[2] : k[1];
+  if (entityId.startsWith("light.")) return isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline";
+  return isOn ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline";
+};
+
 const eventKind = (type) => {
   const k = EVENT_KINDS.find(([re]) => re.test(type || ""));
   return k ? { icon: k[1], color: k[2], important: k[3] } : { icon: "mdi:information-outline", color: "var(--secondary-text-color)", important: false };
@@ -705,10 +732,9 @@ class InimAlarmPanel extends HTMLElement {
     const tiles = outs.map((o) => {
       const st = this._s(o.entity);
       const isOn = st?.state === "on";
-      const light = o.entity.startsWith("light.");
       return `
         <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}<ha-icon icon="${light ? (isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline") : (isOn ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline")}"></ha-icon>
+          ${star(o.entity)}<ha-icon icon="${st?.attributes.icon || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
           <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>
         </button>`;
