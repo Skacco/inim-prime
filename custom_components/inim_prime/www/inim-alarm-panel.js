@@ -300,6 +300,7 @@ const coverIcon = (pos, dir) => dir > 0 ? "mdi:arrow-up-bold-box-outline" : dir 
 const InimCoverDialog = {
   el: null, id: null, hass: null,
   open(hass, id) {
+    if (this.el && this.id !== id) this.el.innerHTML = "";   // another shutter: no slide from the old one
     this.hass = hass; this.id = id;
     if (!this.el) {
       this.el = document.createElement("dialog");
@@ -335,6 +336,9 @@ const InimCoverDialog = {
       : !known ? t("Posizione sconosciuta") : pos <= 0 ? t("Chiusa") : pos >= 100 ? t("Aperta") : `${t("Aperta")} ${pos}%`;
     const positions = (st.attributes.positions || ((st.attributes.supported_features || 0) & 4 ? [0, 25, 50, 75, 100] : []));
     const cls = dir ? "mv" : known && pos > 0 ? "open" : "";
+    // the little window keeps its shade where it was, then slides it to the new position
+    const prevShade = this.el.querySelector(".win .shade")?.style.height;
+    const shadeH = `${known ? 100 - pos : 100}%`;
     this.el.innerHTML = `<style>
       dialog.inim-cdlg { border: none; border-radius: 20px; padding: 16px; width: min(92vw, 400px); box-sizing: border-box;
         background: var(--ha-dialog-surface-background, var(--mdc-theme-surface, var(--primary-background-color, #1c1c1c)));
@@ -342,10 +346,19 @@ const InimCoverDialog = {
         font-family: var(--ha-font-family-body, Roboto, sans-serif); }
       dialog.inim-cdlg::backdrop { background: rgba(0,0,0,.55); }
       .inim-cdlg .hd { display: flex; align-items: center; gap: 12px; }
-      .inim-cdlg .ic { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff;
-        background: color-mix(in srgb, var(--secondary-text-color, #999) 55%, transparent); --mdc-icon-size: 26px; }
-      .inim-cdlg .ic.open { background: var(--state-cover-open-color, #ff9800); }
-      .inim-cdlg .ic.mv { background: var(--primary-color, #03a9f4); }
+      /* a little window: sky behind the glass, the shade comes down from the top */
+      .inim-cdlg .win { display: block; position: relative; flex: none; width: 52px; height: 60px; border-radius: 8px; overflow: hidden;
+        border: 3px solid color-mix(in srgb, var(--primary-text-color, #fff) 70%, transparent);
+        background: linear-gradient(#8fd3ff, #d9f1ff); }
+      .inim-cdlg .win::after { content: ""; position: absolute; left: 50%; top: 0; bottom: 0; width: 2px; margin-left: -1px;
+        background: color-mix(in srgb, var(--primary-text-color, #fff) 45%, transparent); }
+      .inim-cdlg .shade { display: block; position: absolute; left: 0; right: 0; top: 0; z-index: 1; transition: height .55s linear;
+        background: repeating-linear-gradient(to bottom, #9aa3ad 0 5px, #7d8691 5px 6px); box-shadow: 0 2px 3px rgba(0,0,0,.35); }
+      .inim-cdlg .win.mv { border-color: var(--primary-color, #03a9f4); }
+      .inim-cdlg .arr { position: absolute; right: -6px; bottom: -6px; z-index: 2; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--primary-color, #03a9f4); color: #fff; --mdc-icon-size: 16px; animation: arr 1s ease-in-out infinite; }
+      @keyframes arr { 50% { transform: translateY(var(--ay, 3px)); } }
+      .inim-cdlg .wrapw { display: block; position: relative; flex: none; }
       .inim-cdlg .nm { font-size: 18px; font-weight: 600; }
       .inim-cdlg .sb { font-size: 13px; color: var(--secondary-text-color, #aaa); }
       .inim-cdlg .mv ~ div .sb, .inim-cdlg .sb.mv { color: var(--primary-color, #03a9f4); }
@@ -366,7 +379,8 @@ const InimCoverDialog = {
       .inim-cdlg .more { display: block; margin: 14px auto 0; font-size: 13px; color: var(--primary-color, #03a9f4); }
     </style>
     <div class="hd">
-      <span class="ic ${cls}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
+      <span class="wrapw"><span class="win ${cls}"><span class="shade" style="height:${prevShade || shadeH}"></span></span>
+        ${dir ? `<span class="arr" style="--ay:${dir > 0 ? "-3px" : "3px"}"><ha-icon icon="mdi:arrow-${dir > 0 ? "up" : "down"}"></ha-icon></span>` : ""}</span>
       <div class="tx"><div class="nm">${esc(st.attributes.friendly_name || this.id)}</div><div class="sb ${dir ? "mv" : ""}">${sub}</div></div>
       <button class="x" data-c="x" title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button>
     </div>
@@ -377,6 +391,8 @@ const InimCoverDialog = {
     </div>
     ${positions.length ? `<div class="row">${positions.map((p) => `<button class="pos ${known && !dir && pos === p ? "cur" : ""}" data-c="${p}">${p}%</button>`).join("")}</div>` : ""}
     <button class="more" data-c="more">${t("Altre impostazioni")}</button>`;
+    const sh = this.el.querySelector(".win .shade");
+    if (sh && prevShade && prevShade !== shadeH) requestAnimationFrame(() => requestAnimationFrame(() => { sh.style.height = shadeH; }));
   },
 };
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
