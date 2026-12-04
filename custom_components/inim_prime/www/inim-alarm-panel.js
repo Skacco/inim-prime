@@ -985,7 +985,9 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   // the star (top left, everywhere) that puts an item on the "Allarme" tab
+  // favourites are shared by everyone: only admins choose them
   _star(p, id) {
+    if (!this._hass.user?.is_admin) return "";
     const on = (p.favorites || []).includes(id);
     return `<span class="star ${on ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella Dashboard")}"><ha-icon icon="${on ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`;
   }
@@ -1013,7 +1015,7 @@ class InimAlarmPanel extends HTMLElement {
       const h = hold.has(o.entity);
       return `
         <button class="otile ${edit ? "" : "mini"} ${isOn ? "on" : ""} ${h && !edit ? "hold" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" ${edit || !h ? "data-toggle" : "data-holdtoggle"}="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}${mv(o.entity)}${edit ? `<span class="holdset ${h ? "on" : ""}" data-holdset="${esc(o.entity)}" title="${t("Pressione lunga")}"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon></span>` : ""}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
+          ${star(o.entity)}${mv(o.entity)}${edit && this._hass.user?.is_admin ? `<span class="holdset ${h ? "on" : ""}" data-holdset="${esc(o.entity)}" title="${t("Pressione lunga")}"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon></span>` : ""}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
           ${h && !edit ? `<ha-icon class="hicon" icon="mdi:gesture-tap-hold" title="${t("Tieni premuto")}"></ha-icon>` : ""}
           ${edit || this._busy.has(o.entity) || !st || st.state === "unavailable"
@@ -1045,11 +1047,11 @@ class InimAlarmPanel extends HTMLElement {
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
     if (!tiles && !shutters && !thermo && !graph && !cams) return "";
-    const reorderBtn = edit ? "" : `<div class="reorder-bar"><button class="small ${this._reorder ? "sel" : ""}" data-reorder>
+    const reorderBtn = edit || !this._hass.user?.is_admin ? "" : `<div class="reorder-bar"><button class="small ${this._reorder ? "sel" : ""}" data-reorder>
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
       ${reorderBtn}
-      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
+      ${edit && this._hass.user?.is_admin ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
         <ha-icon icon="mdi:gesture-tap-hold" class="h2"></ha-icon><span>${t("Manina: si comanda tenendo premuto (cancelli, porte)")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
@@ -1498,7 +1500,7 @@ class InimAlarmPanel extends HTMLElement {
     const admin = this._hass.user?.is_admin;
     return `<div class="layout">
       <div class="main">
-        <div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.")}</span></div>
+        ${admin ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.")}</span></div>` : ""}
         ${tiles ? `<div class="camgrid">${tiles}</div>` : `<div class="card muted">${t(admin ? "Nessuna telecamera abilitata: sceglile dall'elenco." : "Nessuna telecamera abilitata.")}</div>`}
         ${admin && on.size ? this._zoneCamsCard(p, [...on]) : ""}
       </div>
@@ -1596,7 +1598,7 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _climateTab(p) {
-    return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>
+    return `${this._hass.user?.is_admin ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>` : ""}
       <div class="tgrid">${this._thermoTiles(p, true)}</div>
       <h2 class="gh">${this._star(p, THERMO_GRAPH)}<span>${t("Ultime 24 ore")}</span></h2>
       <div class="slot" data-card="${THERMO_GRAPH}"></div>`;

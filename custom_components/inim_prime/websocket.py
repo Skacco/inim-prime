@@ -259,6 +259,7 @@ async def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> N
     vol.Required("entry_id"): str,
     vol.Required("entities"): [str],
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set_favorites(hass: HomeAssistant, connection, msg: dict) -> None:
     """Outputs and shutters shown on the main page of the sidebar panel (shared by all users)."""
@@ -344,6 +345,7 @@ async def ws_set_cameras(hass: HomeAssistant, connection, msg: dict) -> None:
     vol.Required("entry_id"): str,
     vol.Required("entities"): [str],
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set_hold(hass: HomeAssistant, connection, msg: dict) -> None:
     """Outputs that are switched with a long press, shared by all users."""
