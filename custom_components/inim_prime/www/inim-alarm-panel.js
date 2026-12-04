@@ -1036,12 +1036,10 @@ class InimAlarmPanel extends HTMLElement {
     const switcher = plans.length > 1 ? `<span class="playout">${L.map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     const ctrl = `${switcher}${!edit && admin ? `<button class="small pedit" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button>` : ""}`;
-    // with one big floor the controls sit above the small ones, so they take no row of their own
-    const inThumbs = layout === "main" && !edit;
     let body;
     if (layout === "main") {
       body = `<div class="planwrap pl-main" style="--pn:${plans.length - 1}"><div class="pmain">${box(plans[this._planIdx], this._planIdx, "big")}</div>
-        <div class="thumbs">${inThumbs ? `<div class="pctl">${ctrl}</div>` : ""}${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`;
+        <div class="thumbs">${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
@@ -1052,7 +1050,7 @@ class InimAlarmPanel extends HTMLElement {
       `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("") : "";
     const arrows = edit && plans.length > 1 ? `<span class="mvb" data-planact="left" title="${t("Sposta prima")}"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
       <span class="mvb" data-planact="right" title="${t("Sposta dopo")}"><ha-icon icon="mdi:chevron-right"></ha-icon></span>` : "";
-    const bar = inThumbs ? "" : `<div class="pbar"><div class="filters">${floors}${arrows}</div><span class="grow"></span>${ctrl}</div>`;
+    const bar = `<div class="pbar"><div class="filters">${floors}${arrows}</div><span class="grow"></span>${ctrl}</div>`;
     const tools = edit ? `
       <div class="card planedit">
         <div class="ptools">
@@ -1735,7 +1733,6 @@ const STYLE = `
   .pname { position: absolute; left: 6px; top: 6px; font-size: 11px; padding: 1px 7px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; }
   .pl-grid { display: grid; grid-template-columns: repeat(2, auto); gap: 10px; align-items: start; justify-content: center; }
   .pl-grid .plan { margin: 0; }
-  .pctl { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
   .pl-grid .plan img { max-height: calc((var(--ph, 600px) - 10px) / 2); }
   .pl-grid .pdot { width: 22px; height: 22px; }
   .pl-grid .pdot ha-icon { --mdc-icon-size: 13px; }
@@ -1743,12 +1740,14 @@ const STYLE = `
   @media (max-width: 700px) {
     .pl-main { flex-direction: column; align-items: stretch; }
     .thumbs { flex-direction: row; flex-wrap: wrap; }
-    .pctl { flex-basis: 100%; }
+    .pl-main .big .pdot, .pl-single .pdot, .pl-grid .pdot { width: 20px; height: 20px; border-width: 1.5px; }
+    .pl-main .big .pdot ha-icon, .pl-single .pdot ha-icon, .pl-grid .pdot ha-icon { --mdc-icon-size: 12px; }
+    .plab { font-size: 10px; }
     .thumbs .plan { flex: 1; }
     .thumbs .plan img { max-height: 110px; margin: 0 auto; }
     .pl-grid { grid-template-columns: 1fr; }
   }
-  .pbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pbar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: -6px 0 -8px; min-height: 32px; }
   .pbar .filters { align-items: center; }
   .playout { display: inline-flex; border: 1px solid var(--divider-color); border-radius: 8px; overflow: hidden; }
   .plb { width: 32px; height: 30px; display: grid; place-items: center; border: none; background: transparent; cursor: pointer; color: var(--secondary-text-color); }
