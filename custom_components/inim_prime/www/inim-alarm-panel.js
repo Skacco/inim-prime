@@ -169,13 +169,13 @@ const EN = {
   "Terminali": "Terminals",
   "Scegli con la stella, nelle schede <b>Uscite</b> e <b>Termostati</b>, cosa mostrare qui.": "Pick with the star, in the <b>Outputs</b> and <b>Thermostats</b> tabs, what to show here.",
   "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.": "Pick in the <b>Outputs</b> tab, with the star, which outputs and shutters to show here.",
-  "Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred outputs are also shown in the <b>Alarm</b> tab.",
-  "Mostra nella scheda Allarme": "Show in the Alarm tab",
+  "Le uscite con la stella compaiono anche nella <b>Dashboard</b>.": "Starred outputs are also shown on the <b>Dashboard</b>.",
+  "Mostra nella Dashboard": "Show on the Dashboard",
   "Riordina": "Reorder",
   "Fatto": "Done",
   "Ultime 24 ore": "Last 24 hours",
   "Temperature, ultime 24 ore": "Temperatures, last 24 hours",
-  "I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred thermostats are also shown in the <b>Alarm</b> tab.",
+  "I termostati con la stella compaiono anche nella <b>Dashboard</b>.": "Starred thermostats are also shown on the <b>Dashboard</b>.",
   "Terminali non a riposo": "Terminals not at rest",
   "Terminali sabotati": "Tampered terminals",
   "Nessun sabotaggio sui terminali": "No tampering on the terminals",
@@ -709,7 +709,7 @@ class InimAlarmPanel extends HTMLElement {
     // only tampering counts: an open zone (allarme/aperto) is normal
     const termBadge = (p.terminals || []).filter((t) => this._tampered(t)).length;
     const radioBadge = (p.radio || []).filter((r) => num(r.field) <= 2 || num(r.battery) <= 20).length;
-    const tabs = [{ id: "allarme", label: "Allarme", icon: "mdi:shield-home" }];
+    const tabs = [{ id: "allarme", label: "Dashboard", icon: "mdi:view-dashboard-outline" }];
     if ((p.zones || []).length) tabs.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
     if ((p.outputs || []).length || (p.shutters || []).length) tabs.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
     if ((p.thermostats || []).length) tabs.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
@@ -754,7 +754,7 @@ class InimAlarmPanel extends HTMLElement {
   // the star (top left, everywhere) that puts an item on the "Allarme" tab
   _star(p, id) {
     const on = (p.favorites || []).includes(id);
-    return `<span class="star ${on ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella scheda Allarme")}"><ha-icon icon="${on ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`;
+    return `<span class="star ${on ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella Dashboard")}"><ha-icon icon="${on ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`;
   }
 
   _outputsTab(p, edit) {
@@ -804,7 +804,7 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
       ${reorderBtn}
-      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>` : ""}
+      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
@@ -868,7 +868,7 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _climateTab(p) {
-    return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>
+    return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>
       <div class="tgrid">${this._thermoTiles(p, true)}</div>
       <h2 class="gh">${this._star(p, THERMO_GRAPH)}<span>${t("Ultime 24 ore")}</span></h2>
       <div class="slot" data-card="${THERMO_GRAPH}"></div>`;
