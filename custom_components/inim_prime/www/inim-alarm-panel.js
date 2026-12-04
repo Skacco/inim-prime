@@ -1197,7 +1197,7 @@ class InimAlarmPanel extends HTMLElement {
       `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("") : "";
     const arrows = edit && plans.length > 1 ? `<span class="mvb" data-planact="left" title="${t("Sposta prima")}"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
       <span class="mvb" data-planact="right" title="${t("Sposta dopo")}"><ha-icon icon="mdi:chevron-right"></ha-icon></span>` : "";
-    const bar = `<div class="pbar"><div class="filters">${floors}${arrows}</div><span class="grow"></span>${ctrl}</div>`;
+    const bar = `<div class="pbar"><div class="filters pfloors">${floors}${arrows}</div><span class="grow"></span>${ctrl}</div>`;
     const tools = edit ? `
       <div class="card planedit">
         <div class="ptools">
@@ -1640,11 +1640,13 @@ class InimAlarmPanel extends HTMLElement {
         bar.scrollLeft = this._tabsScroll = Math.max(0, sel.offsetLeft - 16);
       }
     }
-    const zf = root.querySelector(".zfilters");
-    if (zf) {
-      zf.scrollLeft = this._zfScroll || 0;
-      zf.addEventListener("scroll", () => { this._zfScroll = zf.scrollLeft; }, { passive: true });
-    }
+    // filter rows that scroll sideways on a phone keep their place across redraws
+    [[".zfilters", "_zfScroll"], [".pfloors", "_pfScroll"]].forEach(([sel, key]) => {
+      const row = root.querySelector(sel);
+      if (!row) return;
+      row.scrollLeft = this[key] || 0;
+      row.addEventListener("scroll", () => { this[key] = row.scrollLeft; }, { passive: true });
+    });
     const menu = root.querySelector("ha-menu-button");
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     root.querySelector("select.entry")?.addEventListener("change", (e) => {
@@ -2275,6 +2277,12 @@ const STYLE = `
     .zfilters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
     .zfilters::-webkit-scrollbar { display: none; }
     .zfilters .filter { flex: none; padding: 6px 10px; }
+    /* plan: layout buttons and Modifica on the first line, the floors on one sideways-scrolling line below */
+    .pbar .pfloors { order: 2; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+    .pbar .pfloors:empty { display: none; }
+    .pbar .pfloors::-webkit-scrollbar { display: none; }
+    .pbar .pfloors .filter, .pbar .pfloors .mvb { flex: none; }
+    .pbar .pfloors .filter { padding: 6px 10px; }
   }
   .filter { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--divider-color); background: transparent;
     color: var(--primary-text-color); font-size: 13px; }
