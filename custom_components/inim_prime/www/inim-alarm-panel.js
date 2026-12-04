@@ -1,0 +1,904 @@
+/*
+ * Inim Prime - sidebar panel "Allarme (prova)".
+ * A web component served by the integration and registered as a custom panel:
+ * the entities come from the inim_prime/dashboard_entities websocket command
+ * (found by unique id, so renamed entities keep working).
+ */
+const STATE = {
+  disarmed: { label: "Disinserito", color: "var(--inim-ok)", icon: "mdi:shield-off-outline" },
+  armed_away: { label: "Inserito totale", color: "var(--inim-armed)", icon: "mdi:shield-lock" },
+  armed_home: { label: "Inserito parziale", color: "var(--inim-partial)", icon: "mdi:shield-home" },
+  armed_night: { label: "Inserito notte", color: "var(--inim-partial)", icon: "mdi:shield-moon" },
+  armed_vacation: { label: "Inserito vacanza", color: "var(--inim-armed)", icon: "mdi:shield-airplane" },
+  armed_custom_bypass: { label: "Inserito con esclusioni", color: "var(--inim-partial)", icon: "mdi:shield-half-full" },
+  arming: { label: "In inserimento…", color: "var(--inim-partial)", icon: "mdi:shield-sync" },
+  pending: { label: "In attesa…", color: "var(--inim-partial)", icon: "mdi:shield-alert-outline" },
+  disarming: { label: "In disinserimento…", color: "var(--inim-partial)", icon: "mdi:shield-sync" },
+  triggered: { label: "ALLARME", color: "var(--inim-alarm)", icon: "mdi:bell-ring" },
+};
+const ACTIONS = [
+  { service: "alarm_arm_away", state: "armed_away", feature: 2, label: "Totale", icon: "mdi:shield-lock", color: "var(--inim-armed)" },
+  { service: "alarm_arm_home", state: "armed_home", feature: 1, label: "Parziale", icon: "mdi:shield-home", color: "var(--inim-partial)" },
+  { service: "alarm_arm_night", state: "armed_night", feature: 4, label: "Notte", icon: "mdi:shield-moon", color: "#7e88d6" },
+  { service: "alarm_arm_vacation", state: "armed_vacation", feature: 32, label: "Vacanza", icon: "mdi:shield-airplane", color: "#26a69a" },
+];
+const ARMING = {
+  disarmed: "Disinserita", arm_away: "Inserita totale", arm_stay: "Inserita parziale",
+  arm_instant: "Inserita istantanea",
+};
+const AREA_STATE = { ok: "Regolare", alarm: "Allarme", tamper: "Sabotaggio" };
+// panel log: icon, colour and "important" flag from the event text
+const EVENT_KINDS = [
+  [/sabot|manomiss/i, "mdi:shield-alert", "var(--inim-alarm)", true],
+  [/^fine allarme|ripristino/i, "mdi:check-circle-outline", "var(--inim-ok)", false],
+  [/allarme|panico|rapina|aggress/i, "mdi:bell-ring", "var(--inim-alarm)", true],
+  [/guasto|mancanza|batteria|rete|fusibile/i, "mdi:alert", "var(--inim-partial)", true],
+  [/disins/i, "mdi:shield-off-outline", "var(--inim-ok)", false],
+  [/ins\.|inserim|inserit/i, "mdi:shield-lock", "var(--inim-armed)", false],
+  [/esclus/i, "mdi:minus-circle-outline", "var(--secondary-text-color)", false],
+  [/timer/i, "mdi:timer-outline", "var(--primary-color)", false],
+  [/scenario/i, "mdi:palette-outline", "#7e88d6", false],
+];
+const eventKind = (type) => {
+  const k = EVENT_KINDS.find(([re]) => re.test(type || ""));
+  return k ? { icon: k[1], color: k[2], important: k[3] } : { icon: "mdi:information-outline", color: "var(--secondary-text-color)", important: false };
+};
+
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
+  ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+class InimAlarmPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._roles = null;
+    this._sig = "";
+    this._entry = 0;
+    this._pending = null;   // {service} waiting for the code
+    this._code = "";
+    this._error = "";
+    this._tab = "allarme";
+    this._zoneFilter = "all";
+    this._evFilter = "all";
+    this._cards = new Map();   // Lovelace cards reused across renders (radio, terminali)
+    this._busy = new Map();    // entity_id -> {at, lu, what}: command sent, waiting for the new state
+    try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (!this._roles && !this._loading) this._load();
+    this._maybeRender();
+    this._cards.forEach((card) => { card.hass = hass; });
+  }
+  connectedCallback() {
+    this._tick = setInterval(() => { this._sig = ""; this._maybeRender(); }, 60000);
+    // wall tablet: back to the "Allarme" tab after 2 minutes without touches
+    this._lastTouch = Date.now();
+    this._onTouch = () => { this._lastTouch = Date.now(); };
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach((t) => this.addEventListener(t, this._onTouch, { passive: true }));
+    this._idle = setInterval(() => {
+      if (this._tab !== "allarme" && !this._pending && Date.now() - this._lastTouch > 120000) {
+        this._tab = "allarme";
+        this._sig = ""; this._maybeRender();
+        this.shadowRoot.querySelector(".content")?.scrollIntoView({ block: "start" });
+      }
+    }, 15000);
+  }
+  disconnectedCallback() {
+    clearInterval(this._tick);
+    clearInterval(this._idle);
+    ["pointerdown", "keydown", "wheel", "touchstart"].forEach((t) => this.removeEventListener(t, this._onTouch));
+  }
+
+  // " da 5 min" / " dalle 07:12" / " dal 02/12": since the zone's last change
+  _changed(id) {
+    const ts = this._s(id)?.last_changed;
+    if (!ts) return "";
+    const d = new Date(ts), min = (Date.now() - d.getTime()) / 60000;
+    if (Number.isNaN(min) || min < 0) return "";
+    if (min < 60) return ` da ${Math.max(1, Math.floor(min))} min`;
+    if (min < 1440) return ` dalle ${d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}`;
+    return ` dal ${d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" })}`;
+  }
+
+  _ago(ts) {
+    const min = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
+    if (Number.isNaN(min)) return "";
+    if (min < 1) return "meno di un minuto";
+    if (min < 60) return `${min} min`;
+    if (min < 1440) return `${Math.floor(min / 60)} h`;
+    const d = Math.floor(min / 1440);
+    return d === 1 ? "1 giorno" : `${d} giorni`;
+  }
+
+  set narrow(v) { this._narrow = v; this._sig = ""; this._maybeRender(); }
+  set panel(v) { this._panel = v; }
+  set route(v) { this._route = v; }
+
+  async _load() {
+    this._loading = true;
+    // ha-card and our cards (inim-zone-gauge, inim-radio-card) for the Radio and Terminali tabs
+    try { if (window.loadCardHelpers) await window.loadCardHelpers(); } catch (e) { /* optional */ }
+    try { await import("/inim_prime/inim-zone-gauge.js"); } catch (e) { /* optional */ }
+    try {
+      const res = await this._hass.connection.sendMessagePromise({ type: "inim_prime/dashboard_entities" });
+      this._roles = res.panels || [];
+    } catch (e) {
+      this._roles = [];
+      this._error = "Impossibile leggere le entità dell'integrazione.";
+    }
+    this._loading = false;
+    this._sig = "";
+    this._maybeRender();
+  }
+
+  get _p() { return (this._roles || [])[this._entry]; }
+
+  _ids() {
+    const p = this._p;
+    if (!p) return [];
+    const ids = [...Object.values(p.panel || {}), ...(p.faults || [])];
+    (p.partitions || []).forEach((a) => ids.push(a.state, a.arming, a.alarm_memory));
+    (p.zones || []).forEach((z) => ids.push(z.state, z.bypass, z.alarm_memory));
+    if (this._tab === "allarme" || this._tab === "uscite") {
+      (p.outputs || []).forEach((o) => ids.push(o.entity));
+      (p.shutters || []).forEach((o) => ids.push(o.entity));
+    }
+    if (this._tab === "clima") (p.thermostats || []).forEach((t) => ids.push(t.entity));
+    (p.terminals || []).forEach((t) => ids.push(t.resistance));
+    (p.radio || []).forEach((r) => ids.push(r.field, r.battery));
+    return ids.filter(Boolean);
+  }
+
+  _maybeRender() {
+    if (!this._hass) return;
+    const st = this._hass.states;
+    this._busy.forEach((b, id) => {
+      if (st[id]?.last_updated !== b.lu) this._busy.delete(id);          // the panel answered
+      else if (Date.now() - b.at > 10000) {                               // no answer
+        this._busy.delete(id);
+        this._toast(`Nessuna risposta dalla centrale: ${b.what}`);
+      }
+    });
+    const sig = [
+      this._roles ? this._roles.length : -1, this._entry, this._narrow, this._pending?.service, this._tab, this._zoneFilter, this._evFilter,
+      this._code.length, this._error, Math.floor(Date.now() / 60000), this._overlayHidden, [...this._busy.keys()].join(","), (this._p?.favorites || []).join(","),
+      ...this._ids().map((id) => `${id}=${st[id]?.last_updated}`),
+    ].join("|");
+    if (sig === this._sig) return;
+    this._sig = sig;
+    this._render();
+  }
+
+  _s(id) { return id ? this._hass.states[id] : undefined; }
+  _name(id, fallback) {
+    const s = this._s(id);
+    return (s?.attributes.friendly_name || fallback || id || "").trim();
+  }
+  _zoneName(z) {
+    // "Zone INGRESSO" / "INGRESSO" -> "INGRESSO"
+    return this._name(z.state).replace(/^Zon[ae]\s+/i, "");
+  }
+
+  _render() {
+    const root = this.shadowRoot;
+    const p = this._p;
+    const css = `<style>${STYLE}</style>`;
+    const head = `
+      <div class="toolbar">
+        <ha-menu-button></ha-menu-button>
+        <div class="title">Allarme</div>
+        ${(this._roles || []).length > 1 ? `<select class="entry">${this._roles.map((r, i) =>
+          `<option value="${i}" ${i === this._entry ? "selected" : ""}>${esc(r.title)}</option>`).join("")}</select>` : ""}
+      </div>
+      ${p ? `<div class="tabs">${this._tabs(p).map((t) => `
+        <button class="tab ${t.id === this._tab ? "sel" : ""}" data-tab="${t.id}">
+          <ha-icon icon="${t.icon}"></ha-icon><span>${t.label}</span>${t.badge ? `<b class="badge ${t.badgeCls || ""}">${t.badge}</b>` : ""}</button>`).join("")}</div>` : ""}`;
+    if (!this._roles) {
+      root.innerHTML = `${css}${head}<div class="content"><div class="muted">Caricamento…</div></div>`;
+      this._wire();
+      return;
+    }
+    if (!p) {
+      root.innerHTML = `${css}${head}<div class="content"><div class="card">${esc(this._error || "Nessuna centrale Inim configurata.")}</div></div>`;
+      this._wire();
+      return;
+    }
+    if (!this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
+    if (this._tab !== "allarme") {
+      const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p),
+        radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
+      root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${body}</div>${this._overlay(p)}`;
+      this._placeCards();
+      this._wire();
+      return;
+    }
+    const panelId = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const ap = this._s(panelId);
+    const info = STATE[ap?.state] || { label: ap ? ap.state : "Non disponibile", color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
+    const zones = p.zones || [];
+    const open = zones.filter((z) => this._s(z.state)?.state === "on");
+    const bypassed = zones.filter((z) => this._s(z.bypass)?.state === "on");
+    const memories = zones.filter((z) => this._s(z.alarm_memory)?.state === "on");
+    const faults = (p.faults || []).filter((f) => this._s(f)?.state === "on");
+    const summary = [
+      open.length && `${open.length} ${open.length === 1 ? "zona aperta" : "zone aperte"}`,
+      bypassed.length && `${bypassed.length} ${bypassed.length === 1 ? "esclusa" : "escluse"}`,
+      memories.length && `${memories.length} ${memories.length === 1 ? "memoria" : "memorie"}`,
+      faults.length && `${faults.length} ${faults.length === 1 ? "guasto" : "guasti"}`,
+    ].filter(Boolean).join(" · ") || "Tutto regolare";
+
+    const feat = ap?.attributes.supported_features || 0;
+    const armed = ap && ap.state !== "disarmed";
+    const actions = ACTIONS.filter((a) => feat & a.feature);
+    // disarmed: the arming modes; armed: the active mode (filled) and "Disinserisci"
+    const active = ACTIONS.find((a) => a.state === ap?.state);
+    const buttons = armed ? `
+      <div class="actions">
+        ${active ? `<div class="act on" style="--b:${active.color}"><ha-icon icon="${active.icon}"></ha-icon><span>${active.label}</span></div>` : ""}
+        <button class="act disarm" style="--b:var(--inim-ok)" data-service="alarm_disarm">
+          <ha-icon icon="mdi:shield-off-outline"></ha-icon><span>Disinserisci</span></button>
+      </div>` : `
+      <div class="actions">
+        ${actions.map((a) => `
+          <button class="act" style="--b:${a.color}" data-service="${a.service}">
+            <ha-icon icon="${a.icon}"></ha-icon><span>${a.label}</span></button>`).join("")}
+      </div>`;
+    // "da 2 h · Home Assistant": since the last change, and who armed/disarmed (panel log)
+    const lastArm = (this._s(p.panel.log_events)?.attributes.events || []).find((e) => /ins/i.test(e.type || ""));
+    let who = lastArm ? (lastArm.location || lastArm.agent || "") : "";
+    if (/home assistant/i.test(who)) {
+      // the HA user who armed/disarmed: the context of the alarm panel's last change -> person
+      const userId = [p.panel.alarm_panel_pin, p.panel.alarm_panel]
+        .map((id) => this._s(id)?.context?.user_id).find(Boolean);
+      const person = userId && Object.values(this._hass.states)
+        .find((e) => e.entity_id.startsWith("person.") && e.attributes.user_id === userId);
+      const name = person?.attributes.friendly_name
+        || (userId && this._hass.user?.id === userId ? this._hass.user.name : "");
+      if (name) who = `${name} (Home Assistant)`;
+    }
+    const since = ap?.last_changed ? this._ago(ap.last_changed) : "";
+    const sinceLine = [since && `da ${since}`, who].filter(Boolean).join(" · ");
+
+    const keypad = this._pending ? `
+      <div class="keypad card">
+        <div class="kp-title">Codice per ${esc(this._pending.label)}</div>
+        <div class="kp-code">${"●".repeat(this._code.length) || "&nbsp;"}</div>
+        <div class="kp-grid">
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="key" data-key="${n}">${n}</button>`).join("")}
+          <button class="key muted" data-key="cancel">Annulla</button>
+          <button class="key" data-key="0">0</button>
+          <button class="key ok" data-key="ok">OK</button>
+        </div>
+      </div>` : "";
+
+    const areas = (p.partitions || []).map((a) => {
+      const st = this._s(a.state)?.state;
+      const arm = this._s(a.arming)?.state;
+      const mem = this._s(a.alarm_memory)?.state === "on";
+      const cls = st === "alarm" || st === "tamper" ? "alarm" : arm && arm !== "disarmed" ? "armed" : "ok";
+      return `
+        <div class="area ${cls}" data-more="${esc(a.arming || a.state)}">
+          <div class="area-name">${esc(a.name || this._name(a.state))}</div>
+          <div class="area-arm">${esc(ARMING[arm] || arm || "—")}${st && st !== "ok" ? ` · <b>${esc(AREA_STATE[st] || st)}</b>` : ""}${mem ? ` · <b>memoria</b>` : ""}</div>
+          ${mem && a.reset_memory ? `<button class="small" data-press="${esc(a.reset_memory)}">Cancella memoria</button>` : ""}
+        </div>`;
+    }).join("");
+
+    const chips = (list, cls, icon) => list.map((z) =>
+      `<button class="chip ${cls}" data-more="${esc(z.state)}"><ha-icon icon="${icon}"></ha-icon>${esc(this._zoneName(z))}</button>`).join("");
+
+    const allEvents = this._s(p.panel.log_events)?.attributes.events || [];
+    const events = allEvents.filter((e) => this._evFilter === "all" || eventKind(e.type).important).slice(0, this._narrow ? 8 : 20);
+    const volt = parseFloat(this._s(p.panel.supply_voltage)?.state);
+    const scen = this._s(p.panel.active_scenario)?.state;
+    const okv = (id) => { const v = this._s(id)?.state; return v && v !== "unavailable" && v !== "unknown" ? v : null; };
+    const gsmOp = okv(p.panel.gsm_operator), gsmSig = okv(p.panel.gsm_signal);
+    const gsmline = gsmOp || gsmSig ? `<span class="${gsmSig !== null && Number(gsmSig) < 30 ? "warnv" : ""}" data-more="${esc(p.panel.gsm_signal || p.panel.gsm_operator)}">GSM${gsmOp ? ` ${esc(gsmOp)}` : ""}${gsmSig !== null ? ` ${esc(Math.round(Number(gsmSig)))}%` : ""}</span>` : "";
+    const sysline = [
+      // "PR120" -> "Prime120" (the panel reports its short code)
+      esc([p.model && p.model.replace(/^PR(\d)/, "Prime$1"), p.firmware && `firmware ${p.firmware}`].filter(Boolean).join(" · ")),
+      Number.isNaN(volt) ? "" : `<span class="${volt < 12.5 ? "warnv" : ""}" data-more="${esc(p.panel.supply_voltage)}">${volt.toFixed(1).replace(".", ",")} V</span>`,
+      scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">Scenario: ${esc(scen)}</span>` : "",
+      gsmline,
+    ].filter(Boolean).join(" · ");
+    // only the lists with something in them get a card; the empty ones share one green line
+    const box = (title, icon, n, body, extra = "") => `
+          <div class="card">
+            <h3><ha-icon icon="${icon}"></ha-icon>${title} <span class="n">${n}</span></h3>
+            <div class="chips">${body}</div>${extra}
+          </div>`;
+    const boxes = [];
+    const empty = [];
+    if (open.length) boxes.push(box("Zone aperte", "mdi:door-open", open.length, chips(open, "red", "mdi:alert-circle")));
+    else empty.push("nessuna zona aperta");
+    if (memories.length) boxes.push(box("Memorie di allarme", "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
+      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">Cancella tutte le memorie</button>` : ""));
+    else empty.push("nessuna memoria");
+    if (bypassed.length) boxes.push(box("Zone escluse", "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
+      p.panel.reset_bypasses ? `<button class="small" data-press="${esc(p.panel.reset_bypasses)}">Includi tutte</button>` : ""));
+    else empty.push("nessuna esclusione");
+    if (faults.length) boxes.push(box("Guasti", "mdi:alert-outline", faults.length,
+      faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join("")));
+    else empty.push("nessun guasto");
+    const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
+    const outputs = (p.outputs || []).length || (p.shutters || []).length
+      ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.</span></div>`)
+      : "";
+    const fmt = (t) => {
+      const d = new Date(t);
+      return isNaN(d) ? "" : d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    };
+
+    root.innerHTML = `${css}${head}
+      <div class="content ${this._narrow ? "narrow" : ""}">
+       <div class="layout">
+        <div class="main">
+        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""}" style="--c:${info.color}">
+          <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
+          <div class="hero-text">
+            <div class="state">${esc(info.label)}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
+            <div class="summary">${esc(summary)}</div>
+            ${sysline ? `<div class="model">${sysline}</div>` : ""}
+          </div>
+          ${keypad ? "" : buttons}
+        </div>
+        ${this._error ? `<div class="card err">${esc(this._error)}</div>` : ""}
+        ${keypad}
+
+        ${areas ? `<h2>Aree</h2><div class="areas">${areas}</div>` : ""}
+
+        ${okline}
+        ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
+        ${outputs}
+        </div>
+
+        ${allEvents.length ? `
+          <div class="card side">
+            <h3><ha-icon icon="mdi:format-list-bulleted"></ha-icon><span data-more="${esc(p.panel.log_events)}">Ultimi eventi</span>
+              <span class="evf">
+                <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">Tutti</button>
+                <button class="evbtn ${this._evFilter === "alarm" ? "sel" : ""}" data-evf="alarm">Allarmi</button>
+              </span></h3>
+            <div class="events">${events.map((e) => {
+              const k = eventKind(e.type);
+              return `
+              <div class="ev ${k.important ? "imp" : ""}" style="--k:${k.color}"><ha-icon icon="${k.icon}"></ha-icon>
+                <span class="t">${esc(fmt(e.timestamp))}</span>
+                <span class="w">${esc(e.type)}</span>
+                <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
+            }).join("") || `<div class="muted">Nessun allarme, sabotaggio o guasto nel registro</div>`}
+            </div>
+          </div>` : ""}
+       </div>
+      </div>${this._overlay(p)}`;
+    this._wire();
+  }
+
+  // full screen while the panel is in alarm: the zone that triggered it and a big "Disinserisci"
+  _overlay(p) {
+    const id = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const ap = this._s(id);
+    if (ap?.state !== "triggered") { this._overlayHidden = false; return ""; }
+    if (this._overlayHidden) return "";
+    const ev = (this._s(p.panel.log_events)?.attributes.events || [])
+      .find((e) => /allarme|sabot|panico|rapina/i.test(e.type || "") && !/^fine|ripristino/i.test(e.type || ""));
+    const what = ev ? ev.type : "";
+    const keypad = this._pending ? `
+        <div class="ov-code">${"●".repeat(this._code.length) || "&nbsp;"}</div>
+        <div class="kp-grid">
+          ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="key" data-key="${n}">${n}</button>`).join("")}
+          <button class="key muted" data-key="cancel">Annulla</button>
+          <button class="key" data-key="0">0</button>
+          <button class="key ok" data-key="ok">OK</button>
+        </div>` : `
+        <button class="ov-disarm" data-service="alarm_disarm"><ha-icon icon="mdi:shield-off-outline"></ha-icon>Disinserisci</button>`;
+    return `
+      <div class="overlay">
+        <div class="ov-ring"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
+        <div class="ov-title">ALLARME</div>
+        ${what ? `<div class="ov-what">${esc(what)}</div>` : ""}
+        ${keypad}
+        <button class="ov-hide" data-ovhide="1">Nascondi</button>
+      </div>`;
+  }
+
+
+  _tabs(p) {
+    const on = (id) => this._s(id)?.state === "on";
+    const num = (id) => parseFloat(this._s(id)?.state);
+    // badges: what needs a look (memories, bypassed zones, terminals not at rest, weak radio devices)
+    const zoneBadge = (p.zones || []).filter((z) => on(z.alarm_memory) || on(z.bypass)).length;
+    const termBadge = (p.terminals || []).filter((t) => {
+      const st = this._s(t.resistance)?.attributes.stato;
+      return st && st !== "riposo";
+    }).length;
+    const radioBadge = (p.radio || []).filter((r) => num(r.field) <= 2 || num(r.battery) <= 20).length;
+    const t = [{ id: "allarme", label: "Allarme", icon: "mdi:shield-home" }];
+    if ((p.zones || []).length) t.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
+    if ((p.outputs || []).length || (p.shutters || []).length) t.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
+    if ((p.thermostats || []).length) t.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
+    if ((p.radio || []).length) t.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
+    if ((p.terminals || []).length) t.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
+    return t;
+  }
+
+  _zonesTab(p) {
+    const zones = p.zones || [];
+    const on = (id) => this._s(id)?.state === "on";
+    const groups = {
+      all: ["Tutte", zones],
+      open: ["Aperte", zones.filter((z) => on(z.state))],
+      bypass: ["Escluse", zones.filter((z) => on(z.bypass))],
+      memory: ["Memorie", zones.filter((z) => on(z.alarm_memory))],
+      recent: ["Recenti", zones.slice().sort((a, b) =>
+        new Date(this._s(b.state)?.last_changed || 0) - new Date(this._s(a.state)?.last_changed || 0)).slice(0, 12)],
+    };
+    const list = groups[this._zoneFilter][1];
+    const rows = list.map((z) => {
+      const open = on(z.state), byp = on(z.bypass), mem = on(z.alarm_memory);
+      const cls = byp ? "grey" : open ? "red" : "ok";
+      return `
+        <div class="zrow ${cls}" data-more="${esc(z.state)}">
+          <ha-icon icon="${byp ? "mdi:minus-circle-outline" : open ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon>
+          <div class="zmain">
+            <div class="zname">${esc(this._zoneName(z))}</div>
+            <div class="zsub">${byp ? "Esclusa" : open ? "Aperta" : "Chiusa"}${this._changed(z.state)}${mem ? ` · <b class="memo">memoria</b>` : ""}</div>
+          </div>
+          ${!z.bypass ? "" : this._busy.has(z.bypass)
+            ? `<button class="pill busy" disabled><span class="spin"></span>Invio…</button>`
+            : `<button class="pill ${byp ? "on" : ""}" data-toggle="${esc(z.bypass)}" data-what="${byp ? "includi" : "escludi"} ${esc(this._zoneName(z))}">${byp ? "Includi" : "Escludi"}</button>`}
+        </div>`;
+    }).join("");
+    return `
+      <div class="filters">${Object.entries(groups).map(([k, [label, items]]) => `
+        <button class="filter ${k === this._zoneFilter ? "sel" : ""}" data-filter="${k}">${label} <span>${items.length}</span></button>`).join("")}</div>
+      <div class="zlist">${rows || `<div class="card muted">Nessuna zona</div>`}</div>`;
+  }
+
+  _outputsTab(p, edit) {
+    const fav = new Set(p.favorites || []);
+    const star = (id) => edit
+      ? `<span class="star ${fav.has(id) ? "on" : ""}" data-fav="${esc(id)}" title="Mostra nella scheda Allarme"><ha-icon icon="${fav.has(id) ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`
+      : "";
+    const outs = (p.outputs || []).filter((o) => edit || fav.has(o.entity))
+      .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"));
+    const tiles = outs.map((o) => {
+      const st = this._s(o.entity);
+      const isOn = st?.state === "on";
+      const light = o.entity.startsWith("light.");
+      return `
+        <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${isOn ? "spegni" : "accendi"} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
+          ${star(o.entity)}<ha-icon icon="${light ? (isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline") : (isOn ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline")}"></ha-icon>
+          <span class="oname">${esc(o.name || this._name(o.entity))}</span>
+          <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>Invio…` : !st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento"}</span>
+        </button>`;
+    }).join("");
+    const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).map((c) => {
+      const st = this._s(c.entity);
+      const pos = st?.attributes.current_position;
+      const label = { open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "";
+      return `
+        <div class="srow">
+          ${star(c.entity)}
+          <div class="zmain" data-more="${esc(c.entity)}">
+            <div class="zname">${esc(c.name || this._name(c.entity))}</div>
+            <div class="zsub">${esc(label)}${pos !== undefined && pos !== null ? ` · ${pos}%` : ""}</div>
+          </div>
+          <div class="sbtns">
+            <button class="round" data-cover="open_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
+            <button class="round" data-cover="stop_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:stop"></ha-icon></button>
+            <button class="round" data-cover="close_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+          </div>
+        </div>`;
+    }).join("");
+    if (!tiles && !shutters) return "";
+    return `
+      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.</span></div>` : ""}
+      ${tiles ? `<h2>Uscite</h2><div class="ogrid">${tiles}</div>` : ""}
+      ${shutters ? `<h2>Tapparelle</h2><div class="zlist">${shutters}</div>` : ""}`;
+  }
+
+  _climateTab(p) {
+    const tiles = (p.thermostats || []).map((t) => {
+      const st = this._s(t.entity);
+      const v = st ? parseFloat(st.state) : NaN;
+      return `
+        <div class="ttile" data-more="${esc(t.entity)}">
+          <div class="tname">${esc(t.name || this._name(t.entity))}</div>
+          <div class="tval">${Number.isNaN(v) ? "—" : v.toFixed(1)}<span>°C</span></div>
+        </div>`;
+    }).join("");
+    return `<div class="tgrid">${tiles}</div>`;
+  }
+
+  _cardsTab(p, kind) {
+    const items = kind === "radio" ? (p.radio || []) : (p.terminals || []);
+    let intro = "";
+    if (kind === "terminali") {
+      const bad = items.filter((t) => {
+        const a = this._s(t.resistance)?.attributes || {};
+        return a.stato && a.stato !== "riposo";
+      });
+      intro = `<div class="card ${bad.length ? "" : "okbox"}">${bad.length
+        ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>Terminali non a riposo <span class="n">${bad.length}</span></h3>
+           <div class="chips">${bad.map((t) => `<button class="chip red" data-more="${esc(t.resistance)}"><ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this._name(t.resistance).replace(/^Terminali\s+/, ""))} · ${esc(this._s(t.resistance).attributes.stato)}</button>`).join("")}</div>`
+        : `<ha-icon icon="mdi:check-circle"></ha-icon> Tutti i terminali a riposo`}</div>`;
+    }
+    const slots = items.map((it) => {
+      const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
+      return `<div class="slot" data-card="${esc(key)}"></div>`;
+    }).join("");
+    return `${intro}<div class="cgrid ${kind}">${slots}</div>`;
+  }
+
+  _placeCards() {
+    const p = this._p;
+    this.shadowRoot.querySelectorAll(".slot[data-card]").forEach((slot) => {
+      const key = slot.dataset.card;
+      let card = this._cards.get(key);
+      if (!card) {
+        const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
+        const tag = kind === "radio" ? "inim-radio-card" : "inim-zone-gauge";
+        if (!customElements.get(tag)) { slot.innerHTML = `<div class="card muted">Card non disponibile</div>`; return; }
+        card = document.createElement(tag);
+        if (kind === "radio") {
+          const r = (p.radio || []).find((x) => x.field === id) || {};
+          card.setConfig({ field: id, battery: r.battery, name: r.name });
+        } else {
+          card.setConfig({ entity: id, compact: true });
+        }
+        this._cards.set(key, card);
+      }
+      card.hass = this._hass;
+      slot.appendChild(card);
+    });
+  }
+
+  _wire() {
+    const root = this.shadowRoot;
+    const menu = root.querySelector("ha-menu-button");
+    if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
+    root.querySelector("select.entry")?.addEventListener("change", (e) => {
+      this._entry = Number(e.target.value); this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", (e) => {
+      if (e.target.closest("[data-press]")) return;
+      const id = el.dataset.more;
+      if (id) this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
+    }));
+    root.querySelectorAll("[data-press]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._hass.callService("button", "press", { entity_id: el.dataset.press });
+    }));
+    root.querySelectorAll("button.act").forEach((el) => el.addEventListener("click", () => this._action(el.dataset.service)));
+    root.querySelectorAll("button.key").forEach((el) => el.addEventListener("click", () => this._key(el.dataset.key)));
+    root.querySelectorAll("button.tab").forEach((el) => el.addEventListener("click", () => {
+      this._tab = el.dataset.tab;
+      try { localStorage.setItem("inim-panel-tab", this._tab); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+      this.shadowRoot.querySelector(".tabs .sel")?.scrollIntoView({ inline: "nearest", block: "nearest" });
+    }));
+    root.querySelector(".ov-disarm")?.addEventListener("click", () => this._action("alarm_disarm"));
+    root.querySelector("[data-ovhide]")?.addEventListener("click", () => { this._overlayHidden = true; this._sig = ""; this._maybeRender(); });
+    root.querySelectorAll("[data-evf]").forEach((el) => el.addEventListener("click", () => {
+      this._evFilter = el.dataset.evf; this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("button.filter").forEach((el) => el.addEventListener("click", () => {
+      this._zoneFilter = el.dataset.filter; this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-toggle]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._send(el.dataset.toggle, el.dataset.what || "", "homeassistant", "toggle");
+    }));
+    root.querySelectorAll("[data-fav]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._toggleFavorite(el.dataset.fav);
+    }));
+    root.querySelectorAll("[data-cover]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._hass.callService("cover", el.dataset.cover, { entity_id: el.dataset.id });
+    }));
+  }
+
+  async _send(id, what, domain, service) {
+    this._busy.set(id, { at: Date.now(), lu: this._hass.states[id]?.last_updated, what });
+    this._sig = ""; this._maybeRender();
+    this._toast(`Comando inviato: ${what}`);
+    setTimeout(() => { this._sig = ""; this._maybeRender(); }, 10500);
+    try {
+      await this._hass.callService(domain, service, { entity_id: id });
+    } catch (err) {
+      this._busy.delete(id);
+      this._toast(`Comando non riuscito: ${err?.message || what}`);
+      this._sig = ""; this._maybeRender();
+    }
+  }
+
+  async _toggleFavorite(id) {
+    const p = this._p;
+    const list = new Set(p.favorites || []);
+    if (list.has(id)) list.delete(id); else list.add(id);
+    p.favorites = [...list];
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_favorites", entry_id: p.entry_id, entities: p.favorites });
+    } catch (err) {
+      this._toast(`Preferiti non salvati: ${err?.message || "errore"}`);
+    }
+  }
+
+  _toast(message) {
+    this.dispatchEvent(new CustomEvent("hass-notification", { detail: { message }, bubbles: true, composed: true }));
+  }
+
+  _action(service) {
+    const p = this._p;
+    const id = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const ap = this._s(id);
+    if (!ap) return;
+    const needs = ap.attributes.code_format && (service === "alarm_disarm" || ap.attributes.code_arm_required);
+    const label = service === "alarm_disarm" ? "disinserire" : "inserire";
+    if (needs) {
+      this._pending = { service, label, id };
+      this._code = "";
+      this._sig = "";
+      this._maybeRender();
+      return;
+    }
+    this._call(service, id);
+  }
+
+  _key(k) {
+    if (k === "cancel") { this._pending = null; this._code = ""; }
+    else if (k === "ok") {
+      const { service, id } = this._pending;
+      const code = this._code;
+      this._pending = null; this._code = "";
+      this._call(service, id, code);
+    } else if (this._code.length < 8) this._code += k;
+    this._sig = "";
+    this._maybeRender();
+  }
+
+  async _call(service, id, code) {
+    this._error = "";
+    try {
+      await this._hass.callService("alarm_control_panel", service, { entity_id: id, ...(code ? { code } : {}) });
+    } catch (e) {
+      this._error = e?.message || "Comando non riuscito";
+    }
+    this._sig = "";
+    this._maybeRender();
+  }
+}
+
+const STYLE = `
+  :host {
+    --inim-ok: var(--success-color, #43a047);
+    --inim-armed: var(--error-color, #db4437);
+    --inim-partial: var(--warning-color, #ffa600);
+    --inim-alarm: #e53935;
+    --inim-card: var(--ha-card-background, var(--card-background-color, rgba(127,127,127,.08)));
+    --inim-hover: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
+    display: block; min-height: 100vh;
+    background: var(--primary-background-color);
+    color: var(--primary-text-color);
+    font-family: var(--paper-font-body1_-_font-family, inherit);
+  }
+  .toolbar { display: flex; align-items: center; height: var(--header-height, 56px);
+    padding: 0 12px; gap: 8px; background: var(--app-header-background-color, var(--primary-color));
+    color: var(--app-header-text-color, #fff); position: sticky; top: 0; z-index: 2; }
+  .title { font-size: 20px; flex: 1; }
+  select.entry { background: transparent; color: inherit; border: 1px solid currentColor; border-radius: 8px; padding: 4px 8px; }
+  .content { max-width: none; margin: 0; padding: 16px 24px; display: flex; flex-direction: column; gap: 16px; }
+  .card { background: var(--inim-card); border-radius: var(--ha-card-border-radius, 12px);
+    box-shadow: var(--ha-card-box-shadow, none); border: 1px solid var(--divider-color, transparent); padding: 16px; }
+  .muted { color: var(--secondary-text-color); }
+  .err { color: var(--error-color); }
+  h2 { margin: 4px 0 -6px; font-size: 16px; font-weight: 500; color: var(--secondary-text-color); text-transform: uppercase; letter-spacing: .05em; }
+  h3 { margin: 0 0 12px; font-size: 16px; font-weight: 500; display: flex; align-items: center; gap: 8px; cursor: default; }
+  h3 ha-icon { --mdc-icon-size: 20px; color: var(--secondary-text-color); }
+  h3 .n { margin-left: auto; font-size: 13px; background: var(--secondary-background-color); border-radius: 10px; padding: 1px 8px; }
+
+  .hero { display: flex; align-items: center; gap: 24px; padding: 20px 24px; flex-wrap: wrap;
+    background: linear-gradient(135deg, color-mix(in srgb, var(--c) 22%, transparent), transparent), var(--inim-card); }
+  .hero-text { flex: 1 1 260px; min-width: 0; }
+  .since { font-size: 14px; font-weight: 400; color: var(--secondary-text-color); margin-left: 6px; white-space: nowrap; }
+  .ring { position: relative; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; flex: none; cursor: pointer;
+    background: color-mix(in srgb, var(--c) 18%, transparent); border: 3px solid var(--c); color: var(--c); }
+  .ring ha-icon { --mdc-icon-size: 52px; }
+  .state { font-size: 30px; font-weight: 600; color: var(--c); }
+  .summary { margin-top: 4px; color: var(--secondary-text-color); font-size: 15px; }
+  .model { margin-top: 6px; font-size: 12px; color: var(--secondary-text-color); opacity: .8; letter-spacing: .02em; }
+  .blink .ring { animation: pulse 1s infinite; }
+  .arming .ring::after { content: ""; position: absolute; inset: -8px; border-radius: 50%; border: 3px solid transparent;
+    border-top-color: var(--c); border-right-color: var(--c); animation: spin 1.2s linear infinite; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--inim-alarm) 25%, transparent); } }
+
+  .actions { display: flex; gap: 10px; flex: none; flex-wrap: wrap; }
+  button { font: inherit; cursor: pointer; }
+  .act { --b: var(--inim-armed); box-sizing: border-box; width: 96px; height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; padding: 8px 4px; border-radius: 16px; font-size: 14px; font-weight: 500; color: var(--primary-text-color);
+    background: color-mix(in srgb, var(--b) 14%, transparent); border: 1px solid color-mix(in srgb, var(--b) 40%, transparent);
+    transition: transform .1s, background .15s; }
+  .act:not(:disabled):active { transform: scale(.96); }
+  .act span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .act ha-icon { --mdc-icon-size: 32px; color: var(--b); }
+  .act.on { background: var(--b); border-color: var(--b); color: #fff; cursor: default; }
+  .act.on ha-icon { color: #fff; }
+  .act.disarm { width: 128px; }
+  .act:disabled { opacity: .45; cursor: default; }
+  .act:not(:disabled):not(.on):hover { background: color-mix(in srgb, var(--b) 26%, transparent); }
+
+  .keypad { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .kp-title { color: var(--secondary-text-color); }
+  .kp-code { font-size: 28px; letter-spacing: 8px; min-height: 36px; }
+  .kp-grid { display: grid; grid-template-columns: repeat(3, 84px); gap: 10px; }
+  .key { height: 56px; border-radius: 28px; border: 1px solid var(--divider-color); background: var(--secondary-background-color);
+    color: var(--primary-text-color); font-size: 22px; }
+  .key.muted { font-size: 14px; }
+  .key.ok { background: var(--primary-color); color: var(--text-primary-color, #fff); font-size: 16px; }
+
+  .areas { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-items: start; }
+  .area .small { margin-top: 6px; padding: 3px 10px; font-size: 12px; }
+  .area { --a: var(--inim-ok); position: relative; border-radius: 12px; padding: 8px 12px 8px 28px; cursor: pointer;
+    background: var(--inim-card); border: 1px solid var(--divider-color); }
+  .area::before { content: ""; position: absolute; left: 11px; top: 13px; width: 9px; height: 9px; border-radius: 50%; background: var(--a); }
+  .area.armed { --a: var(--inim-armed); }
+  .area.alarm { --a: var(--inim-alarm); background: color-mix(in srgb, var(--inim-alarm) 14%, transparent); }
+  .area-name { font-weight: 600; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .area-arm { margin-top: 2px; font-size: 13px; color: var(--secondary-text-color); }
+  .area-arm b { color: var(--primary-text-color); }
+  .okline { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: 14px;
+    background: color-mix(in srgb, var(--inim-ok) 12%, transparent); border: 1px solid color-mix(in srgb, var(--inim-ok) 35%, transparent); }
+  .okline ha-icon { color: var(--inim-ok); --mdc-icon-size: 20px; }
+  .hint { display: flex; align-items: center; gap: 8px; padding: 10px 14px; border-radius: 12px; font-size: 14px;
+    color: var(--secondary-text-color); border: 1px dashed var(--divider-color); }
+  .hint ha-icon { --mdc-icon-size: 20px; color: var(--inim-partial); }
+  .otile { position: relative; }
+  .star { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; display: grid; place-items: center; border-radius: 50%;
+    cursor: pointer; color: var(--secondary-text-color); }
+  .star ha-icon { --mdc-icon-size: 20px !important; margin: 0 !important; color: inherit !important; }
+  .star.on { color: var(--inim-partial); }
+  .srow .star { position: static; flex: none; }
+  .model span[data-more] { cursor: pointer; }
+  .warnv { color: var(--inim-partial); font-weight: 600; }
+
+  .area-state { margin-top: 2px; font-size: 13px; color: var(--secondary-text-color); }
+
+  .grid2 { display: flex; flex-wrap: wrap; gap: 16px; }
+  .grid2 > .card { flex: 1 1 300px; min-width: 0; }
+  .narrow .grid2 { grid-template-columns: 1fr; }
+  .layout { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+  .main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  @media (min-width: 1100px) {
+    .layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 26%); }
+    .side { align-self: start; }
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px 6px 8px; border-radius: 16px; border: none;
+    font-size: 14px; color: var(--primary-text-color); }
+  .chip ha-icon { --mdc-icon-size: 18px; }
+  .chip.red { background: color-mix(in srgb, var(--inim-alarm) 18%, transparent); }
+  .chip.red ha-icon { color: var(--inim-alarm); }
+  .chip.orange { background: color-mix(in srgb, var(--inim-partial) 20%, transparent); }
+  .chip.orange ha-icon { color: var(--inim-partial); }
+  .chip.grey { background: var(--secondary-background-color); }
+  .small { margin-top: 12px; padding: 6px 12px; border-radius: 16px; border: 1px solid var(--divider-color);
+    background: transparent; color: var(--primary-color); font-size: 13px; }
+
+  .events { display: flex; flex-direction: column; }
+  .ev { display: grid; grid-template-columns: 30px 92px 1fr; gap: 1px 10px; padding: 8px 4px; border-top: 1px solid var(--divider-color); align-items: start; }
+  .ev:first-child { border-top: none; }
+  .ev > ha-icon { --mdc-icon-size: 20px; color: var(--k); grid-row: span 2; width: 28px; height: 28px; display: grid; place-items: center;
+    border-radius: 50%; background: color-mix(in srgb, var(--k) 16%, transparent); }
+  .ev .t { color: var(--secondary-text-color); font-size: 12px; grid-row: span 2; padding-top: 5px; }
+  .ev .w { font-size: 14px; }
+  .ev .l { color: var(--secondary-text-color); font-size: 12px; grid-column: 3; }
+  .ev.imp { background: color-mix(in srgb, var(--k) 8%, transparent); border-radius: 8px; }
+  .ev.imp .w { color: var(--k); font-weight: 500; }
+  .evf { margin-left: auto; display: inline-flex; gap: 4px; }
+  .evbtn { padding: 3px 10px; border-radius: 12px; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--secondary-text-color); font-size: 12px; font-weight: 400; }
+  .evbtn.sel { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  h3 span[data-more] { cursor: pointer; }
+  .badge { margin-left: 2px; min-width: 18px; height: 18px; padding: 0 5px; box-sizing: border-box; border-radius: 9px; font-size: 11px;
+    display: inline-grid; place-items: center; background: var(--inim-alarm); color: #fff; font-weight: 600; }
+  .badge.orange { background: var(--inim-partial); }
+  .overlay { position: fixed; inset: 0; z-index: 10; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+    background: radial-gradient(circle at center, color-mix(in srgb, var(--inim-alarm) 55%, #000) 0%, color-mix(in srgb, var(--inim-alarm) 25%, #000) 70%);
+    color: #fff; text-align: center; padding: 24px; animation: ovflash 1.4s ease-in-out infinite; }
+  @keyframes ovflash { 50% { filter: brightness(1.25); } }
+  .ov-ring { width: 140px; height: 140px; border-radius: 50%; display: grid; place-items: center; border: 4px solid #fff;
+    animation: pulse 1s infinite; }
+  .ov-ring ha-icon { --mdc-icon-size: 76px; color: #fff; }
+  .ov-title { font-size: 48px; font-weight: 700; letter-spacing: .1em; }
+  .ov-what { font-size: 22px; opacity: .95; max-width: 90vw; }
+  .ov-disarm { margin-top: 12px; display: inline-flex; align-items: center; gap: 12px; padding: 18px 40px; border-radius: 40px; border: none;
+    background: #fff; color: var(--inim-alarm); font-size: 22px; font-weight: 700; }
+  .ov-disarm ha-icon { --mdc-icon-size: 32px; }
+  .ov-code { font-size: 32px; letter-spacing: 10px; min-height: 40px; }
+  .overlay .key { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.35); }
+  .overlay .key.ok { background: #fff; color: var(--inim-alarm); }
+  .ov-hide { margin-top: 8px; background: transparent; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 16px; padding: 6px 16px; font-size: 13px; }
+  .tabs { display: flex; gap: 4px; overflow-x: auto; padding: 6px 12px; position: sticky; top: var(--header-height, 56px); z-index: 2;
+    background: var(--app-header-background-color, var(--primary-color)); scrollbar-width: none; }
+  .tabs::-webkit-scrollbar { display: none; }
+  .tab { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 18px; border: none;
+    background: transparent; color: var(--app-header-text-color, #fff); opacity: .75; font-size: 14px; }
+  .tab ha-icon { --mdc-icon-size: 18px; }
+  .tab.sel { opacity: 1; background: color-mix(in srgb, var(--app-header-text-color, #fff) 16%, transparent); font-weight: 500; }
+
+  .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  .filter { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--primary-text-color); font-size: 13px; }
+  .filter span { color: var(--secondary-text-color); margin-left: 2px; }
+  .filter.sel { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
+  .filter.sel span { color: inherit; opacity: .8; }
+  .zlist { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .zrow, .srow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    background: var(--inim-card); border: 1px solid var(--divider-color); }
+  .zrow > ha-icon { --mdc-icon-size: 24px; color: var(--inim-ok); flex: none; }
+  .zrow.red > ha-icon { color: var(--inim-alarm); }
+  .zrow.red { background: color-mix(in srgb, var(--inim-alarm) 10%, transparent); }
+  .zrow.grey > ha-icon { color: var(--secondary-text-color); }
+  .zmain { flex: 1; min-width: 0; }
+  .zname { font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zsub { font-size: 13px; color: var(--secondary-text-color); }
+  .memo { color: var(--inim-partial); font-weight: 500; }
+  .pill { flex: none; padding: 5px 12px; border-radius: 14px; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--primary-text-color); font-size: 12px; }
+  .pill.on { background: var(--secondary-background-color); }
+
+  .ogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+    border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .pill.busy { color: var(--primary-color); border-color: var(--primary-color); opacity: 1; }
+  .otile.busy { opacity: 1; border-color: var(--primary-color); }
+  .otile { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 12px; border-radius: 12px; text-align: left;
+    background: var(--inim-card); border: 1px solid var(--divider-color); color: var(--primary-text-color); }
+  .otile ha-icon { --mdc-icon-size: 26px; color: var(--secondary-text-color); margin-bottom: 4px; }
+  .otile.on { background: color-mix(in srgb, var(--inim-partial) 16%, transparent); }
+  .otile.on ha-icon { color: var(--inim-partial); }
+  .otile:disabled { opacity: .5; }
+  .oname { font-weight: 500; font-size: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ostate { font-size: 12px; color: var(--secondary-text-color); }
+  .sbtns { display: flex; gap: 6px; flex: none; }
+  .round { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--primary-text-color); display: grid; place-items: center; }
+  .round ha-icon { --mdc-icon-size: 20px; }
+
+  .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  .ttile { padding: 14px; border-radius: 12px; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
+  .tname { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tval { font-size: 32px; font-weight: 300; margin-top: 4px; }
+  .tval span { font-size: 16px; color: var(--secondary-text-color); margin-left: 2px; }
+
+  .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+  .cgrid.terminali { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .okbox { display: flex; align-items: center; gap: 8px; }
+  .okbox ha-icon { color: var(--inim-ok); }
+
+  @media (max-width: 1100px) { .zlist { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+  @media (max-width: 850px) { .zlist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 600px) {
+    .zlist, .cgrid { grid-template-columns: 1fr; }
+    .ogrid, .tgrid, .cgrid.terminali { grid-template-columns: 1fr 1fr; }
+    .content { padding: 12px; gap: 12px; }
+    .grid2 { grid-template-columns: 1fr; gap: 12px; }
+    .card { padding: 12px; }
+    .hero { padding: 14px; gap: 14px; }
+    .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
+    .state { font-size: 21px; }
+    .summary { font-size: 14px; }
+    .actions { width: 100%; gap: 8px; } .act { flex: 1; width: auto; height: 72px; font-size: 12px; } .act ha-icon { --mdc-icon-size: 26px; }
+    .since { display: block; margin: 2px 0 0; font-size: 13px; }
+    .areas { grid-template-columns: 1fr 1fr; }
+    .area-state { font-size: 12px; }
+  }
+`;
+
+if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-panel", InimAlarmPanel);

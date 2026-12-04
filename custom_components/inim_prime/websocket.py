@@ -10,10 +10,14 @@ from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 
 from .const import DOMAIN
 
 _REGISTERED = f"{DOMAIN}_ws_registered"
+# outputs/shutters shown on the panel's main page: {entry_id: [entity_id, ...]}
+_FAVORITES = f"{DOMAIN}_favorites"
+_FAVORITES_STORE = f"{DOMAIN}.favorites"
 
 # unique id suffix (after "<serial>_") -> role
 _PANEL_ROLES = {
@@ -29,6 +33,9 @@ _PANEL_ROLES = {
     "disable_all_zone_bypasses": "reset_bypasses",
     "reset_all_partition_memories": "reset_memories",
     "panel_log_events": "log_events",
+    "gsm_operator": "gsm_operator",
+    "gsm_signal_strength": "gsm_signal",
+    "gsm_credit": "gsm_credit",
 }
 _ZONE = re.compile(r"^zone_(\d+)_(triggered|esclusione|alarm_memory)$")
 _LINE = re.compile(r"^line_(\d+)(_config)?$")
@@ -36,6 +43,7 @@ _OUTPUT = re.compile(r"^output_(\d+)$")
 _SHUTTER = re.compile(r"^shutter_(\d+)$")
 _THERMOSTAT = re.compile(r"^thermostat_(\d+)$")
 _RADIO = re.compile(r"^radio_(\d+)_(field|battery)$")
+_PARTITION = re.compile(r"^partition_(\d+)_(stato|arming_status|alarm_memory|reset_memory)$")
 _FAULT_PREFIX = "panel_system_fault_"
 
 
@@ -44,7 +52,17 @@ def async_register(hass: HomeAssistant) -> None:
     if hass.data.get(_REGISTERED):
         return
     websocket_api.async_register_command(hass, ws_dashboard_entities)
+    websocket_api.async_register_command(hass, ws_set_favorites)
     hass.data[_REGISTERED] = True
+
+
+async def _favorites(hass: HomeAssistant) -> dict:
+    fav = hass.data.get(_FAVORITES)
+    if fav is None:
+        store = Store(hass, 1, _FAVORITES_STORE)
+        fav = {"store": store, "data": await store.async_load() or {}}
+        hass.data[_FAVORITES] = fav
+    return fav
 
 
 def entities_for_entry(hass: HomeAssistant, entry) -> dict:
@@ -59,6 +77,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     shutters: dict[int, dict] = {}
     thermostats: dict[int, dict] = {}
     radio: dict[int, dict] = {}
+    partitions: dict[int, dict] = {}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
@@ -70,6 +89,14 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         elif match := _ZONE.match(key):
             zone = zones.setdefault(int(match[1]), {"zone_id": int(match[1])})
             zone[{"triggered": "state", "esclusione": "bypass", "alarm_memory": "alarm_memory"}[match[2]]] = entity.entity_id
+        elif match := _PARTITION.match(key):
+            part = partitions.setdefault(int(match[1]), {"partition_id": int(match[1])})
+            role = {"stato": "state", "arming_status": "arming",
+                    "alarm_memory": "alarm_memory", "reset_memory": "reset_memory"}[match[2]]
+            part[role] = entity.entity_id
+            if role == "state":
+                # "CASA Stato" -> "CASA"
+                part["name"] = (entity.name or entity.original_name or "").removesuffix(" Stato")
         elif match := _LINE.match(key):
             line = lines.setdefault(int(match[1]), {"terminal_id": int(match[1])})
             line["configuration" if match[2] else "resistance"] = entity.entity_id
@@ -95,14 +122,25 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
                 "module": int(match[1]), "entity": entity.entity_id,
                 "name": entity.name or entity.original_name,
             }
+    firmware = model = None
+    try:
+        gateway = entry.runtime_data.gateway
+        adapter = getattr(gateway, "native_adapter", None) or getattr(gateway, "smartliving_adapter", None)
+        if adapter is not None:
+            firmware, model = adapter.panel_firmware_and_model
+    except Exception:  # noqa: BLE001 - informative only
+        pass
     native_panel = panel.pop("alarm_panel_native", None)
     if "alarm_panel" not in panel and native_panel:
         panel["alarm_panel"] = native_panel
     return {
         "entry_id": entry.entry_id,
         "title": entry.title,
+        "model": model,
+        "firmware": firmware,
         "panel": panel,
         "faults": sorted(faults),
+        "partitions": [partitions[k] for k in sorted(partitions) if "state" in partitions[k]],
         "zones": [zones[k] for k in sorted(zones) if "state" in zones[k]],
         "terminals": [lines[k] for k in sorted(lines) if "resistance" in lines[k]],
         "outputs": [outputs[k] for k in sorted(outputs)],
@@ -116,11 +154,31 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     vol.Required("type"): f"{DOMAIN}/dashboard_entities",
     vol.Optional("entry_id"): str,
 })
-@callback
-def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> None:
+@websocket_api.async_response
+async def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> None:
     entries = [
         entry for entry in hass.config_entries.async_entries(DOMAIN)
         if entry.state is ConfigEntryState.LOADED
         and ("entry_id" not in msg or entry.entry_id == msg["entry_id"])
     ]
-    connection.send_result(msg["id"], {"panels": [entities_for_entry(hass, e) for e in entries]})
+    favorites = (await _favorites(hass))["data"]
+    panels = []
+    for entry in entries:
+        panel = entities_for_entry(hass, entry)
+        panel["favorites"] = favorites.get(entry.entry_id, [])
+        panels.append(panel)
+    connection.send_result(msg["id"], {"panels": panels})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/set_favorites",
+    vol.Required("entry_id"): str,
+    vol.Required("entities"): [str],
+})
+@websocket_api.async_response
+async def ws_set_favorites(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Outputs and shutters shown on the main page of the sidebar panel (shared by all users)."""
+    fav = await _favorites(hass)
+    fav["data"][msg["entry_id"]] = list(dict.fromkeys(msg["entities"]))
+    await fav["store"].async_save(fav["data"])
+    connection.send_result(msg["id"], {"entities": fav["data"][msg["entry_id"]]})

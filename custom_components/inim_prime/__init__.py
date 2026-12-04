@@ -165,6 +165,8 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     from .websocket import async_register as async_register_websocket
     await async_register_card(hass)
     async_register_websocket(hass)
+    from .sidebar import async_register_sidebar
+    await async_register_sidebar(hass)
     return True
 
 
