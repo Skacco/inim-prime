@@ -815,7 +815,12 @@ class InimAlarmPanel extends HTMLElement {
         .then((r) => { this._lastUser = r; this._sig = ""; this._maybeRender(); }).catch(() => {});
     }
     const lu = this._lastUser;
-    if (/home assistant/i.test(who) && lu?.name && Math.abs(Date.parse(lu.at) - changedAt) < 180000) who = lu.name;
+    // the HA command closest to that change (a later one may have failed, e.g. open zones)
+    if (/home assistant/i.test(who) && lu) {
+      const near = [lu, ...(lu.log || [])].filter((c) => c?.name && Math.abs(Date.parse(c.at) - changedAt) < 180000)
+        .sort((x, y) => Math.abs(Date.parse(x.at) - changedAt) - Math.abs(Date.parse(y.at) - changedAt))[0];
+      if (near) who = near.name;
+    }
     const since = isNaN(changedAt) ? "" : this._ago(new Date(changedAt).toISOString());
     const sinceLine = [since && `${t("da")} ${since}`, who].filter(Boolean).join(" · ");
 
