@@ -8,7 +8,8 @@ import re
 import voluptuous as vol
 from homeassistant.components import websocket_api
 from homeassistant.config_entries import ConfigEntryState
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.const import ATTR_ENTITY_ID, EVENT_CALL_SERVICE
+from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.storage import Store
 
@@ -18,6 +19,11 @@ _REGISTERED = f"{DOMAIN}_ws_registered"
 # outputs/shutters shown on the panel's main page: {entry_id: [entity_id, ...]}
 _FAVORITES = f"{DOMAIN}_favorites"
 _FAVORITES_STORE = f"{DOMAIN}.favorites"
+# who last armed/disarmed from HA: {entry_id: {"name", "user_id", "at"}}, kept
+# across restarts (the context of a state is not)
+_LAST_USER = f"{DOMAIN}_last_user"
+_LAST_USER_STORE = f"{DOMAIN}.last_user"
+_COMMAND_DOMAINS = ("alarm_control_panel", "button", "select")
 
 # unique id suffix (after "<serial>_") -> role
 _PANEL_ROLES = {
@@ -53,7 +59,63 @@ def async_register(hass: HomeAssistant) -> None:
         return
     websocket_api.async_register_command(hass, ws_dashboard_entities)
     websocket_api.async_register_command(hass, ws_set_favorites)
+    websocket_api.async_register_command(hass, ws_last_user)
+
+    @callback
+    def _listener(event: Event) -> None:
+        _on_call_service(hass, event)
+
+    hass.bus.async_listen(EVENT_CALL_SERVICE, _listener)
     hass.data[_REGISTERED] = True
+
+
+async def _last_users(hass: HomeAssistant) -> dict:
+    last = hass.data.get(_LAST_USER)
+    if last is None:
+        store = Store(hass, 1, _LAST_USER_STORE)
+        last = {"store": store, "data": await store.async_load() or {}}
+        hass.data[_LAST_USER] = last
+    return last
+
+
+def _user_name(hass: HomeAssistant, user_id: str) -> str | None:
+    """The person's name (as in the sidebar), else the HA user's name."""
+    for state in hass.states.async_all("person"):
+        if state.attributes.get("user_id") == user_id:
+            return state.name
+    return None
+
+
+@callback
+def _on_call_service(hass: HomeAssistant, event: Event) -> None:
+    """Remember who pressed one of our alarm panels or scenario buttons."""
+    if event.data.get("domain") not in _COMMAND_DOMAINS:
+        return
+    ids = (event.data.get("service_data") or {}).get(ATTR_ENTITY_ID)
+    if not ids:
+        return
+    registry = er.async_get(hass)
+    entry_ids = {
+        entity.config_entry_id
+        for entity_id in ([ids] if isinstance(ids, str) else ids)
+        if (entity := registry.async_get(entity_id)) is not None and entity.platform == DOMAIN
+    }
+    if not entry_ids:
+        return
+    user_id = event.context.user_id
+    hass.async_create_task(_save_last_user(hass, entry_ids, user_id, event.time_fired.isoformat()))
+
+
+async def _save_last_user(hass: HomeAssistant, entry_ids: set, user_id: str | None, at: str) -> None:
+    name = None
+    if user_id:
+        name = _user_name(hass, user_id)
+        if name is None and (user := await hass.auth.async_get_user(user_id)) is not None:
+            name = user.name
+    last = await _last_users(hass)
+    for entry_id in entry_ids:
+        last["data"][entry_id] = {"name": name, "user_id": user_id, "at": at}
+    await last["store"].async_save(last["data"])
 
 
 async def _favorites(hass: HomeAssistant) -> dict:
@@ -78,12 +140,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     thermostats: dict[int, dict] = {}
     radio: dict[int, dict] = {}
     partitions: dict[int, dict] = {}
-    # entities a person can arm/disarm with (scenario buttons, alarm panels):
-    # the panel reads their context to tell which HA user did it
-    commands: list[str] = []
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
-        if entity.disabled_by is None and entity.domain in ("button", "select", "alarm_control_panel"):
-            commands.append(entity.entity_id)
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
         key = entity.unique_id[len(prefix):]
@@ -152,7 +209,6 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         "shutters": [shutters[k] for k in sorted(shutters)],
         "thermostats": [thermostats[k] for k in sorted(thermostats)],
         "radio": [radio[k] for k in sorted(radio) if "field" in radio[k]],
-        "commands": commands,
     }
 
 
@@ -188,3 +244,14 @@ async def ws_set_favorites(hass: HomeAssistant, connection, msg: dict) -> None:
     fav["data"][msg["entry_id"]] = list(dict.fromkeys(msg["entities"]))
     await fav["store"].async_save(fav["data"])
     connection.send_result(msg["id"], {"entities": fav["data"][msg["entry_id"]]})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/last_user",
+    vol.Required("entry_id"): str,
+})
+@websocket_api.async_response
+async def ws_last_user(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Who last armed/disarmed from HA ({name, at}; name null for automations)."""
+    data = (await _last_users(hass))["data"].get(msg["entry_id"])
+    connection.send_result(msg["id"], {"name": data.get("name"), "at": data.get("at")} if data else None)

@@ -397,25 +397,15 @@ class InimAlarmPanel extends HTMLElement {
     const logAt = lastArm ? Date.parse(lastArm.timestamp) : NaN;
     const changedAt = ap?.last_changed
       ? (logAt < Date.parse(ap.last_changed) ? logAt : Date.parse(ap.last_changed)) : NaN;
-    if (/home assistant/i.test(who) && ap?.last_changed) {
-      // the HA user who did it: the entity pressed just before the change
-      // (alarm panel or scenario button) carries the user in its context
-      const at = changedAt;
-      // alarm panels keep it in last_command (their context is gone by the end
-      // of a slow arm); scenario buttons in the context of the press
-      const src = (p.commands || []).map((id) => this._s(id)).filter(Boolean).map((e) => {
-        const lc = e.attributes.last_command;
-        return lc?.user_id ? { user: lc.user_id, at: Date.parse(lc.at) }
-          : { user: e.context?.user_id, at: Date.parse(e.last_updated) };
-      }).filter((c) => c.user && Math.abs(at - c.at) < 180000)
-        .sort((a, b) => b.at - a.at)[0];
-      const userId = src?.user;
-      const person = userId && Object.values(this._hass.states)
-        .find((e) => e.entity_id.startsWith("person.") && e.attributes.user_id === userId);
-      const name = person?.attributes.friendly_name
-        || (userId && this._hass.user?.id === userId ? this._hass.user.name : "");
-      if (name) who = name;
+    // who did it from HA: the integration remembers it (survives restarts)
+    const luKey = `${p.entry_id}|${ap?.last_changed}|${lastArm?.timestamp}`;
+    if (this._luKey !== luKey) {
+      this._luKey = luKey;
+      this._hass.connection.sendMessagePromise({ type: "inim_prime/last_user", entry_id: p.entry_id })
+        .then((r) => { this._lastUser = r; this._sig = ""; this._maybeRender(); }).catch(() => {});
     }
+    const lu = this._lastUser;
+    if (/home assistant/i.test(who) && lu?.name && Math.abs(Date.parse(lu.at) - changedAt) < 180000) who = lu.name;
     const since = isNaN(changedAt) ? "" : this._ago(new Date(changedAt).toISOString());
     const sinceLine = [since && `${t("da")} ${since}`, who].filter(Boolean).join(" · ");
 

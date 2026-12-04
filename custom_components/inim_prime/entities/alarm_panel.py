@@ -14,8 +14,7 @@ from homeassistant.components.alarm_control_panel import (
     CodeFormat,
 )
 from homeassistant.exceptions import ServiceValidationError
-from homeassistant.core import Context, callback
-from homeassistant.util import dt as dt_util
+from homeassistant.core import callback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .panel import create_panel_device_info
@@ -50,28 +49,7 @@ _COMMAND_FEATURE: dict[str, AlarmControlPanelEntityFeature] = {
 }
 
 
-class _CommandUserMixin:
-    """Remember which HA user sent the last command (from the service call's
-    context, captured when it arrives: HA drops the context after ~5 s, before a
-    slow arm finishes), so last_command can say who it was."""
-
-    _command_user: tuple[str, str] | None = None
-
-    @callback
-    def async_set_context(self, context: Context) -> None:
-        super().async_set_context(context)
-        self._command_user = (
-            (context.user_id, dt_util.utcnow().isoformat()) if context.user_id else None
-        )
-
-    def _command_by(self) -> dict[str, Any]:
-        if not self._command_user:
-            return {}
-        return {"user_id": self._command_user[0], "at": self._command_user[1]}
-
-
 class ScenarioAlarmPanel(
-    _CommandUserMixin,
     CoordinatorEntity[InimPrimeScenariosUpdateCoordinator],
     AlarmControlPanelEntity,
 ):
@@ -412,7 +390,7 @@ class ScenarioAlarmPanel(
             # The arm didn't take (e.g. open zone): stop showing "arming".
             self._arming_until = 0.0
         self._pending = None
-        self._last_command = {**result, **self._command_by()}
+        self._last_command = result
         self.async_write_ha_state()
 
     def _open_zones(self) -> list[str]:
@@ -444,7 +422,6 @@ class ScenarioAlarmPanel(
 
 
 class PartitionAlarmPanel(
-    _CommandUserMixin,
     CoordinatorEntity[InimPrimePartitionsUpdateCoordinator],
     AlarmControlPanelEntity,
 ):
@@ -603,7 +580,7 @@ class PartitionAlarmPanel(
             time.monotonic() - started,
         )
         gateway.release_polling()
-        self._last_command = {"command": command, "outputs": self._outputs.get(command, []), **self._command_by()}
+        self._last_command = {"command": command, "outputs": self._outputs.get(command, [])}
         self.async_write_ha_state()
 
     async def async_alarm_disarm(self, code: str | None = None) -> None:
@@ -623,7 +600,6 @@ class PartitionAlarmPanel(
 
 
 class HybridAlarmPanel(
-    _CommandUserMixin,
     CoordinatorEntity[InimPrimeScenariosUpdateCoordinator],
     AlarmControlPanelEntity,
 ):
@@ -991,7 +967,7 @@ class HybridAlarmPanel(
             # The arm didn't take (e.g. open zone): stop showing "arming".
             self._arming_until = 0.0
         self._pending = None
-        self._last_command = {**result, **self._command_by()}
+        self._last_command = result
         self.async_write_ha_state()
 
     async def _apply_partitions(self, command: str) -> None:
@@ -1062,7 +1038,7 @@ class HybridAlarmPanel(
         if seq != self._command_seq:
             return
         gateway.release_polling()
-        self._last_command = {"command": command, "outputs": self._outputs.get(command, []), **self._command_by()}
+        self._last_command = {"command": command, "outputs": self._outputs.get(command, [])}
         self.async_write_ha_state()
 
     def _open_zones(self) -> list[str]:
