@@ -2648,7 +2648,7 @@ if (!customElements.get("inim-alarm-card")) {
 //   icon: mdi:gate            # optional (default: from the name)
 //   hold: true                # optional: long press to switch it (default: as chosen in the Uscite tab)
 //   compact: true             # optional: small, like a mushroom card (round icon, name only)
-//   color: orange             # optional: icon colour (HA colour name or #hex)
+//   color: orange             # optional: icon colour when on (HA colour name or #hex)
 let inimPanelsPromise = null;
 class InimOutputCard extends HTMLElement {
   setConfig(config) {
@@ -2718,11 +2718,11 @@ class InimOutputCard extends HTMLElement {
       .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
         animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
       @keyframes sp { to { transform: rotate(360deg); } }
-      ${color ? `.ic, button.on .ic { color: var(--ic); }` : ""}
+      ${color ? `button.on .ic { color: var(--ic); }` : ""}
       /* compact: like a mushroom entity card (round icon, name only) */
       .cp { padding: 8px 12px; gap: 10px; }
       .cp .shp { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
-        background: color-mix(in srgb, var(--ic, var(--secondary-text-color)) 20%, transparent); }
+        background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); }
       .cp.on .shp { background: color-mix(in srgb, var(--ic, var(--state-switch-on-color, #ffb300)) 25%, transparent); }
       .cp .ic { --mdc-icon-size: 22px; }
       .cp .nm { font-size: 14px; font-weight: 600; }
