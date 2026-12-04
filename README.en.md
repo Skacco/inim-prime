@@ -5,12 +5,9 @@
 ⭐ If you find this integration useful, star the repository: it helps others find it.
 
 > [!TIP]
-> **Automatic alarm dashboard.** Create an empty dashboard, open the *Raw configuration editor* and paste:
-> ```yaml
-> strategy:
->   type: custom:inim-prime
-> ```
-> Home Assistant builds the dashboard by itself: alarm with zones, faults and event log and, when the panel has them, outputs and shutters, wireless detectors (signal and battery), thermostats and terminals in kΩ. It keeps itself up to date when zones or names change. → [How to create it (Italian README)](https://github.com/Skacco/inim-prime#plancia-automatica)
+> **Alarm panel in the sidebar.** After installing, you'll find **Alarm** in the Home Assistant sidebar: alarm status and commands, areas, zones, favourite outputs, thermostats, radio, terminals and event log on a single page, made for wall tablets too. Nothing to configure. → [Alarm panel](https://github.com/Skacco/inim-prime/blob/main/README.en.md#alarm-panel-sidebar)
+>
+> Prefer Home Assistant cards? There's also the **automatic dashboard** (`strategy: custom:inim-prime`), which can be added to the sidebar in the Options.
 >
 > **Cards for your own dashboards**, registered by the integration: `custom:inim-zone-gauge` (a terminal's resistance, like Prime/STUDIO's "Tempo reale") and `custom:inim-radio-card` (signal and battery of a wireless detector). → [Terminals](https://github.com/Skacco/inim-prime#terminali-resistenza-in-tempo-reale) · [Wireless](https://github.com/Skacco/inim-prime#radio-solo-prime-native) (Italian README)
 
@@ -199,6 +196,9 @@ It helps to give these outputs recognisable names (e.g. "Open living room blind"
 ## Show outputs not available via PrimeLAN
 When off it shows only the outputs PrimeLAN publishes to the connected user; when on it also shows internal/mainboard outputs (siren, aux…).
 
+## Sidebar
+Two switches in *General parameters*: **Show the Alarm panel in the sidebar** (on by default) and **Also show the automatic dashboard in the sidebar** (off by default; the dashboard made of Home Assistant cards, `strategy: custom:inim-prime`, shown as *Alarm (dashboard)*).
+
 ## Hide unused areas
 Hides the areas never named on the panel (with the default name like `AREA 013`) and their entities.
 
@@ -271,6 +271,19 @@ A single device with the panel timers: an "active" binary sensor and an "enabled
 
 ## GSM
 Operator, Signal strength, Credit, Supply voltage.
+
+## Alarm panel (sidebar)
+The **Alarm** entry in the sidebar is a single page made for the alarm. It follows the Home Assistant theme and works on desktop, phone and wall tablets. It reads the integration's entities by itself (renamed entities included) and can be hidden in Options → *General parameters*.
+
+<img width="900" alt="Alarm panel" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-allarme-en.png" />
+<img width="300" alt="Alarm panel on a phone" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-mobile-en.png" />
+
+- **Alarm tab**: large status with since when and who armed/disarmed (the Home Assistant user, or the keypad/remote from the panel log), panel model and firmware, voltage, active scenario and, with PrimeLAN, GSM operator and signal; Away / Home / Night / Vacation buttons (a keypad when the alarm panel has a PIN); areas; open zones, memories, bypassed zones and faults; favourite outputs and shutters; event log with icons and an *All / Alarms* filter. When the alarm goes off, the panel turns red full screen with the zone and a big *Disarm* button.
+- **Zones**: all zones with *Open / Bypassed / Memories / Recent* filters, how long since the last change, *Bypass / Unbypass* with a confirmation that the command was sent.
+- **Outputs**: all outputs and shutters; the ⭐ picks the ones also shown in the Alarm tab (for every device).
+- **Thermostats**, **Radio** (signal and battery), **Terminals** (resistances and the terminals not at rest).
+
+On a wall tablet, the panel goes back to the Alarm tab after 2 minutes without touches.
 
 # Actions
 ## Connection drops (`inim_prime.connection_drops`)

@@ -403,6 +403,16 @@ def build_general_params_schema(
             OptionsKey.SHOW_HIDDEN_OUTPUTS,
             default = bool(current_options.show_hidden_outputs) if current_options else False,
         )] = bool
+    # Sidebar entries: the "Allarme" panel (on by default) and the generated
+    # Lovelace dashboard (off by default, for those who prefer HA cards).
+    schema[vol.Required(
+        OptionsKey.SIDEBAR_PANEL,
+        default = current_options.sidebar_panel is not False if current_options else True,
+    )] = bool
+    schema[vol.Required(
+        OptionsKey.SIDEBAR_DASHBOARD,
+        default = bool(current_options.sidebar_dashboard) if current_options else False,
+    )] = bool
     # Optional extra alarm panel protected by a PIN (code required to disarm):
     # it exists when a PIN is entered here. A plain text field on purpose,
     # browsers fill a password field with a saved password.

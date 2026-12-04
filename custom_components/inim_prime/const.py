@@ -212,4 +212,4 @@ SHUTTER_PRESET_FIELDS = {"1/4": 25, "1/2": 50, "3/4": 75}
 SHUTTER_COMMAND_FIELDS = (SHUTTER_FIELD_OPEN, SHUTTER_FIELD_CLOSE, *SHUTTER_PRESET_FIELDS)
 
 # shown at the end of the setup and of the options (dashboard reminder)
-PLANCIA_README_URL: Final[str] = "https://github.com/Skacco/inim-prime#plancia-automatica"
+PLANCIA_README_URL: Final[str] = "https://github.com/Skacco/inim-prime#pannello-allarme"

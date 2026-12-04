@@ -401,6 +401,9 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
                     self._pending[OptionsKey.WEBHOOK_ID] = webhook.async_generate_id()
                     # First activation: also surface the URL once in a notification.
                     self._notify_webhook_url = True
+            for key in (OptionsKey.SIDEBAR_PANEL, OptionsKey.SIDEBAR_DASHBOARD):
+                if key in user_input:
+                    self._pending[key] = bool(user_input[key])
             if OptionsKey.WEBHOOK_ALLOW_REMOTE in user_input:
                 self._pending[OptionsKey.WEBHOOK_ALLOW_REMOTE] = user_input[OptionsKey.WEBHOOK_ALLOW_REMOTE]
             if OptionsKey.PANEL_LOG_EVENTS_FETCH_LIMIT in user_input:
@@ -624,6 +627,8 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             webhook_allow_remote=o.get("webhook_allow_remote"),
             alarm_pin_panel=o.get("alarm_pin_panel"),
             alarm_pin=o.get("alarm_pin"),
+            sidebar_panel=o.get("sidebar_panel"),
+            sidebar_dashboard=o.get("sidebar_dashboard"),
         )
 
     def _scenario_choices(self) -> list[tuple[int, str]]:

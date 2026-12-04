@@ -35,6 +35,8 @@ class OptionsKey:
     WEBHOOK_ALLOW_REMOTE: Final = "webhook_allow_remote"  # accept non-local hits
     ALARM_PIN_PANEL: Final = "alarm_pin_panel"  # extra PIN-protected alarm entity
     ALARM_PIN: Final = "alarm_pin"            # PIN required to disarm that entity
+    SIDEBAR_PANEL: Final = "sidebar_panel"          # "Allarme" panel in the sidebar (default on)
+    SIDEBAR_DASHBOARD: Final = "sidebar_dashboard"  # generated Lovelace dashboard in the sidebar (default off)
     # former options of the cycle pause, only removed from old entries now
     NATIVE_CYCLE_PAUSE: Final = "native_cycle_pause"
     NATIVE_CYCLE_PAUSE_BEFORE: Final = "native_cycle_pause_before"   # seconds

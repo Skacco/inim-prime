@@ -287,14 +287,14 @@
       "smartliving_other_panel": "A different panel answers at that address."
     },
     "create_entry": {
-      "plancia": "Done. **Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README]({readme_url})."
+      "plancia": "Done. In the sidebar you'll find **Alarm**: status, arming, areas, zones, outputs and event log on a single page. You can hide it, or also add the automatic dashboard made of Home Assistant cards, in Options → General parameters. Details in the [README]({readme_url})."
     }
   },
   "options": {
     "step": {
       "init": {
         "title": "INIM Prime options",
-        "description": "Edit whichever sections you like, then press “💾 Save and exit” to save everything. The X at the top closes without saving. To change the integration mode (Native / PrimeLAN) or the connection settings use Reconfigure (⋮ menu on the integration card).\n\n**Automatic alarm dashboard**: *Settings → Dashboards → Add dashboard → New dashboard from scratch*, open it, pencil → ⋮ menu → **Raw configuration editor**, clear everything and paste:\n\n```yaml\nstrategy:\n  type: custom:inim-prime\n```\n\nFull instructions in the [README]({readme_url}).",
+        "description": "Edit whichever sections you like, then press “💾 Save and exit” to save everything. The X at the top closes without saving. To change the integration mode (Native / PrimeLAN) or the connection settings use Reconfigure (⋮ menu on the integration card).\n\nThe **Alarm** panel and the **automatic dashboard** in the sidebar are turned on in *General parameters*. Details in the [README]({readme_url}).",
         "menu_options": {
           "params": "General parameters",
           "scan": "Scan intervals",
@@ -385,7 +385,9 @@
           "hide_unused_partitions": "Hide unused areas (areas with the default name, like AREA 013)",
           "realtime_push": "Realtime push (local webhook)",
           "alarm_pin": "PIN of the extra alarm panel",
-          "webhook_allow_remote": "Accept non-local requests (webhook)"
+          "webhook_allow_remote": "Accept non-local requests (webhook)",
+          "sidebar_panel": "Show the Alarm panel in the sidebar",
+          "sidebar_dashboard": "Also show the automatic dashboard in the sidebar"
         },
         "data_description": {
           "panel_log_events_fetch_limit": "Number of log events fetched per scan when new logs are detected. Default is recommended.\nThe integration will automatically fetch more if needed.",
@@ -393,7 +395,9 @@
           "hide_unused_partitions": "Areas never named in the panel keep the default name. Enable to hide them and their entities.",
           "realtime_push": "Optional, requires PrimeLAN mode. The panel sends events (zones, arming, alarm…) to Home Assistant via a local webhook, so entities update instantly. Configure it in Prime/STUDIO → PrimeLAN settings → Web API → outbound HTTP API. After saving, the URL appears at the top of this screen.",
           "alarm_pin": "With a PIN entered, a second alarm entity is created that requires it to **disarm** (arming stays free). Handy for a wall tablet in a free-access room, leaving the original one without a PIN for your phone.",
-          "webhook_allow_remote": "The webhook normally accepts LAN requests only. If Home Assistant is behind a reverse proxy and sees even local requests as «remote» (the webhook gets rejected), enable this. It is safe: the webhook only triggers a refresh and is guarded by the secret id in the URL."
+          "webhook_allow_remote": "The webhook normally accepts LAN requests only. If Home Assistant is behind a reverse proxy and sees even local requests as «remote» (the webhook gets rejected), enable this. It is safe: the webhook only triggers a refresh and is guarded by the secret id in the URL.",
+          "sidebar_panel": "A single page with alarm status and commands, areas, zones, favourite outputs, thermostats, radio, terminals and event log.",
+          "sidebar_dashboard": "The dashboard made of Home Assistant cards (custom:inim-prime strategy). Can be customised with “Take control”."
         }
       },
       "scan": {

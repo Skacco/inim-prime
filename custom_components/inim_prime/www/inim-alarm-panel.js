@@ -44,6 +44,114 @@ const eventKind = (type) => {
   return k ? { icon: k[1], color: k[2], important: k[3] } : { icon: "mdi:information-outline", color: "var(--secondary-text-color)", important: false };
 };
 
+// texts are written in Italian; other languages get English
+const EN = {
+  "Disinserito": "Disarmed",
+  "Inserito totale": "Armed away",
+  "Inserito parziale": "Armed home",
+  "Inserito notte": "Armed night",
+  "Inserito vacanza": "Armed vacation",
+  "Inserito con esclusioni": "Armed with bypass",
+  "In inserimento…": "Arming…",
+  "In attesa…": "Pending…",
+  "In disinserimento…": "Disarming…",
+  "ALLARME": "ALARM",
+  "Non disponibile": "Unavailable",
+  "Totale": "Away",
+  "Parziale": "Home",
+  "Notte": "Night",
+  "Vacanza": "Vacation",
+  "Disinserisci": "Disarm",
+  "Disinserita": "Disarmed",
+  "Inserita totale": "Armed away",
+  "Inserita parziale": "Armed home",
+  "Inserita istantanea": "Armed instant",
+  "Regolare": "Normal",
+  "Allarme": "Alarm",
+  "Sabotaggio": "Tamper",
+  "zona aperta": "open zone",
+  "zone aperte": "open zones",
+  "esclusa": "bypassed",
+  "escluse": "bypassed",
+  "memoria": "memory",
+  "memorie": "memories",
+  "guasto": "fault",
+  "guasti": "faults",
+  "Tutto regolare": "All clear",
+  "Caricamento…": "Loading…",
+  "Impossibile leggere le entità dell'integrazione.": "Cannot read the integration's entities.",
+  "Nessuna centrale Inim configurata.": "No Inim panel configured.",
+  "Codice per": "Code to",
+  "inserire": "arm",
+  "disinserire": "disarm",
+  "Annulla": "Cancel",
+  "Aree": "Areas",
+  "Cancella memoria": "Clear memory",
+  "Zone aperte": "Open zones",
+  "Memorie di allarme": "Alarm memories",
+  "Cancella tutte le memorie": "Clear all memories",
+  "Zone escluse": "Bypassed zones",
+  "Includi tutte": "Unbypass all",
+  "Guasti": "Faults",
+  "nessuna zona aperta": "no open zones",
+  "nessuna memoria": "no memories",
+  "nessuna esclusione": "no bypassed zones",
+  "nessun guasto": "no faults",
+  "Uscite": "Outputs",
+  "Tapparelle": "Shutters",
+  "Acceso": "On",
+  "Spento": "Off",
+  "Invio…": "Sending…",
+  "Aperta": "Open",
+  "Chiusa": "Closed",
+  "In apertura…": "Opening…",
+  "In chiusura…": "Closing…",
+  "Escludi": "Bypass",
+  "Includi": "Unbypass",
+  "Esclusa": "Bypassed",
+  "Tutte": "All",
+  "Aperte": "Open",
+  "Escluse": "Bypassed",
+  "Memorie": "Memories",
+  "Recenti": "Recent",
+  "Nessuna zona": "No zones",
+  "Zone": "Zones",
+  "Termostati": "Thermostats",
+  "Radio": "Radio",
+  "Terminali": "Terminals",
+  "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.": "Pick in the <b>Outputs</b> tab, with the star, which outputs and shutters to show here.",
+  "Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred outputs are also shown in the <b>Alarm</b> tab.",
+  "Mostra nella scheda Allarme": "Show in the Alarm tab",
+  "Terminali non a riposo": "Terminals not at rest",
+  "Tutti i terminali a riposo": "All terminals at rest",
+  "Card non disponibile": "Card not available",
+  "Ultimi eventi": "Latest events",
+  "Tutti": "All",
+  "Allarmi": "Alarms",
+  "Nessun allarme, sabotaggio o guasto nel registro": "No alarm, tamper or fault in the log",
+  "firmware": "firmware",
+  "Scenario": "Scenario",
+  "meno di un minuto": "less than a minute",
+  "giorno": "day",
+  "giorni": "days",
+  "da": "for",
+  "dalle": "since",
+  "dal": "since",
+  "Comando inviato": "Command sent",
+  "Nessuna risposta dalla centrale": "No answer from the panel",
+  "Comando non riuscito": "Command failed",
+  "Preferiti non salvati": "Favourites not saved",
+  "errore": "error",
+  "includi": "unbypass",
+  "escludi": "bypass",
+  "spegni": "turn off",
+  "accendi": "turn on",
+  "Nascondi": "Hide"
+  };
+let LANG = "it";
+const t = (s) => (LANG === "it" ? s : EN[s] ?? s);
+const LOCALE = () => (LANG === "it" ? "it-IT" : undefined);
+
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -67,6 +175,7 @@ class InimAlarmPanel extends HTMLElement {
 
   set hass(hass) {
     this._hass = hass;
+    LANG = String(hass.locale?.language || hass.language || "it").toLowerCase().startsWith("it") ? "it" : "en";
     if (!this._roles && !this._loading) this._load();
     this._maybeRender();
     this._cards.forEach((card) => { card.hass = hass; });
@@ -97,19 +206,19 @@ class InimAlarmPanel extends HTMLElement {
     if (!ts) return "";
     const d = new Date(ts), min = (Date.now() - d.getTime()) / 60000;
     if (Number.isNaN(min) || min < 0) return "";
-    if (min < 60) return ` da ${Math.max(1, Math.floor(min))} min`;
-    if (min < 1440) return ` dalle ${d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}`;
-    return ` dal ${d.toLocaleDateString("it-IT", { day: "2-digit", month: "2-digit" })}`;
+    if (min < 60) return ` ${t("da")} ${Math.max(1, Math.floor(min))} min`;
+    if (min < 1440) return ` ${t("dalle")} ${d.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" })}`;
+    return ` ${t("dal")} ${d.toLocaleDateString(LOCALE(), { day: "2-digit", month: "2-digit" })}`;
   }
 
   _ago(ts) {
     const min = Math.floor((Date.now() - new Date(ts).getTime()) / 60000);
     if (Number.isNaN(min)) return "";
-    if (min < 1) return "meno di un minuto";
+    if (min < 1) return t("meno di un minuto");
     if (min < 60) return `${min} min`;
     if (min < 1440) return `${Math.floor(min / 60)} h`;
     const d = Math.floor(min / 1440);
-    return d === 1 ? "1 giorno" : `${d} giorni`;
+    return d === 1 ? `1 ${t("giorno")}` : `${d} ${t("giorni")}`;
   }
 
   set narrow(v) { this._narrow = v; this._sig = ""; this._maybeRender(); }
@@ -126,7 +235,7 @@ class InimAlarmPanel extends HTMLElement {
       this._roles = res.panels || [];
     } catch (e) {
       this._roles = [];
-      this._error = "Impossibile leggere le entità dell'integrazione.";
+      this._error = t("Impossibile leggere le entità dell'integrazione.");
     }
     this._loading = false;
     this._sig = "";
@@ -158,7 +267,7 @@ class InimAlarmPanel extends HTMLElement {
       if (st[id]?.last_updated !== b.lu) this._busy.delete(id);          // the panel answered
       else if (Date.now() - b.at > 10000) {                               // no answer
         this._busy.delete(id);
-        this._toast(`Nessuna risposta dalla centrale: ${b.what}`);
+        this._toast(`${t("Nessuna risposta dalla centrale")}: ${b.what}`);
       }
     });
     const sig = [
@@ -188,20 +297,20 @@ class InimAlarmPanel extends HTMLElement {
     const head = `
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>
-        <div class="title">Allarme</div>
+        <div class="title">${t("Allarme")}</div>
         ${(this._roles || []).length > 1 ? `<select class="entry">${this._roles.map((r, i) =>
           `<option value="${i}" ${i === this._entry ? "selected" : ""}>${esc(r.title)}</option>`).join("")}</select>` : ""}
       </div>
-      ${p ? `<div class="tabs">${this._tabs(p).map((t) => `
-        <button class="tab ${t.id === this._tab ? "sel" : ""}" data-tab="${t.id}">
-          <ha-icon icon="${t.icon}"></ha-icon><span>${t.label}</span>${t.badge ? `<b class="badge ${t.badgeCls || ""}">${t.badge}</b>` : ""}</button>`).join("")}</div>` : ""}`;
+      ${p ? `<div class="tabs">${this._tabs(p).map((tab) => `
+        <button class="tab ${tab.id === this._tab ? "sel" : ""}" data-tab="${tab.id}">
+          <ha-icon icon="${tab.icon}"></ha-icon><span>${t(tab.label)}</span>${tab.badge ? `<b class="badge ${tab.badgeCls || ""}">${tab.badge}</b>` : ""}</button>`).join("")}</div>` : ""}`;
     if (!this._roles) {
-      root.innerHTML = `${css}${head}<div class="content"><div class="muted">Caricamento…</div></div>`;
+      root.innerHTML = `${css}${head}<div class="content"><div class="muted">${t("Caricamento…")}</div></div>`;
       this._wire();
       return;
     }
     if (!p) {
-      root.innerHTML = `${css}${head}<div class="content"><div class="card">${esc(this._error || "Nessuna centrale Inim configurata.")}</div></div>`;
+      root.innerHTML = `${css}${head}<div class="content"><div class="card">${esc(this._error || t("Nessuna centrale Inim configurata."))}</div></div>`;
       this._wire();
       return;
     }
@@ -216,18 +325,18 @@ class InimAlarmPanel extends HTMLElement {
     }
     const panelId = p.panel.alarm_panel_pin || p.panel.alarm_panel;
     const ap = this._s(panelId);
-    const info = STATE[ap?.state] || { label: ap ? ap.state : "Non disponibile", color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
+    const info = STATE[ap?.state] || { label: ap ? ap.state : t("Non disponibile"), color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
     const zones = p.zones || [];
     const open = zones.filter((z) => this._s(z.state)?.state === "on");
     const bypassed = zones.filter((z) => this._s(z.bypass)?.state === "on");
     const memories = zones.filter((z) => this._s(z.alarm_memory)?.state === "on");
     const faults = (p.faults || []).filter((f) => this._s(f)?.state === "on");
     const summary = [
-      open.length && `${open.length} ${open.length === 1 ? "zona aperta" : "zone aperte"}`,
-      bypassed.length && `${bypassed.length} ${bypassed.length === 1 ? "esclusa" : "escluse"}`,
-      memories.length && `${memories.length} ${memories.length === 1 ? "memoria" : "memorie"}`,
-      faults.length && `${faults.length} ${faults.length === 1 ? "guasto" : "guasti"}`,
-    ].filter(Boolean).join(" · ") || "Tutto regolare";
+      open.length && `${open.length} ${t(open.length === 1 ? "zona aperta" : "zone aperte")}`,
+      bypassed.length && `${bypassed.length} ${t(bypassed.length === 1 ? "esclusa" : "escluse")}`,
+      memories.length && `${memories.length} ${t(memories.length === 1 ? "memoria" : "memorie")}`,
+      faults.length && `${faults.length} ${t(faults.length === 1 ? "guasto" : "guasti")}`,
+    ].filter(Boolean).join(" · ") || t("Tutto regolare");
 
     const feat = ap?.attributes.supported_features || 0;
     const armed = ap && ap.state !== "disarmed";
@@ -236,14 +345,14 @@ class InimAlarmPanel extends HTMLElement {
     const active = ACTIONS.find((a) => a.state === ap?.state);
     const buttons = armed ? `
       <div class="actions">
-        ${active ? `<div class="act on" style="--b:${active.color}"><ha-icon icon="${active.icon}"></ha-icon><span>${active.label}</span></div>` : ""}
+        ${active ? `<div class="act on" style="--b:${active.color}"><ha-icon icon="${active.icon}"></ha-icon><span>${t(active.label)}</span></div>` : ""}
         <button class="act disarm" style="--b:var(--inim-ok)" data-service="alarm_disarm">
-          <ha-icon icon="mdi:shield-off-outline"></ha-icon><span>Disinserisci</span></button>
+          <ha-icon icon="mdi:shield-off-outline"></ha-icon><span>${t("Disinserisci")}</span></button>
       </div>` : `
       <div class="actions">
         ${actions.map((a) => `
           <button class="act" style="--b:${a.color}" data-service="${a.service}">
-            <ha-icon icon="${a.icon}"></ha-icon><span>${a.label}</span></button>`).join("")}
+            <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}
       </div>`;
     // "da 2 h · Home Assistant": since the last change, and who armed/disarmed (panel log)
     const lastArm = (this._s(p.panel.log_events)?.attributes.events || []).find((e) => /ins/i.test(e.type || ""));
@@ -259,15 +368,15 @@ class InimAlarmPanel extends HTMLElement {
       if (name) who = `${name} (Home Assistant)`;
     }
     const since = ap?.last_changed ? this._ago(ap.last_changed) : "";
-    const sinceLine = [since && `da ${since}`, who].filter(Boolean).join(" · ");
+    const sinceLine = [since && `${t("da")} ${since}`, who].filter(Boolean).join(" · ");
 
     const keypad = this._pending ? `
       <div class="keypad card">
-        <div class="kp-title">Codice per ${esc(this._pending.label)}</div>
+        <div class="kp-title">${t("Codice per")} ${esc(t(this._pending.label))}</div>
         <div class="kp-code">${"●".repeat(this._code.length) || "&nbsp;"}</div>
         <div class="kp-grid">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="key" data-key="${n}">${n}</button>`).join("")}
-          <button class="key muted" data-key="cancel">Annulla</button>
+          <button class="key muted" data-key="cancel">${t("Annulla")}</button>
           <button class="key" data-key="0">0</button>
           <button class="key ok" data-key="ok">OK</button>
         </div>
@@ -281,8 +390,8 @@ class InimAlarmPanel extends HTMLElement {
       return `
         <div class="area ${cls}" data-more="${esc(a.arming || a.state)}">
           <div class="area-name">${esc(a.name || this._name(a.state))}</div>
-          <div class="area-arm">${esc(ARMING[arm] || arm || "—")}${st && st !== "ok" ? ` · <b>${esc(AREA_STATE[st] || st)}</b>` : ""}${mem ? ` · <b>memoria</b>` : ""}</div>
-          ${mem && a.reset_memory ? `<button class="small" data-press="${esc(a.reset_memory)}">Cancella memoria</button>` : ""}
+          <div class="area-arm">${esc(t(ARMING[arm] || arm || "—"))}${st && st !== "ok" ? ` · <b>${esc(t(AREA_STATE[st] || st))}</b>` : ""}${mem ? ` · <b>${t("memoria")}</b>` : ""}</div>
+          ${mem && a.reset_memory ? `<button class="small" data-press="${esc(a.reset_memory)}">${t("Cancella memoria")}</button>` : ""}
         </div>`;
     }).join("");
 
@@ -300,7 +409,7 @@ class InimAlarmPanel extends HTMLElement {
       // "PR120" -> "Prime120" (the panel reports its short code)
       esc([p.model && p.model.replace(/^PR(\d)/, "Prime$1"), p.firmware && `firmware ${p.firmware}`].filter(Boolean).join(" · ")),
       Number.isNaN(volt) ? "" : `<span class="${volt < 12.5 ? "warnv" : ""}" data-more="${esc(p.panel.supply_voltage)}">${volt.toFixed(1).replace(".", ",")} V</span>`,
-      scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">Scenario: ${esc(scen)}</span>` : "",
+      scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">${t("Scenario")}: ${esc(scen)}</span>` : "",
       gsmline,
     ].filter(Boolean).join(" · ");
     // only the lists with something in them get a card; the empty ones share one green line
@@ -311,24 +420,24 @@ class InimAlarmPanel extends HTMLElement {
           </div>`;
     const boxes = [];
     const empty = [];
-    if (open.length) boxes.push(box("Zone aperte", "mdi:door-open", open.length, chips(open, "red", "mdi:alert-circle")));
-    else empty.push("nessuna zona aperta");
-    if (memories.length) boxes.push(box("Memorie di allarme", "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
-      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">Cancella tutte le memorie</button>` : ""));
-    else empty.push("nessuna memoria");
-    if (bypassed.length) boxes.push(box("Zone escluse", "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
-      p.panel.reset_bypasses ? `<button class="small" data-press="${esc(p.panel.reset_bypasses)}">Includi tutte</button>` : ""));
-    else empty.push("nessuna esclusione");
-    if (faults.length) boxes.push(box("Guasti", "mdi:alert-outline", faults.length,
+    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", "mdi:alert-circle")));
+    else empty.push(t("nessuna zona aperta"));
+    if (memories.length) boxes.push(box(t("Memorie di allarme"), "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
+      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : ""));
+    else empty.push(t("nessuna memoria"));
+    if (bypassed.length) boxes.push(box(t("Zone escluse"), "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
+      p.panel.reset_bypasses ? `<button class="small" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : ""));
+    else empty.push(t("nessuna esclusione"));
+    if (faults.length) boxes.push(box(t("Guasti"), "mdi:alert-outline", faults.length,
       faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join("")));
-    else empty.push("nessun guasto");
+    else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
     const outputs = (p.outputs || []).length || (p.shutters || []).length
-      ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.</span></div>`)
+      ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>${t("Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.")}</span></div>`)
       : "";
-    const fmt = (t) => {
-      const d = new Date(t);
-      return isNaN(d) ? "" : d.toLocaleString("it-IT", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+    const fmt = (ts) => {
+      const d = new Date(ts);
+      return isNaN(d) ? "" : d.toLocaleString(LOCALE(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     };
 
     root.innerHTML = `${css}${head}
@@ -338,7 +447,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""}" style="--c:${info.color}">
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
-            <div class="state">${esc(info.label)}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
+            <div class="state">${esc(t(info.label))}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
             <div class="summary">${esc(summary)}</div>
             ${sysline ? `<div class="model">${sysline}</div>` : ""}
           </div>
@@ -347,7 +456,7 @@ class InimAlarmPanel extends HTMLElement {
         ${this._error ? `<div class="card err">${esc(this._error)}</div>` : ""}
         ${keypad}
 
-        ${areas ? `<h2>Aree</h2><div class="areas">${areas}</div>` : ""}
+        ${areas ? `<h2>${t("Aree")}</h2><div class="areas">${areas}</div>` : ""}
 
         ${okline}
         ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
@@ -356,10 +465,10 @@ class InimAlarmPanel extends HTMLElement {
 
         ${allEvents.length ? `
           <div class="card side">
-            <h3><ha-icon icon="mdi:format-list-bulleted"></ha-icon><span data-more="${esc(p.panel.log_events)}">Ultimi eventi</span>
+            <h3><ha-icon icon="mdi:format-list-bulleted"></ha-icon><span data-more="${esc(p.panel.log_events)}">${t("Ultimi eventi")}</span>
               <span class="evf">
-                <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">Tutti</button>
-                <button class="evbtn ${this._evFilter === "alarm" ? "sel" : ""}" data-evf="alarm">Allarmi</button>
+                <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">${t("Tutti")}</button>
+                <button class="evbtn ${this._evFilter === "alarm" ? "sel" : ""}" data-evf="alarm">${t("Allarmi")}</button>
               </span></h3>
             <div class="events">${events.map((e) => {
               const k = eventKind(e.type);
@@ -368,7 +477,7 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="t">${esc(fmt(e.timestamp))}</span>
                 <span class="w">${esc(e.type)}</span>
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
-            }).join("") || `<div class="muted">Nessun allarme, sabotaggio o guasto nel registro</div>`}
+            }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
             </div>
           </div>` : ""}
        </div>
@@ -389,18 +498,18 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ov-code">${"●".repeat(this._code.length) || "&nbsp;"}</div>
         <div class="kp-grid">
           ${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button class="key" data-key="${n}">${n}</button>`).join("")}
-          <button class="key muted" data-key="cancel">Annulla</button>
+          <button class="key muted" data-key="cancel">${t("Annulla")}</button>
           <button class="key" data-key="0">0</button>
           <button class="key ok" data-key="ok">OK</button>
         </div>` : `
-        <button class="ov-disarm" data-service="alarm_disarm"><ha-icon icon="mdi:shield-off-outline"></ha-icon>Disinserisci</button>`;
+        <button class="ov-disarm" data-service="alarm_disarm"><ha-icon icon="mdi:shield-off-outline"></ha-icon>${t("Disinserisci")}</button>`;
     return `
       <div class="overlay">
         <div class="ov-ring"><ha-icon icon="mdi:bell-ring"></ha-icon></div>
-        <div class="ov-title">ALLARME</div>
+        <div class="ov-title">${t("ALLARME")}</div>
         ${what ? `<div class="ov-what">${esc(what)}</div>` : ""}
         ${keypad}
-        <button class="ov-hide" data-ovhide="1">Nascondi</button>
+        <button class="ov-hide" data-ovhide="1">${t("Nascondi")}</button>
       </div>`;
   }
 
@@ -415,24 +524,24 @@ class InimAlarmPanel extends HTMLElement {
       return st && st !== "riposo";
     }).length;
     const radioBadge = (p.radio || []).filter((r) => num(r.field) <= 2 || num(r.battery) <= 20).length;
-    const t = [{ id: "allarme", label: "Allarme", icon: "mdi:shield-home" }];
-    if ((p.zones || []).length) t.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
-    if ((p.outputs || []).length || (p.shutters || []).length) t.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
-    if ((p.thermostats || []).length) t.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
-    if ((p.radio || []).length) t.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
-    if ((p.terminals || []).length) t.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
-    return t;
+    const tabs = [{ id: "allarme", label: "Allarme", icon: "mdi:shield-home" }];
+    if ((p.zones || []).length) tabs.push({ id: "zone", label: "Zone", icon: "mdi:motion-sensor", badge: zoneBadge, badgeCls: "orange" });
+    if ((p.outputs || []).length || (p.shutters || []).length) tabs.push({ id: "uscite", label: "Uscite", icon: "mdi:toggle-switch-outline" });
+    if ((p.thermostats || []).length) tabs.push({ id: "clima", label: "Termostati", icon: "mdi:thermometer" });
+    if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
+    if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
+    return tabs;
   }
 
   _zonesTab(p) {
     const zones = p.zones || [];
     const on = (id) => this._s(id)?.state === "on";
     const groups = {
-      all: ["Tutte", zones],
-      open: ["Aperte", zones.filter((z) => on(z.state))],
-      bypass: ["Escluse", zones.filter((z) => on(z.bypass))],
-      memory: ["Memorie", zones.filter((z) => on(z.alarm_memory))],
-      recent: ["Recenti", zones.slice().sort((a, b) =>
+      all: [t("Tutte"), zones],
+      open: [t("Aperte"), zones.filter((z) => on(z.state))],
+      bypass: [t("Escluse"), zones.filter((z) => on(z.bypass))],
+      memory: [t("Memorie"), zones.filter((z) => on(z.alarm_memory))],
+      recent: [t("Recenti"), zones.slice().sort((a, b) =>
         new Date(this._s(b.state)?.last_changed || 0) - new Date(this._s(a.state)?.last_changed || 0)).slice(0, 12)],
     };
     const list = groups[this._zoneFilter][1];
@@ -444,23 +553,23 @@ class InimAlarmPanel extends HTMLElement {
           <ha-icon icon="${byp ? "mdi:minus-circle-outline" : open ? "mdi:door-open" : "mdi:door-closed"}"></ha-icon>
           <div class="zmain">
             <div class="zname">${esc(this._zoneName(z))}</div>
-            <div class="zsub">${byp ? "Esclusa" : open ? "Aperta" : "Chiusa"}${this._changed(z.state)}${mem ? ` · <b class="memo">memoria</b>` : ""}</div>
+            <div class="zsub">${t(byp ? "Esclusa" : open ? "Aperta" : "Chiusa")}${this._changed(z.state)}${mem ? ` · <b class="memo">${t("memoria")}</b>` : ""}</div>
           </div>
           ${!z.bypass ? "" : this._busy.has(z.bypass)
-            ? `<button class="pill busy" disabled><span class="spin"></span>Invio…</button>`
-            : `<button class="pill ${byp ? "on" : ""}" data-toggle="${esc(z.bypass)}" data-what="${byp ? "includi" : "escludi"} ${esc(this._zoneName(z))}">${byp ? "Includi" : "Escludi"}</button>`}
+            ? `<button class="pill busy" disabled><span class="spin"></span>${t("Invio…")}</button>`
+            : `<button class="pill ${byp ? "on" : ""}" data-toggle="${esc(z.bypass)}" data-what="${t(byp ? "includi" : "escludi")} ${esc(this._zoneName(z))}">${t(byp ? "Includi" : "Escludi")}</button>`}
         </div>`;
     }).join("");
     return `
       <div class="filters">${Object.entries(groups).map(([k, [label, items]]) => `
         <button class="filter ${k === this._zoneFilter ? "sel" : ""}" data-filter="${k}">${label} <span>${items.length}</span></button>`).join("")}</div>
-      <div class="zlist">${rows || `<div class="card muted">Nessuna zona</div>`}</div>`;
+      <div class="zlist">${rows || `<div class="card muted">${t("Nessuna zona")}</div>`}</div>`;
   }
 
   _outputsTab(p, edit) {
     const fav = new Set(p.favorites || []);
     const star = (id) => edit
-      ? `<span class="star ${fav.has(id) ? "on" : ""}" data-fav="${esc(id)}" title="Mostra nella scheda Allarme"><ha-icon icon="${fav.has(id) ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`
+      ? `<span class="star ${fav.has(id) ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella scheda Allarme")}"><ha-icon icon="${fav.has(id) ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`
       : "";
     const outs = (p.outputs || []).filter((o) => edit || fav.has(o.entity))
       .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"));
@@ -469,16 +578,16 @@ class InimAlarmPanel extends HTMLElement {
       const isOn = st?.state === "on";
       const light = o.entity.startsWith("light.");
       return `
-        <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${isOn ? "spegni" : "accendi"} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
+        <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
           ${star(o.entity)}<ha-icon icon="${light ? (isOn ? "mdi:lightbulb-on" : "mdi:lightbulb-outline") : (isOn ? "mdi:toggle-switch" : "mdi:toggle-switch-off-outline")}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
-          <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>Invio…` : !st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento"}</span>
+          <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>
         </button>`;
     }).join("");
     const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).map((c) => {
       const st = this._s(c.entity);
       const pos = st?.attributes.current_position;
-      const label = { open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "";
+      const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "");
       return `
         <div class="srow">
           ${star(c.entity)}
@@ -495,9 +604,9 @@ class InimAlarmPanel extends HTMLElement {
     }).join("");
     if (!tiles && !shutters) return "";
     return `
-      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.</span></div>` : ""}
-      ${tiles ? `<h2>Uscite</h2><div class="ogrid">${tiles}</div>` : ""}
-      ${shutters ? `<h2>Tapparelle</h2><div class="zlist">${shutters}</div>` : ""}`;
+      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>` : ""}
+      ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
+      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}`;
   }
 
   _climateTab(p) {
@@ -522,9 +631,9 @@ class InimAlarmPanel extends HTMLElement {
         return a.stato && a.stato !== "riposo";
       });
       intro = `<div class="card ${bad.length ? "" : "okbox"}">${bad.length
-        ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>Terminali non a riposo <span class="n">${bad.length}</span></h3>
+        ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Terminali non a riposo")} <span class="n">${bad.length}</span></h3>
            <div class="chips">${bad.map((t) => `<button class="chip red" data-more="${esc(t.resistance)}"><ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this._name(t.resistance).replace(/^Terminali\s+/, ""))} · ${esc(this._s(t.resistance).attributes.stato)}</button>`).join("")}</div>`
-        : `<ha-icon icon="mdi:check-circle"></ha-icon> Tutti i terminali a riposo`}</div>`;
+        : `<ha-icon icon="mdi:check-circle"></ha-icon> ${t("Tutti i terminali a riposo")}`}</div>`;
     }
     const slots = items.map((it) => {
       const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
@@ -541,7 +650,7 @@ class InimAlarmPanel extends HTMLElement {
       if (!card) {
         const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
         const tag = kind === "radio" ? "inim-radio-card" : "inim-zone-gauge";
-        if (!customElements.get(tag)) { slot.innerHTML = `<div class="card muted">Card non disponibile</div>`; return; }
+        if (!customElements.get(tag)) { slot.innerHTML = `<div class="card muted">${t("Card non disponibile")}</div>`; return; }
         card = document.createElement(tag);
         if (kind === "radio") {
           const r = (p.radio || []).find((x) => x.field === id) || {};
@@ -605,13 +714,13 @@ class InimAlarmPanel extends HTMLElement {
   async _send(id, what, domain, service) {
     this._busy.set(id, { at: Date.now(), lu: this._hass.states[id]?.last_updated, what });
     this._sig = ""; this._maybeRender();
-    this._toast(`Comando inviato: ${what}`);
+    this._toast(`${t("Comando inviato")}: ${what}`);
     setTimeout(() => { this._sig = ""; this._maybeRender(); }, 10500);
     try {
       await this._hass.callService(domain, service, { entity_id: id });
     } catch (err) {
       this._busy.delete(id);
-      this._toast(`Comando non riuscito: ${err?.message || what}`);
+      this._toast(`${t("Comando non riuscito")}: ${err?.message || what}`);
       this._sig = ""; this._maybeRender();
     }
   }
@@ -625,7 +734,7 @@ class InimAlarmPanel extends HTMLElement {
     try {
       await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_favorites", entry_id: p.entry_id, entities: p.favorites });
     } catch (err) {
-      this._toast(`Preferiti non salvati: ${err?.message || "errore"}`);
+      this._toast(`${t("Preferiti non salvati")}: ${err?.message || t("errore")}`);
     }
   }
 
@@ -667,7 +776,7 @@ class InimAlarmPanel extends HTMLElement {
     try {
       await this._hass.callService("alarm_control_panel", service, { entity_id: id, ...(code ? { code } : {}) });
     } catch (e) {
-      this._error = e?.message || "Comando non riuscito";
+      this._error = e?.message || t("Comando non riuscito");
     }
     this._sig = "";
     this._maybeRender();

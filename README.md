@@ -5,12 +5,9 @@
 ⭐ Se l'integrazione ti è utile, lascia una stella al repository: aiuta altri a trovarla.
 
 > [!TIP]
-> **Plancia automatica dell'allarme.** Crea una plancia vuota, apri l'*Editor di configurazione grezza* e incolla:
-> ```yaml
-> strategy:
->   type: custom:inim-prime
-> ```
-> Home Assistant crea da solo la plancia: allarme con zone, guasti e registro eventi, e, se la centrale li ha, uscite e tapparelle, rilevatori radio (segnale e batteria), termostati e terminali in kΩ. Si aggiorna da sola quando cambiano zone o nomi. → [Istruzioni passo passo](https://github.com/Skacco/inim-prime#plancia-automatica)
+> **Pannello Allarme nella barra laterale.** Dopo l'installazione trovi la voce **Allarme** nella barra laterale di Home Assistant: stato e comandi dell'allarme, aree, zone, uscite preferite, termostati, radio, terminali e registro eventi in un'unica pagina, pensata anche per un tablet a parete. Non c'è niente da configurare. → [Pannello Allarme](https://github.com/Skacco/inim-prime#pannello-allarme)
+>
+> Preferisci le card di Home Assistant? C'è anche la **plancia automatica** (`strategy: custom:inim-prime`), da aggiungere alla barra laterale nelle Opzioni. → [Plancia automatica](https://github.com/Skacco/inim-prime#plancia-automatica)
 >
 > **Card per le tue plance**, già registrate dall'integrazione: `custom:inim-zone-gauge` (resistenza di un terminale, come il "Tempo reale" di Prime/STUDIO) e `custom:inim-radio-card` (segnale e batteria di un rilevatore radio). → [Terminali](https://github.com/Skacco/inim-prime#terminali-resistenza-in-tempo-reale) · [Radio](https://github.com/Skacco/inim-prime#radio-solo-prime-native)
 
@@ -202,6 +199,11 @@ Se spento mostra solo le uscite che PrimeLAN pubblica all'utente collegato; se a
 ## Nascondi aree inutilizzate
 Nasconde le aree mai nominate nella centrale (col nome predefinito tipo `AREA 013`) e le loro entità.
 
+## Barra laterale
+Due interruttori in *Parametri generali*:
+- **Mostra il pannello Allarme nella barra laterale** (acceso di default): il [Pannello Allarme](#pannello-allarme).
+- **Mostra anche la plancia automatica nella barra laterale** (spento di default): la [plancia automatica](#plancia-automatica) fatta con le card di Home Assistant, già pronta come voce *Allarme (plancia)*.
+
 ## Push in tempo reale (opzionale, richiede PrimeLAN)
 Si appoggia alla funzione **«Gestione Api Http in uscita»** della centrale, che fa parte della Web API **PrimeLAN**: quindi è disponibile solo con la modalità PrimeLAN attiva. Se acceso, la centrale invia gli **eventi** a Home Assistant via **webhook locale**, così zone, aree, uscite e guasti si aggiornano **all'istante** senza aspettare il polling (comodo soprattutto se alzi gli intervalli di scansione per alleggerire la centrale). Il polling resta attivo come riconciliazione.
 
@@ -304,10 +306,35 @@ name: Poggiolo est                                # facoltativo: di default il n
 ```
 Mostra segnale (7 barre e Debole / Scarso / Buono / Ottimo) e batteria, colorati in verde, arancione o rosso; l'icona prende il colore del peggiore dei due. Un tocco sulla batteria apre il sensore della batteria, sul resto della card quello del campo radio.
 
+## Pannello Allarme
+Nella barra laterale di Home Assistant compare la voce **Allarme**: una pagina unica, fatta apposta per l'allarme, che segue il tema di Home Assistant e funziona su computer, telefono e tablet a parete. Non serve configurarla: legge le entità dell'integrazione (anche se le rinomini). Si può nascondere nelle Opzioni → *Parametri generali*.
+
+<img width="900" alt="Pannello Allarme" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-allarme.png" />
+<img width="300" alt="Pannello Allarme su telefono" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-mobile.png" />
+
+**Scheda Allarme**
+- **Stato** grande, con da quanto tempo e chi ha inserito o disinserito (l'utente di Home Assistant, oppure la tastiera o il telecomando dal registro della centrale), modello e firmware della centrale, tensione, scenario attivo e, con PrimeLAN, operatore e segnale GSM.
+- **Pulsanti** Totale / Parziale / Notte / Vacanza (quelli configurati nel pannello allarme); a impianto inserito restano la modalità attiva e **Disinserisci**. Se il pannello allarme ha un PIN compare il tastierino. Usa il pannello con PIN quando c'è.
+- **Aree** con stato di inserimento e memoria (con *Cancella memoria*).
+- **Zone aperte, memorie, zone escluse, guasti**: una card solo per quello che c'è, altrimenti una riga verde "nessuna memoria · nessuna esclusione · nessun guasto".
+- **Uscite e tapparelle preferite** (vedi scheda Uscite).
+- **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi* (allarmi, sabotaggi e guasti). Su schermo largo sta nella colonna di destra.
+- In **allarme** il pannello diventa rosso a tutto schermo, con la zona che l'ha fatto scattare e un grande *Disinserisci*.
+
+**Altre schede** (compaiono solo se servono, con un contatore quando c'è qualcosa da guardare)
+- **Zone**: tutte le zone, filtri *Aperte / Escluse / Memorie / Recenti*, da quando sono nello stato attuale, pulsante *Escludi / Includi* con conferma dell'invio.
+- **Uscite**: tutte le uscite e le tapparelle; con la ⭐ scegli quali mostrare anche nella scheda Allarme (la scelta vale per tutti i dispositivi).
+- **Termostati**, **Radio** (segnale e batteria), **Terminali** (resistenze con le fasce di Prime/STUDIO e l'elenco dei terminali non a riposo).
+
+Su un tablet a parete, dopo 2 minuti senza tocchi il pannello torna da solo alla scheda Allarme. Il pannello è in italiano; con Home Assistant in un'altra lingua è in inglese.
+
 ## Plancia automatica
 L'integrazione può generare da sola la plancia dell'allarme. Non devi scegliere entità né scrivere card: la plancia legge le entità dell'integrazione ogni volta che la apri, quindi resta aggiornata se aggiungi zone o espansioni o se rinomini qualcosa.
 
 ### Come crearla
+Il modo più semplice: Opzioni → *Parametri generali* → **Mostra anche la plancia automatica nella barra laterale**. Compare la voce *Allarme (plancia)*; per modificarla usa *Prendi il controllo*.
+
+In alternativa, per una plancia tua:
 1. *Impostazioni → Plance → **Aggiungi plancia** → **Nuova plancia da zero***, dai un nome (es. "Allarme") e crea.
 2. Apri la plancia appena creata e premi la **matita** (Modifica plancia) in alto a destra.
 3. Dal menu **⋮** scegli **Editor di configurazione grezza** (in inglese *Raw configuration editor*).

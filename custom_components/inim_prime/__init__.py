@@ -165,8 +165,6 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     from .websocket import async_register as async_register_websocket
     await async_register_card(hass)
     async_register_websocket(hass)
-    from .sidebar import async_register_sidebar
-    await async_register_sidebar(hass)
     return True
 
 
@@ -644,6 +642,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) ->
             hass, _load_deferred(), "inim_prime_deferred"
         )
 
+    from .sidebar import async_update_sidebar
+    await async_update_sidebar(hass)
     return True
 
 
@@ -959,6 +959,8 @@ async def async_unload_entry(hass: HomeAssistant, entry: InimPrimeConfigEntry) -
         await entry.runtime_data.gateway.close()
         if entry.data.get("native"):
             hass.data.setdefault(_NATIVE_CLOSED_AT, {})[entry.entry_id] = time.monotonic()
+        from .sidebar import async_update_sidebar
+        await async_update_sidebar(hass, unloading = entry.entry_id)
 
     return unload_ok
 
