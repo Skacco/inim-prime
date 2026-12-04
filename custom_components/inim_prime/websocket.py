@@ -329,9 +329,10 @@ async def ws_floorplans_set(hass: HomeAssistant, connection, msg: dict) -> None:
     vol.Required("entry_id"): str,
     vol.Required("cameras"): [str],
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set_cameras(hass: HomeAssistant, connection, msg: dict) -> None:
-    """Cameras the panel shows (e.g. without the HD duplicates), shared by all users."""
+    """Cameras the panel shows (e.g. without the HD duplicates), shared by all users (admins only)."""
     fav = await _favorites(hass)
     fav["data"][f"{msg['entry_id']}:cameras"] = list(dict.fromkeys(msg["cameras"]))
     await fav["store"].async_save(fav["data"])
@@ -357,6 +358,7 @@ async def ws_set_hold(hass: HomeAssistant, connection, msg: dict) -> None:
     vol.Required("entry_id"): str,
     vol.Required("zone_cameras"): {str: str},
 })
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_set_zone_cameras(hass: HomeAssistant, connection, msg: dict) -> None:
     """Camera to show when a zone goes in alarm (zones left out: the closest one on the plan)."""

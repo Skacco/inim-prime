@@ -248,6 +248,7 @@ const EN = {
   "Mostra": "Show",
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
+  "Nessuna telecamera abilitata.": "No camera enabled.",
   "Al momento dell'allarme": "When it went off",
   "Notifiche": "Notifications",
   "Chi riceve cosa": "Who gets what",
@@ -1493,16 +1494,18 @@ class InimAlarmPanel extends HTMLElement {
       <label class="camrow"><input type="checkbox" data-camtoggle="${esc(id)}" ${on.has(id) ? "checked" : ""}>
         <span>${esc(this._name(id))}</span></label>`).join("");
     const tiles = [...on].map((id) => this._camTile(p, id, true)).join("");
+    // which cameras to use and the camera for each zone: shared settings, admins only
+    const admin = this._hass.user?.is_admin;
     return `<div class="layout">
       <div class="main">
         <div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.")}</span></div>
-        ${tiles ? `<div class="camgrid">${tiles}</div>` : `<div class="card muted">${t("Nessuna telecamera abilitata: sceglile dall'elenco.")}</div>`}
-        ${on.size ? this._zoneCamsCard(p, [...on]) : ""}
+        ${tiles ? `<div class="camgrid">${tiles}</div>` : `<div class="card muted">${t(admin ? "Nessuna telecamera abilitata: sceglile dall'elenco." : "Nessuna telecamera abilitata.")}</div>`}
+        ${admin && on.size ? this._zoneCamsCard(p, [...on]) : ""}
       </div>
-      <div class="sidecol"><div class="card side">
+      ${admin ? `<div class="sidecol"><div class="card side">
         <h3><ha-icon icon="mdi:cctv"></ha-icon><span>${t("Telecamere da usare")}</span></h3>
         <div class="events camlist">${list}</div>
-      </div></div></div>`;
+      </div></div>` : ""}</div>`;
   }
 
   // the camera to show for an alarm (see below for the order)
