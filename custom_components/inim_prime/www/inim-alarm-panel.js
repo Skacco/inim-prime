@@ -746,6 +746,19 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _s(id) { return id ? this._hass.states[id] : undefined; }
+
+  // armed/disarmed: the panel's scenario name, as on the keypad ("Acceso notte");
+  // otherwise Home Assistant's own words ("Attivo notte"); arming, alarm...: ours
+  _stateTitle(ap, info) {
+    const st = ap?.state || "";
+    if (st.startsWith("armed") || st === "disarmed") {
+      const sc = ap.attributes.active_scenario;
+      if (sc && sc !== "unavailable" && sc !== "unknown") return sc;
+      const l = this._hass.localize?.(`component.alarm_control_panel.entity_component._.state.${st}`);
+      if (l) return l;
+    }
+    return t(info.label);
+  }
   _name(id, fallback) {
     const s = this._s(id);
     return (s?.attributes.friendly_name || fallback || id || "").trim();
@@ -926,7 +939,8 @@ class InimAlarmPanel extends HTMLElement {
     const sigN = gsmSig !== null ? Number(gsmSig) : NaN;
     const gsmBadge = this._card && this._config?.details === false ? "" : gsmOp || gsmSig !== null ? `<span class="gsm ${sigN < 30 ? "warnv" : ""}" data-more="${esc(p.panel.gsm_signal || p.panel.gsm_operator)}" title="GSM${gsmSig !== null ? ` ${Math.round(sigN)}%` : ""}">
             <ha-icon icon="${Number.isNaN(sigN) ? "mdi:signal-cellular-outline" : sigN < 25 ? "mdi:signal-cellular-1" : sigN < 55 ? "mdi:signal-cellular-2" : "mdi:signal-cellular-3"}"></ha-icon>${gsmOp ? esc(gsmOp) : ""}</span>` : "";
-    const scenTxt = scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">${t("Scenario")}: ${esc(scen)}</span>` : "";
+    const title = this._stateTitle(ap, info);
+    const scenTxt = scen && scen !== "unavailable" && scen !== title ? `<span data-more="${esc(p.panel.active_scenario)}">${t("Scenario")}: ${esc(scen)}</span>` : "";
     // only the lists with something in them get a card; the empty ones share one green line
     // fold: a key makes the card closable (title tap), remembered per user like the areas
     const box = (title, icon, n, body, extra = "", fold = "") => {
@@ -965,7 +979,7 @@ class InimAlarmPanel extends HTMLElement {
           ${gsmBadge}
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
-            <div class="state">${esc(t(info.label))}${sinceLine || scenTxt ? ` <span class="since">${[esc(sinceLine), scenTxt].filter(Boolean).join(" · ")}</span>` : ""}</div>
+            <div class="state">${esc(title)}${sinceLine || scenTxt ? ` <span class="since">${[esc(sinceLine), scenTxt].filter(Boolean).join(" · ")}</span>` : ""}</div>
             <div class="summary">${esc(summary)}</div>
             ${sysline ? `<div class="model">${sysline}</div>` : ""}
           </div>
@@ -1118,7 +1132,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="sv-box" style="transform: translate(${shift}px, ${-shift}px); --c:${info.color}">
           <div class="sv-clock">${now.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" })}</div>
           <div class="sv-date">${esc(now.toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long" }))}</div>
-          <div class="sv-state"><ha-icon icon="${info.icon}"></ha-icon>${esc(t(info.label))}</div>
+          <div class="sv-state"><ha-icon icon="${info.icon}"></ha-icon>${esc(this._stateTitle(ap, info))}</div>
           ${open ? `<div class="sv-sub">${open} ${t(open === 1 ? "zona aperta" : "zone aperte")}</div>` : ""}
           <div class="sv-hint">${t("Tocca per tornare al pannello")}</div>
         </div>
