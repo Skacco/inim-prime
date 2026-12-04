@@ -310,6 +310,7 @@ class NativeAdapter:
         "_labels",
         "_scenario_labels",
         "_programmed_scenarios",
+        "_scenario_areas",
         "_scenarios",
         "_system_faults",
         "_event_types",
