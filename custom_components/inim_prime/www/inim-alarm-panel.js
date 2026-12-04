@@ -1244,7 +1244,7 @@ class InimAlarmPanel extends HTMLElement {
       const h = hold.has(o.entity);
       return `
         <button class="otile ${edit ? "" : "mini"} ${isOn ? "on" : ""} ${h && !edit ? "hold" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" ${edit || !h ? "data-toggle" : "data-holdtoggle"}="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}${mv(o.entity)}${edit && this._hass.user?.is_admin ? `<span class="holdset ${h ? "on" : ""}" data-holdset="${esc(o.entity)}" title="${t("Pressione lunga")}"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon></span>` : ""}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
+          ${star(o.entity)}${mv(o.entity)}${edit && this._hass.user?.is_admin ? `<span class="holdset ${h ? "on" : ""}" data-holdset="${esc(o.entity)}" title="${t("Pressione lunga")}"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon></span>` : ""}<ha-icon class="oic" icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
           ${h && !edit ? `<ha-icon class="hicon" icon="mdi:gesture-tap-hold" title="${t("Tieni premuto")}"></ha-icon>` : ""}
           ${edit || this._busy.has(o.entity) || !st || st.state === "unavailable"
@@ -2713,6 +2713,10 @@ const STYLE = `
   .ogrid.mini { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
   .otile.mini { flex-direction: row; align-items: center; gap: 10px; padding: 8px 12px; min-height: 0; }
   .otile.mini ha-icon { --mdc-icon-size: 22px; margin: 0; flex: none; }
+  /* Dashboard: the icon in a round tinted circle, like the shutters and the cards (soft) */
+  .otile.mini ha-icon.oic { width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+    background: color-mix(in srgb, var(--secondary-text-color) 15%, transparent); }
+  .otile.mini.on ha-icon.oic { background: color-mix(in srgb, var(--inim-partial) 22%, transparent); }
   .otile.mini .oname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .otile.mini .ostate { flex: none; font-size: 11px; }
   .otile.mini .mv { top: 50%; transform: translateY(-50%); right: 6px; }
