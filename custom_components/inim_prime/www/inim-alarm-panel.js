@@ -258,13 +258,13 @@ class InimAlarmPanel extends HTMLElement {
     this._onTouch = () => { this._lastTouch = Date.now(); this._unlockAudio(); };
     ["pointerdown", "keydown", "wheel", "touchstart"].forEach((t) => this.addEventListener(t, this._onTouch, { passive: true }));
     this._idle = setInterval(() => {
-      if (this._tab !== "allarme" && !this._pending && Date.now() - this._lastTouch > 120000) {
+      if (!this._card && this._tab !== "allarme" && !this._pending && Date.now() - this._lastTouch > 120000) {
         this._tab = "allarme";
         this._sig = ""; this._maybeRender();
         this.shadowRoot.querySelector(".content")?.scrollIntoView({ block: "start" });
       }
-      const ap = this._p && this._s(this._p.panel.alarm_panel_pin || this._p.panel.alarm_panel);
-      if (!this._saving && !this._narrow && !this._pending && ap?.state !== "triggered"
+      const ap = this._p && this._s(this._alarmId(this._p));
+      if (!this._card && !this._saving && !this._narrow && !this._pending && ap?.state !== "triggered"
           && Date.now() - this._lastTouch > 300000) {
         this._saving = true;
         this._sig = ""; this._maybeRender();
@@ -335,6 +335,13 @@ class InimAlarmPanel extends HTMLElement {
     this._maybeRender();
   }
 
+  // the alarm panel entity: the PIN one if there is one; a card can ask for the other
+  _alarmId(p) {
+    if (!p) return null;
+    const { alarm_panel_pin: pin, alarm_panel: plain } = p.panel || {};
+    return this._card && this._config?.pin === false ? (plain || pin) : (pin || plain);
+  }
+
   get _p() { return (this._roles || [])[this._entry]; }
 
   _ids() {
@@ -372,8 +379,8 @@ class InimAlarmPanel extends HTMLElement {
     this._sig = sig;
     this._render();
     const p = this._p;
-    const ap = p && this._s(p.panel.alarm_panel_pin || p.panel.alarm_panel);
-    this._beep(Boolean(this._sound && ap?.state === "triggered" && !this._overlayHidden));
+    const ap = p && this._s(this._alarmId(p));
+    this._beep(Boolean(!this._card && this._sound && ap?.state === "triggered" && !this._overlayHidden));
   }
 
   _s(id) { return id ? this._hass.states[id] : undefined; }
@@ -402,16 +409,16 @@ class InimAlarmPanel extends HTMLElement {
         <button class="tab ${tab.id === this._tab ? "sel" : ""}" data-tab="${tab.id}">
           <ha-icon icon="${tab.icon}"></ha-icon><span>${t(tab.label)}</span>${tab.badge ? `<b class="badge ${tab.badgeCls || ""}">${tab.badge}</b>` : ""}</button>`).join("")}</div>` : ""}`;
     if (!this._roles) {
-      root.innerHTML = `${css}${head}<div class="content"><div class="muted">${t("Caricamento…")}</div></div>`;
+      root.innerHTML = `${css}${this._card ? "" : head}<div class="content"><div class="muted">${t("Caricamento…")}</div></div>`;
       this._wire();
       return;
     }
     if (!p) {
-      root.innerHTML = `${css}${head}<div class="content"><div class="card">${esc(this._error || t("Nessuna centrale Inim configurata."))}</div></div>`;
+      root.innerHTML = `${css}${this._card ? "" : head}<div class="content"><div class="card">${esc(this._error || t("Nessuna centrale Inim configurata."))}</div></div>`;
       this._wire();
       return;
     }
-    if (!this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
+    if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
       const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p),
         radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
@@ -420,7 +427,7 @@ class InimAlarmPanel extends HTMLElement {
       this._wire();
       return;
     }
-    const panelId = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const panelId = this._alarmId(p);
     const ap = this._s(panelId);
     const info = STATE[ap?.state] || { label: ap ? ap.state : t("Non disponibile"), color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
     const zones = p.zones || [];
@@ -543,11 +550,7 @@ class InimAlarmPanel extends HTMLElement {
       return isNaN(d) ? "" : d.toLocaleString(LOCALE(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
     };
 
-    const evScroll = root.querySelector(".side .events")?.scrollTop || 0;
-    root.innerHTML = `${css}${head}
-      <div class="content ${this._narrow ? "narrow" : ""}">
-       <div class="layout">
-        <div class="main">
+    const hero = `
         <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color}">
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
@@ -556,8 +559,21 @@ class InimAlarmPanel extends HTMLElement {
             ${sysline ? `<div class="model">${sysline}</div>` : ""}
           </div>
           ${keypad ? "" : buttons}
-        </div>
-        ${this._error ? `<div class="card err">${esc(this._error)}</div>` : ""}
+        </div>`;
+    const errBox = this._error ? `<div class="card err">${esc(this._error)}</div>` : "";
+    if (this._card) {
+      // Lovelace card: only the state, the buttons and the keypad
+      root.innerHTML = `${css}<ha-card class="inimcard">${hero}${errBox}${keypad}</ha-card>`;
+      this._wire();
+      return;
+    }
+    const evScroll = root.querySelector(".side .events")?.scrollTop || 0;
+    root.innerHTML = `${css}${head}
+      <div class="content ${this._narrow ? "narrow" : ""}">
+       <div class="layout">
+        <div class="main">
+        ${hero}
+        ${errBox}
         ${keypad}
 
         ${areas ? `<h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
@@ -596,7 +612,7 @@ class InimAlarmPanel extends HTMLElement {
 
   // wall tablet screensaver: dark, a big clock and the alarm state; a tap brings the panel back
   _saver(p) {
-    const ap = this._s(p.panel.alarm_panel_pin || p.panel.alarm_panel);
+    const ap = this._s(this._alarmId(p));
     if (!this._saving || ap?.state === "triggered") return "";
     const info = STATE[ap?.state] || { label: t("Non disponibile"), color: "var(--disabled-text-color)", icon: "mdi:shield-off" };
     const now = new Date();
@@ -644,7 +660,7 @@ class InimAlarmPanel extends HTMLElement {
 
   // full screen while the panel is in alarm: the zone that triggered it and a big "Disinserisci"
   _overlay(p) {
-    const id = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const id = this._alarmId(p);
     const ap = this._s(id);
     if (ap?.state !== "triggered") { this._overlayHidden = false; return ""; }
     if (this._overlayHidden) return "";
@@ -1022,7 +1038,7 @@ class InimAlarmPanel extends HTMLElement {
 
   _action(service) {
     const p = this._p;
-    const id = p.panel.alarm_panel_pin || p.panel.alarm_panel;
+    const id = this._alarmId(p);
     const ap = this._s(id);
     if (!ap) return;
     const needs = ap.attributes.code_format && (service === "alarm_disarm" || ap.attributes.code_arm_required);
@@ -1311,6 +1327,18 @@ const STYLE = `
 
   @media (max-width: 1100px) { .zlist { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
   @media (max-width: 850px) { .zlist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  :host(inim-alarm-card) { min-height: 0; background: none; }
+  ha-card.inimcard { display: flex; flex-direction: column; gap: 12px; padding: 0; background: none; border: none; box-shadow: none; container-type: inline-size; }
+  @container (max-width: 640px) {
+    .hero { padding: 14px; gap: 14px; }
+    .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
+    .state { font-size: 21px; }
+    .summary { font-size: 14px; }
+    .model { display: none; }
+    .actions { width: 100%; gap: 8px; } .act { flex: 1; width: auto; height: 72px; font-size: 12px; } .act ha-icon { --mdc-icon-size: 26px; }
+    .since { display: block; margin: 2px 0 0; font-size: 13px; }
+    .kp-grid { grid-template-columns: repeat(3, minmax(64px, 84px)); }
+  }
   @media (max-width: 600px) {
     .zlist, .cgrid { grid-template-columns: 1fr; }
     .ogrid, .tgrid, .cgrid.terminali { grid-template-columns: 1fr 1fr; }
@@ -1329,3 +1357,37 @@ const STYLE = `
 `;
 
 if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-panel", InimAlarmPanel);
+
+// The same alarm screen as a Lovelace card, for any dashboard:
+//   type: custom:inim-alarm-card
+//   pin: false        # the alarm panel without PIN (default: the one with PIN)
+//   entry: 1          # second Inim panel, if there is more than one (default: 0)
+class InimAlarmCard extends InimAlarmPanel {
+  constructor() {
+    super();
+    this._card = true;
+    this._tab = "allarme";
+  }
+  setConfig(config) {
+    this._config = config || {};
+    this._entry = Number(this._config.entry) || 0;
+    this._sig = "";
+    if (this._hass) this._maybeRender();
+  }
+  getCardSize() { return 3; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+  static getStubConfig() { return { pin: true }; }
+}
+const IT_UI = (document.documentElement.lang || "it").startsWith("it");
+if (!customElements.get("inim-alarm-card")) {
+  customElements.define("inim-alarm-card", InimAlarmCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "inim-alarm-card",
+    name: IT_UI ? "Inim Prime - Allarme" : "Inim Prime - Alarm",
+    description: IT_UI
+      ? "Stato dell'allarme, chi l'ha inserito e i pulsanti da tenere premuti (con o senza PIN)."
+      : "Alarm state, who armed it and the hold-to-confirm buttons (with or without PIN).",
+    preview: true,
+  });
+}

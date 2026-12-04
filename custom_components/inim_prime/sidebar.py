@@ -68,6 +68,11 @@ async def async_update_sidebar(hass: HomeAssistant, unloading: str | None = None
         return
     state = hass.data.setdefault(_STATE, {"panel": False, "dashboard": False, "static": False})
     want_panel, want_dashboard = _wanted(hass, unloading)
+    if not state["static"]:
+        # the panel's script also holds the dashboard card (custom:inim-alarm-card):
+        # served even with the sidebar panel turned off
+        hass.http.register_view(_PanelScriptView())
+        state["static"] = True
     try:
         if want_panel and not state["panel"]:
             await _async_register_panel(hass, state)
@@ -171,9 +176,6 @@ async def _async_register_panel(hass: HomeAssistant, state: dict) -> None:
 
     if frontend.async_panel_exists(hass, PANEL_URL_PATH):
         return
-    if not state["static"]:
-        hass.http.register_view(_PanelScriptView())
-        state["static"] = True
     version = int(PANEL_FILE.stat().st_mtime)
     frontend.async_register_built_in_panel(
         hass,

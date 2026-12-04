@@ -819,3 +819,6 @@ for (const [tag, cls] of [
 ]) {
   if (!customElements.get(tag)) customElements.define(tag, cls);
 }
+
+// the alarm card (custom:inim-alarm-card) lives with the sidebar panel's code
+import("/inim_prime/inim-alarm-panel.js").catch(() => { /* panel script not served */ });
