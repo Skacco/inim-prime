@@ -1901,7 +1901,8 @@ class InimAlarmPanel extends HTMLElement {
       intro = `<div class="card ${bad.length ? "" : "okbox"}">${bad.length
         ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Terminali sabotati")} <span class="n">${bad.length}</span></h3>
            <div class="chips">${bad.map((t) => `<button class="chip red" data-more="${esc(t.resistance)}"><ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this._name(t.resistance).replace(/^Terminali\s+/, ""))} · ${esc(this._s(t.resistance).attributes.stato)}</button>`).join("")}</div>`
-        : `<ha-icon icon="mdi:check-circle"></ha-icon> ${t("Nessun sabotaggio sui terminali")}${open ? ` · ${open} ${t(open === 1 ? "aperto (zona aperta)" : "aperti (zone aperte)")}` : ""}`}</div>`;
+        : `<ha-icon icon="mdi:check-circle"></ha-icon><div class="okt"><b>${t("Nessun sabotaggio sui terminali")}</b>${open
+            ? `<span>${open} ${t(open === 1 ? "aperto (zona aperta)" : "aperti (zone aperte)")}</span>` : ""}</div>`}</div>`;
     }
     const slots = items.map((it) => {
       const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
@@ -2779,6 +2780,10 @@ const STYLE = `
   .cgrid.terminali { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
   .cgrid > * { min-width: 0; overflow: hidden; }
   .okbox { display: flex; align-items: center; gap: 8px; }
+  /* title in bold, the detail smaller underneath */
+  .okt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  .okt b { font-weight: 500; }
+  .okt span { font-size: 13px; color: var(--secondary-text-color); }
   .okbox ha-icon { color: var(--inim-ok); }
 
   @media (max-width: 1100px) { .zlist { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
