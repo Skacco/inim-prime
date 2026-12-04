@@ -442,6 +442,7 @@ function holdButton(el, run, tapped, ms = 1200) {
   el.addEventListener("contextmenu", (e) => e.preventDefault());
   el.addEventListener("pointerdown", () => {
     if (el.disabled) return;
+    el._tapped = false;
     el.classList.add("holding");
     timer = setTimeout(() => {
       timer = null; el._held = true; el.classList.remove("holding");
@@ -449,11 +450,16 @@ function holdButton(el, run, tapped, ms = 1200) {
       run();
     }, ms);
   });
-  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
+  // a short press: say it on release (some WebViews drop the click after the first one)
+  el.addEventListener("pointerup", () => {
+    if (timer) { stop(); el._tapped = true; tapped(); }
+  });
+  ["pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
   el.addEventListener("click", (e) => {
     e.stopPropagation();
     if (el._held) { el._held = false; return; }
-    tapped();
+    if (el._tapped) { el._tapped = false; return; }
+    tapped();   // keyboard
   });
 }
 
