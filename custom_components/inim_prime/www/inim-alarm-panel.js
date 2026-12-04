@@ -1035,7 +1035,7 @@ const STYLE = `
   @media (min-width: 1100px) {
     .layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 26%); }
     /* the log is as tall as the left column and scrolls inside */
-    .sidecol { position: relative; align-self: stretch; min-height: 480px; }
+    .sidecol { position: relative; align-self: stretch; min-height: 300px; }
     .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
