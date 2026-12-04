@@ -798,7 +798,9 @@ class InimAlarmPanel extends HTMLElement {
         <button class="act arm" style="--b:var(--inim-armed)" data-armopen>
           <ha-icon icon="mdi:shield-lock-outline"></ha-icon><span>${t("Inserisci")}</span></button>
       </div>`;
-        const heroC = hero.replace(buttons, one);
+        // under the state: since when and who ("da 30 min · Pamela"), not the open zones
+        const heroC = hero.replace(buttons, one)
+          .replace(`<div class="summary">${esc(summary)}</div>`, `<div class="summary">${esc(sinceLine || summary)}</div>`);
         const dlg = this._armDlg || this._pending ? `
       <dialog class="armdlg">
         <div class="dlg-head"><span>${t(this._pending ? (this._pending.label === "disinserire" ? "Disinserisci" : "Inserisci") : "Inserisci")}</span>
@@ -2608,7 +2610,7 @@ const STYLE = `
     border-radius: 12px; font-size: 12px; }
   .inimcard.compact .act ha-icon { --mdc-icon-size: 20px; }
   .inimcard.compact .act span { display: none; }
-  .inimcard.compact .act:only-child span { display: inline; }
+  .inimcard.compact .act:only-child:not(.arm) span { display: inline; }
   .inimcard.compact .act.holding::after { animation-name: fillx; transform-origin: left; transform: scaleX(0); }
   /* compact card: the arming modes (and the code) in a popup */
   dialog.armdlg { border: none; border-radius: 20px; padding: 16px; width: min(92vw, 380px); box-sizing: border-box;
