@@ -378,11 +378,9 @@ class InimAlarmPanel extends HTMLElement {
     const feat = ap?.attributes.supported_features || 0;
     const armed = ap && ap.state !== "disarmed";
     const actions = ACTIONS.filter((a) => feat & a.feature);
-    // disarmed: the arming modes; armed: the active mode (filled) and "Disinserisci"
-    const active = ACTIONS.find((a) => a.state === ap?.state);
+    // disarmed: the arming modes; armed: only "Disinserisci" (the title says the mode)
     const buttons = armed ? `
       <div class="actions">
-        ${active ? `<div class="act on" style="--b:${active.color}"><ha-icon icon="${active.icon}"></ha-icon><span>${t(active.label)}</span></div>` : ""}
         <button class="act disarm" style="--b:var(--inim-ok)" data-service="alarm_disarm">
           <ha-icon icon="mdi:shield-off-outline"></ha-icon><span>${t("Disinserisci")}</span></button>
       </div>` : `
