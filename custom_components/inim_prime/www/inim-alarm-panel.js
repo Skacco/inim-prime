@@ -207,6 +207,8 @@ class InimAlarmPanel extends HTMLElement {
     this._cards.forEach((card) => { card.hass = hass; });
   }
   connectedCallback() {
+    this._onResize = () => this._fitLog();
+    window.addEventListener("resize", this._onResize);
     this._tick = setInterval(() => { this._sig = ""; this._maybeRender(); }, 60000);
     // wall tablet: back to the "Allarme" tab after 2 minutes without touches
     this._lastTouch = Date.now();
@@ -226,7 +228,17 @@ class InimAlarmPanel extends HTMLElement {
       }
     }, 15000);
   }
+  // the log column reaches the bottom of the screen (or the end of the left
+  // column, if that is longer) and scrolls inside: no page scrollbar because of it
+  _fitLog() {
+    const col = this.shadowRoot.querySelector(".sidecol");
+    if (!col) return;
+    if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
+    const top = col.getBoundingClientRect().top - this.getBoundingClientRect().top;
+    col.style.minHeight = `${Math.max(300, Math.floor(window.innerHeight - top - 16))}px`;
+  }
   disconnectedCallback() {
+    window.removeEventListener("resize", this._onResize);
     clearInterval(this._tick);
     clearInterval(this._idle);
     this._beep(false);
@@ -528,6 +540,7 @@ class InimAlarmPanel extends HTMLElement {
       </div>${this._overlay(p)}${this._saver(p)}`;
     const evs = root.querySelector(".side .events");
     if (evs) evs.scrollTop = evScroll;
+    this._fitLog();
     this._wire();
   }
 
