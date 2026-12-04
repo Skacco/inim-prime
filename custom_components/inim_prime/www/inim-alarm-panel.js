@@ -192,6 +192,7 @@ const EN = {
   "Un piano alla volta": "One floor at a time",
   "Un piano grande e gli altri piccoli": "One big floor and the others small",
   "Tutti i piani insieme": "All floors together",
+  "Vista 3D dei piani": "3D view of the floors",
   "Sposta prima": "Move earlier",
   "Sposta dopo": "Move later",
   "Piantina non salvata": "Floor plan not saved",
@@ -356,7 +357,7 @@ class InimAlarmPanel extends HTMLElement {
       this._ui = ui;
       if (typeof ui.areasHidden === "boolean") this._areasHidden = ui.areasHidden;
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
-      if (["single", "main", "grid"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
+      if (["single", "main", "grid", "3d"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
       this._sig = ""; this._maybeRender();
     }).catch(() => { /* older HA: this browser only */ });
   }
@@ -1159,10 +1160,11 @@ class InimAlarmPanel extends HTMLElement {
       : id.startsWith("camera.") && this._s(id) ? this._camDot(id, x, y, drag) : "").join("");
     const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
     // layouts: one floor at a time, one big + the others small, or all of them together
-    const layout = plans.length > 1 ? this._planLayout : "single";
+    // the 3D view has no drag and drop: in edit mode the floors are shown big + small
+    const layout = plans.length < 2 ? "single" : edit && this._planLayout === "3d" ? "main" : this._planLayout;
     const box = (pl, i, cls) => `<div class="plan ${cls} ${edit && cls !== "thumb" ? "editing" : ""} ${edit && layout === "grid" && i === this._planIdx ? "cur" : ""}" data-pi="${i}"${cls === "thumb" ? ` data-plan="${i}"` : ""}>
       <img src="${pl.image}" alt="" draggable="false">${dots(pl, edit && cls !== "thumb")}${cls === "thumb" ? `<span class="pname">${esc(pl.name)}</span>` : ""}</div>`;
-    const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"]];
+    const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"], ["3d", "mdi:layers-triple-outline", "Vista 3D dei piani"]];
     const switcher = plans.length > 1 ? `<span class="playout">${L.map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     const ctrl = `${switcher}${!edit && admin ? `<button class="small pedit" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button>` : ""}`;
@@ -1170,6 +1172,20 @@ class InimAlarmPanel extends HTMLElement {
     if (layout === "main") {
       body = `<div class="planwrap pl-main" style="--pn:${plans.length - 1}"><div class="pmain">${box(plans[this._planIdx], this._planIdx, "big")}</div>
         <div class="thumbs">${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`;
+    } else if (layout === "3d") {
+      // floors stacked in perspective, the lowest at the bottom (by name, else in list order)
+      const level = (pl, i) => {
+        const n = (pl.name || "").toLowerCase();
+        return /interrat|cantin|seminterr|basement/.test(n) ? -1 : /terra|ground/.test(n) ? 0
+          : /primo|first|1°/.test(n) ? 1 : /second|2°/.test(n) ? 2 : /mansard|sottotett|attic/.test(n) ? 3 : i;
+      };
+      const order = plans.map((pl, i) => ({ pl, i, lv: level(pl, i) })).sort((a, b) => a.lv - b.lv);
+      const n = order.length;
+      body = `<div class="planwrap pl-3d"><div class="stage" style="--rz:${this._rot3d ?? -28}deg">
+        ${order.map(({ pl, i }, k) => `<div class="lvl" data-plan3d="${i}" style="--z:${(k - (n - 1) / 2)}">
+          <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
+          </div>`).join("")}
+      </div></div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
@@ -1230,6 +1246,26 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
       this._planIdx = Number(el.dataset.plan); this._sig = ""; this._maybeRender();
     }));
+    const stage = root.querySelector(".pl-3d .stage");
+    if (stage) {
+      let x0 = null, r0 = 0, moved = false;
+      stage.addEventListener("pointerdown", (e) => { x0 = e.clientX; r0 = this._rot3d ?? -28; moved = false; });
+      stage.addEventListener("pointermove", (e) => {
+        if (x0 === null) return;
+        const dx = e.clientX - x0;
+        if (Math.abs(dx) > 4) moved = true;
+        this._rot3d = Math.max(-80, Math.min(80, r0 + dx / 4));
+        stage.style.setProperty("--rz", `${this._rot3d}deg`);
+      });
+      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => stage.addEventListener(ev, () => { x0 = null; }));
+      root.querySelectorAll("[data-plan3d]").forEach((el) => el.addEventListener("click", (e) => {
+        if (moved || e.target.closest(".pdot")) return;
+        this._planIdx = Number(el.dataset.plan3d); this._planLayout = "main";
+        try { localStorage.setItem("inim-panel-plan-layout", "main"); } catch (err) { /* no storage */ }
+        this._saveUi("planLayout", "main");
+        this._sig = ""; this._maybeRender();
+      }));
+    }
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
       this._planLayout = el.dataset.playout;
       try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
@@ -1998,6 +2034,31 @@ const STYLE = `
   .pl-grid .plan img { max-height: calc((var(--ph, 600px) - 10px) / 2); }
   .pl-grid .pdot { width: 22px; height: 22px; }
   .pl-grid .pdot ha-icon { --mdc-icon-size: 13px; }
+  /* 3D: the floors in perspective, one above the other; the dots stand up to face you */
+  .pl-3d { height: var(--ph, 600px); min-height: 360px; perspective: 3200px; display: flex; align-items: center; justify-content: center; overflow: hidden;
+    user-select: none; touch-action: pan-y; }
+  .pl-3d .stage { position: relative; width: min(36%, calc(var(--ph, 600px) * .62)); aspect-ratio: 1.45; transform-style: preserve-3d;
+    transform: rotateX(60deg) rotateZ(var(--rz, -28deg)); transition: transform .08s linear; cursor: grab; }
+  .pl-3d .lvl { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; transform-style: preserve-3d;
+    transform: translateZ(calc(var(--z) * min(20vh, 165px))); cursor: pointer; }
+  .pl-3d .plan { margin: 0; max-width: 100%; max-height: 100%; box-shadow: 0 18px 40px rgba(0,0,0,.45); transform-style: preserve-3d;
+    overflow: visible; border-radius: 6px; }
+  .pl-3d .plan img { max-height: 100%; max-width: 100%; opacity: .94; border-radius: 6px; }
+  .pl-3d .lvl:hover .plan img { opacity: 1; }
+  .pl-3d .pdot { width: 20px; height: 20px; border-width: 1.5px; transform-origin: 50% 100%;
+    transform: translate(-50%, -100%) rotateZ(calc(var(--rz, -28deg) * -1)) rotateX(-60deg); }
+  .pl-3d .pdot ha-icon { --mdc-icon-size: 12px; }
+  .pl-3d .plab { font-size: 10px; }
+  .pl-3d .lname { position: absolute; left: 0; top: 0; transform-origin: 0 100%;
+    transform: translateY(-100%) rotateZ(calc(var(--rz, -28deg) * -1)) rotateX(-60deg);
+    font-size: 13px; font-weight: 500; white-space: nowrap; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; }
+  @media (max-width: 700px) {
+    .pl-3d .stage { width: 74%; }
+    .pl-3d .lvl { transform: translateZ(calc(var(--z) * 95px)); }
+    .pl-3d .pdot { width: 14px; height: 14px; }
+    .pl-3d .pdot ha-icon { display: none; }
+    .pl-3d .lname { font-size: 11px; padding: 1px 6px; }
+  }
   .plan.cur { outline: 3px solid var(--primary-color); outline-offset: -3px; }
   @media (max-width: 700px) {
     .pl-main { flex-direction: column; align-items: stretch; }
