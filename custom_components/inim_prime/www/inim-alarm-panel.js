@@ -877,14 +877,16 @@ class InimAlarmPanel extends HTMLElement {
     const scen = this._s(p.panel.active_scenario)?.state;
     const okv = (id) => { const v = this._s(id)?.state; return v && v !== "unavailable" && v !== "unknown" ? v : null; };
     const gsmOp = okv(p.panel.gsm_operator), gsmSig = okv(p.panel.gsm_signal);
-    const gsmline = gsmOp || gsmSig ? `<span class="${gsmSig !== null && Number(gsmSig) < 30 ? "warnv" : ""}" data-more="${esc(p.panel.gsm_signal || p.panel.gsm_operator)}">GSM${gsmOp ? ` ${esc(gsmOp)}` : ""}${gsmSig !== null ? ` ${esc(Math.round(Number(gsmSig)))}%` : ""}</span>` : "";
     const sysline = this._card && this._config?.details === false ? "" : [
       // "PR120" -> "Prime120" (the panel reports its short code)
       esc([p.model && p.model.replace(/^PR(\d)/, "Prime$1"), p.firmware && `firmware ${p.firmware}`].filter(Boolean).join(" · ")),
       Number.isNaN(volt) ? "" : `<span class="${volt < 12.5 ? "warnv" : ""}" data-more="${esc(p.panel.supply_voltage)}">${volt.toFixed(1).replace(".", ",")} V</span>`,
-      scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">${t("Scenario")}: ${esc(scen)}</span>` : "",
-      gsmline,
     ].filter(Boolean).join(" · ");
+    // GSM: signal bars at the top right of the card (operator next to them), not in the text
+    const sigN = gsmSig !== null ? Number(gsmSig) : NaN;
+    const gsmBadge = this._card && this._config?.details === false ? "" : gsmOp || gsmSig !== null ? `<span class="gsm ${sigN < 30 ? "warnv" : ""}" data-more="${esc(p.panel.gsm_signal || p.panel.gsm_operator)}" title="GSM${gsmSig !== null ? ` ${Math.round(sigN)}%` : ""}">
+            <ha-icon icon="${Number.isNaN(sigN) ? "mdi:signal-cellular-outline" : sigN < 25 ? "mdi:signal-cellular-1" : sigN < 55 ? "mdi:signal-cellular-2" : "mdi:signal-cellular-3"}"></ha-icon>${gsmOp ? esc(gsmOp) : ""}</span>` : "";
+    const scenTxt = scen && scen !== "unavailable" ? `<span data-more="${esc(p.panel.active_scenario)}">${t("Scenario")}: ${esc(scen)}</span>` : "";
     // only the lists with something in them get a card; the empty ones share one green line
     // fold: a key makes the card closable (title tap), remembered per user like the areas
     const box = (title, icon, n, body, extra = "", fold = "") => {
@@ -920,9 +922,10 @@ class InimAlarmPanel extends HTMLElement {
 
     const hero = `
         <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${this._card && this._config?.compact && this._config?.blink !== false && ap?.state?.startsWith("armed") ? "armblink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color};animation-delay:-${Date.now() % 1200}ms">
+          ${gsmBadge}
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
-            <div class="state">${esc(t(info.label))}${sinceLine ? ` <span class="since">${esc(sinceLine)}</span>` : ""}</div>
+            <div class="state">${esc(t(info.label))}${sinceLine || scenTxt ? ` <span class="since">${[esc(sinceLine), scenTxt].filter(Boolean).join(" · ")}</span>` : ""}</div>
             <div class="summary">${esc(summary)}</div>
             ${sysline ? `<div class="model">${sysline}</div>` : ""}
           </div>
@@ -2284,6 +2287,12 @@ const STYLE = `
   .hero { display: flex; align-items: center; gap: 24px; padding: 20px 24px; flex-wrap: wrap;
     background: linear-gradient(135deg, color-mix(in srgb, var(--c) 22%, transparent), transparent), var(--inim-card); }
   .hero-text { flex: 1 1 260px; min-width: 0; }
+  .hero { position: relative; }
+  .gsm { position: absolute; top: 10px; right: 12px; display: inline-flex; align-items: center; gap: 3px; font-size: 12px; cursor: pointer;
+    color: var(--secondary-text-color); }
+  .gsm ha-icon { --mdc-icon-size: 18px; }
+  .gsm.warnv { color: var(--inim-partial); }
+  .inimcard.compact .gsm { display: none; }
   .since { font-size: 14px; font-weight: 400; color: var(--secondary-text-color); margin-left: 6px; white-space: nowrap; }
   .ring { position: relative; width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; flex: none; cursor: pointer;
     background: color-mix(in srgb, var(--c) 18%, transparent); border: 3px solid var(--c); color: var(--c); }
