@@ -270,8 +270,8 @@ const WEEK_COLORS = {
 // terminal line states that mean tampering (the others: riposo, allarme, aperto)
 const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
 
-// hold for 0.7 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
-function holdButton(el, run, tapped, ms = 700) {
+// hold for 1.7 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
+function holdButton(el, run, tapped, ms = 1700) {
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
   el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -1480,11 +1480,11 @@ class InimAlarmPanel extends HTMLElement {
       e.stopPropagation();
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
-    // arm/disarm: hold for 0.7 s (a filling bar), so a stray tap on a wall tablet does nothing
+    // arm/disarm: hold for 1.7 s (a filling bar), so a stray tap on a wall tablet does nothing
     root.querySelectorAll("button.act").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
       if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
-    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1200));
+    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1700));
     root.querySelectorAll("[data-holdset]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._toggleHold(el.dataset.holdset);
@@ -1753,7 +1753,7 @@ const STYLE = `
   .act { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .act > * { position: relative; z-index: 1; }
   .act::after { content: ""; position: absolute; inset: 0; background: var(--b); opacity: .45; transform: scaleY(0); transform-origin: bottom; }
-  .act.holding::after { animation: fillup .7s linear forwards; }
+  .act.holding::after { animation: fillup 1.7s linear forwards; }
   .act.on::after { display: none; }
   @keyframes fillup { to { transform: scaleY(1); } }
   .sound { background: transparent; border: none; color: inherit; padding: 8px; border-radius: 50%; display: grid; place-items: center; }
@@ -1825,7 +1825,7 @@ const STYLE = `
   .otile.hold { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .otile.hold > :not(.mv) { position: relative; z-index: 1; }
   .otile.hold::after { content: ""; position: absolute; inset: 0; background: var(--inim-partial); opacity: .35; transform: scaleX(0); transform-origin: left; }
-  .otile.hold.holding::after { animation: fillx 1.2s linear forwards; }
+  .otile.hold.holding::after { animation: fillx 1.7s linear forwards; }
   @keyframes fillx { to { transform: scaleX(1); } }
   .otile .hicon { --mdc-icon-size: 15px !important; margin: 0 !important; opacity: .55; flex: none; }
   /* the plan fits the screen: as wide as it can, never taller than the window */
@@ -2214,7 +2214,7 @@ class InimOutputCard extends HTMLElement {
       .nm { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary-text-color); }
       .sb { font-size: 12px; color: var(--secondary-text-color); }
       button::after { content: ""; position: absolute; inset: 0; background: var(--state-switch-on-color, #ffb300); opacity: .3; transform: scaleX(0); transform-origin: left; }
-      button.holding::after { animation: fillx 1.2s linear forwards; }
+      button.holding::after { animation: fillx 1.7s linear forwards; }
       @keyframes fillx { to { transform: scaleX(1); } }
       .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
         animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
@@ -2226,7 +2226,7 @@ class InimOutputCard extends HTMLElement {
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
-    if (hold) holdButton(btn, run, () => this._hint(), 1200);
+    if (hold) holdButton(btn, run, () => this._hint(), 1700);
     else btn.addEventListener("click", run);
   }
 
