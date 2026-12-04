@@ -147,6 +147,8 @@ const EN = {
   "nessun guasto": "no faults",
   "Uscite": "Outputs",
   "Tapparelle": "Shutters",
+  "Su": "Up",
+  "Giù": "Down",
   "Acceso": "On",
   "Spento": "Off",
   "Invio…": "Sending…",
@@ -278,7 +280,7 @@ const EN = {
   "Automatica: la più vicina alla zona sulla piantina.": "Automatic: the closest one to the zone on the floor plan.",
   "Pressione lunga": "Long press",
   "Stella: anche nella <b>Dashboard</b>": "Star: also on the <b>Dashboard</b>",
-  "Manina: si comanda tenendo premuto (cancelli, porte)": "Hand: switched by holding it (gates, doors)",
+  "Manina: si comanda tenendo premuto": "Hand: switched by holding it",
   "Tocca per tornare al pannello": "Tap to go back to the panel",
   "Suono in allarme": "Alarm sound"
   };
@@ -1070,10 +1072,10 @@ class InimAlarmPanel extends HTMLElement {
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             ${st?.state === "unavailable" ? `<div class="zsub">${t("Non disponibile")}</div>` : ""}
           </div>
-          <div class="sbtns">
-            <button class="round" data-cover="open_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-up"></ha-icon></button>
-            <button class="round" data-cover="stop_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:stop"></ha-icon></button>
-            <button class="round" data-cover="close_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
+          <div class="sbtns" ${st?.state === "unavailable" ? "inert" : ""}>
+            <button data-cover="open_cover" data-id="${esc(c.entity)}" title="${t("Su")}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+            ${(st?.attributes.supported_features || 0) & 8 ? `<button data-cover="stop_cover" data-id="${esc(c.entity)}" title="${t("Stop")}"><ha-icon icon="mdi:stop"></ha-icon></button>` : ""}
+            <button data-cover="close_cover" data-id="${esc(c.entity)}" title="${t("Giù")}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
           </div>
         </div>`;
     }).join("");
@@ -1088,10 +1090,10 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
       ${reorderBtn}
-      ${edit && this._hass.user?.is_admin ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
-        <ha-icon icon="mdi:gesture-tap-hold" class="h2"></ha-icon><span>${t("Manina: si comanda tenendo premuto (cancelli, porte)")}</span></div>` : ""}
+      ${edit && this._hass.user?.is_admin ? `<div class="hint two"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
+        <ha-icon icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Manina: si comanda tenendo premuto")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
-      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
+      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="slist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
       ${cams ? `<h2>${t("Telecamere")}</h2><div class="camgrid">${cams}</div>` : ""}
       ${graph}`;
@@ -1912,6 +1914,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-cover]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._hass.callService("cover", el.dataset.cover, { entity_id: el.dataset.id });
+      el.classList.remove("sent"); void el.offsetWidth; el.classList.add("sent");
     }));
   }
 
@@ -2168,8 +2171,7 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star ~ ha-icon:not(.hicon) { align-self: flex-end; }   /* the star on the left, the icon on the right */
-  .hint .h2 { margin-left: 14px; }
-  .hint:has(.h2) { flex-wrap: wrap; row-gap: 4px; }
+  .hint.two { display: grid; grid-template-columns: auto 1fr; row-gap: 6px; }
   .holdset { position: absolute; bottom: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
     cursor: pointer; color: var(--secondary-text-color); opacity: .55; }
   .holdset ha-icon { --mdc-icon-size: 18px !important; margin: 0 !important; color: inherit !important; }
@@ -2463,6 +2465,7 @@ const STYLE = `
   .filter.sel { background: var(--primary-color); border-color: var(--primary-color); color: var(--text-primary-color, #fff); }
   .filter.sel span { color: inherit; opacity: .8; }
   .zlist { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .slist { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(300px, 100%), 1fr)); gap: 8px; }
   .zrow, .srow { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
     background: var(--inim-card); border: 1px solid var(--divider-color); }
   .zrow > ha-icon { --mdc-icon-size: 24px; color: var(--inim-ok); flex: none; }
@@ -2498,7 +2501,18 @@ const STYLE = `
   .otile:disabled { opacity: .5; }
   .oname { font-weight: 500; font-size: 14px; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .ostate { font-size: 12px; color: var(--secondary-text-color); }
-  .sbtns { display: flex; gap: 6px; flex: none; }
+  .sbtns { display: flex; flex: none; border-radius: 999px; overflow: hidden;
+    background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+  .sbtns[inert] { opacity: .4; }
+  .sbtns button { width: 46px; height: 38px; border: none; background: transparent; color: var(--primary-text-color);
+    display: grid; place-items: center; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .sbtns button + button { border-left: 1px solid var(--divider-color); }
+  .sbtns button ha-icon { --mdc-icon-size: 24px; }
+  .sbtns button:hover { background: var(--inim-hover); }
+  .sbtns button:active { background: color-mix(in srgb, var(--primary-color) 25%, transparent); }
+  .sbtns button.sent { animation: sent .9s ease-out; }
+  @keyframes sent { 0% { background: color-mix(in srgb, var(--primary-color) 45%, transparent); color: var(--primary-color); }
+    100% { background: transparent; } }
   .round { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--divider-color); background: transparent;
     color: var(--primary-text-color); display: grid; place-items: center; }
   .round ha-icon { --mdc-icon-size: 20px; }
@@ -2534,7 +2548,8 @@ const STYLE = `
     .kp-grid { grid-template-columns: repeat(3, minmax(64px, 84px)); }
   }
   @media (max-width: 600px) {
-    .zlist, .cgrid { grid-template-columns: 1fr; }
+    .zlist, .cgrid { grid-template-columns: minmax(0, 1fr); }
+    .srow { gap: 10px; padding: 8px 8px 8px 12px; }
     .ogrid, .tgrid, .cgrid.terminali { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .content { padding: 12px; gap: 12px; }
     .grid2 { grid-template-columns: 1fr; gap: 12px; }
