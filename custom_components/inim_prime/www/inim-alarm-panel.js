@@ -277,13 +277,14 @@ class InimAlarmPanel extends HTMLElement {
     const col = this.shadowRoot.querySelector(".sidecol");
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
+    const avail = window.innerHeight;
     const top = col.getBoundingClientRect().top - this.getBoundingClientRect().top;
-    let h = Math.max(300, Math.floor(window.innerHeight - top - 40));
+    const h = Math.max(300, Math.floor(avail - top - 24));
     col.style.minHeight = `${h}px`;
-    // whatever still sticks out below the screen (paddings, HA's frame): take it off
+    // whatever still sticks out below (paddings, HA's frame): take it off
     const content = this.shadowRoot.querySelector(".content");
-    const over = content ? Math.ceil(content.getBoundingClientRect().bottom - window.innerHeight) : 0;
-    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 24}px`;
+    const over = content ? Math.ceil(content.getBoundingClientRect().bottom - avail) : 0;
+    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 8}px`;
   }
   disconnectedCallback() {
     window.removeEventListener("resize", this._onResize);
@@ -1085,7 +1086,7 @@ const STYLE = `
     --inim-alarm: #e53935;
     --inim-card: var(--ha-card-background, var(--card-background-color, rgba(127,127,127,.08)));
     --inim-hover: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
-    display: block; min-height: 100vh;
+    display: block; min-height: 100%;
     background: var(--primary-background-color);
     color: var(--primary-text-color);
     font-family: var(--paper-font-body1_-_font-family, inherit);
