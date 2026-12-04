@@ -966,7 +966,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>`;
     }).join("");
     return `
-      <div class="filters">${Object.entries(groups).map(([k, [label, items]]) => `
+      <div class="filters zfilters">${Object.entries(groups).map(([k, [label, items]]) => `
         <button class="filter ${k === this._zoneFilter ? "sel" : ""}" data-filter="${k}">${label} <span>${items.length}</span></button>`).join("")}</div>
       <div class="zlist">${rows || `<div class="card muted">${t("Nessuna zona")}</div>`}</div>`;
   }
@@ -1598,6 +1598,11 @@ class InimAlarmPanel extends HTMLElement {
         bar.scrollLeft = this._tabsScroll = Math.max(0, sel.offsetLeft - 16);
       }
     }
+    const zf = root.querySelector(".zfilters");
+    if (zf) {
+      zf.scrollLeft = this._zfScroll || 0;
+      zf.addEventListener("scroll", () => { this._zfScroll = zf.scrollLeft; }, { passive: true });
+    }
     const menu = root.querySelector("ha-menu-button");
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     root.querySelector("select.entry")?.addEventListener("change", (e) => {
@@ -2183,6 +2188,12 @@ const STYLE = `
   .tab.sel { opacity: 1; background: color-mix(in srgb, var(--app-header-text-color, #fff) 16%, transparent); font-weight: 500; }
 
   .filters { display: flex; gap: 6px; flex-wrap: wrap; }
+  /* phone: the zone filters on one line, scrolling sideways */
+  @media (max-width: 700px) {
+    .zfilters { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; }
+    .zfilters::-webkit-scrollbar { display: none; }
+    .zfilters .filter { flex: none; padding: 6px 10px; }
+  }
   .filter { padding: 6px 12px; border-radius: 16px; border: 1px solid var(--divider-color); background: transparent;
     color: var(--primary-text-color); font-size: 13px; }
   .filter span { color: var(--secondary-text-color); margin-left: 2px; }
