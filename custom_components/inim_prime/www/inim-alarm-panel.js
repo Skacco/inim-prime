@@ -247,6 +247,7 @@ const EN = {
   "Tieni premuto": "Hold",
   "Al momento dell'allarme": "When it went off",
   "Notifiche": "Notifications",
+  "Chi riceve cosa": "Who gets what",
   "Telefoni": "Phones",
   "Quando avvisare": "When to notify",
   "Invia una prova": "Send a test",
@@ -1407,11 +1408,12 @@ class InimAlarmPanel extends HTMLElement {
     if (this._notifyEntry === p.entry_id) return;
     this._notifyEntry = p.entry_id; this._notify = null;
     this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_get", entry_id: p.entry_id })
-      .then((r) => { this._notify = { targets: r.targets || [], events: r.events || [] }; })
-      .catch(() => { this._notify = { error: true, targets: [], events: [] }; })
+      .then((r) => { this._notify = { phones: r.phones || {} }; })
+      .catch(() => { this._notify = { error: true, phones: {} }; })
       .finally(() => { this._sig = ""; this._maybeRender(); });
   }
 
+  // each phone chooses its own events: a table, phones down the side, events across
   _notifyTab(p) {
     this._loadNotify(p);
     const n = this._notify;
@@ -1425,23 +1427,27 @@ class InimAlarmPanel extends HTMLElement {
       ["disarmed", "mdi:shield-off-outline", "Allarme disinserito", "Con chi l'ha disinserito."],
       ["faults", "mdi:alert", "Guasti e sabotaggi", "Mancanza rete, batteria, sabotaggio, GSM…"],
     ];
-    const row = (kind, id, on, icon, title, sub) => `<label class="nrow"><input type="checkbox" data-notify="${kind}" value="${esc(id)}" ${on ? "checked" : ""}>
-      ${icon ? `<ha-icon icon="${icon}"></ha-icon>` : `<ha-icon icon="mdi:cellphone"></ha-icon>`}<span><b>${esc(title)}</b>${sub ? `<br><small>${esc(sub)}</small>` : ""}</span></label>`;
-    return `<div class="ngrid">
-      <div class="card"><h3><ha-icon icon="mdi:cellphone-message"></ha-icon><span>${t("Telefoni")}</span></h3>
-        ${phones.map((s) => row("target", `notify.${s}`, n.targets.includes(`notify.${s}`), "", nice(s), "")).join("")
-          || `<div class="muted">${t("Nessun telefono con l'app Home Assistant.")}</div>`}
-        <button class="small" data-notifytest ${n.targets.length ? "" : "disabled"}><ha-icon icon="mdi:send"></ha-icon>${t("Invia una prova")}</button>
+    if (!phones.length) return `<div class="card muted">${t("Nessun telefono con l'app Home Assistant.")}</div>`;
+    const any = Object.values(n.phones).some((ev) => ev.length);
+    return `<div class="card ncard">
+      <h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Chi riceve cosa")}</span></h3>
+      <div class="ntable" style="--cols:${EV.length}">
+        <div class="nh"></div>${EV.map(([, icon, title]) => `<div class="nh" title="${esc(t(title))}"><ha-icon icon="${icon}"></ha-icon><span>${esc(t(title))}</span></div>`).join("")}
+        ${phones.map((s) => {
+          const id = `notify.${s}`, on = new Set(n.phones[id] || []);
+          return `<div class="nph"><ha-icon icon="mdi:cellphone"></ha-icon>${esc(nice(s))}</div>
+            ${EV.map(([ev]) => `<label class="ncell"><input type="checkbox" data-nphone="${esc(id)}" value="${ev}" ${on.has(ev) ? "checked" : ""}></label>`).join("")}`;
+        }).join("")}
       </div>
-      <div class="card"><h3><ha-icon icon="mdi:bell-ring-outline"></ha-icon><span>${t("Quando avvisare")}</span></h3>
-        ${EV.map(([id, icon, title, sub]) => row("event", id, n.events.includes(id), icon, t(title), t(sub))).join("")}
-      </div></div>`;
+      <div class="nlegend">${EV.map(([, icon, title, sub]) => `<div><ha-icon icon="${icon}"></ha-icon><b>${esc(t(title))}</b> · ${esc(t(sub))}</div>`).join("")}</div>
+      <button class="small" data-notifytest ${any ? "" : "disabled"}><ha-icon icon="mdi:send"></ha-icon>${t("Invia una prova")}</button>
+    </div>`;
   }
 
   async _saveNotify() {
-    const n = this._notify, p = this._p;
+    const p = this._p;
     try {
-      await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_set", entry_id: p.entry_id, targets: n.targets, events: n.events });
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_set", entry_id: p.entry_id, phones: this._notify.phones });
     } catch (err) {
       this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
     }
@@ -1719,11 +1725,11 @@ class InimAlarmPanel extends HTMLElement {
     }));
     this._wirePlan(root);
     root.querySelectorAll("[data-camtoggle]").forEach((el) => el.addEventListener("change", () => this._toggleCamera(el.dataset.camtoggle)));
-    root.querySelectorAll("[data-notify]").forEach((el) => el.addEventListener("change", () => {
-      const key = el.dataset.notify === "target" ? "targets" : "events";
-      const set = new Set(this._notify[key]);
+    root.querySelectorAll("[data-nphone]").forEach((el) => el.addEventListener("change", () => {
+      const id = el.dataset.nphone;
+      const set = new Set(this._notify.phones[id] || []);
       if (el.checked) set.add(el.value); else set.delete(el.value);
-      this._notify[key] = [...set];
+      this._notify.phones = { ...this._notify.phones, [id]: [...set] };
       this._sig = ""; this._maybeRender();
       this._saveNotify();
     }));
@@ -2107,6 +2113,21 @@ const STYLE = `
   .camrow { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .camrow:first-child { border-top: none; }
   .camrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  .ncard { display: flex; flex-direction: column; gap: 12px; }
+  .ntable { display: grid; grid-template-columns: minmax(130px, 1.4fr) repeat(var(--cols), minmax(56px, 1fr)); align-items: center; overflow-x: auto; }
+  .ntable > * { padding: 10px 6px; border-bottom: 1px solid var(--divider-color); }
+  .nh { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 12px; text-align: center; color: var(--secondary-text-color); }
+  .nh ha-icon { --mdc-icon-size: 20px; }
+  .nph { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 500; }
+  .nph ha-icon { --mdc-icon-size: 18px; color: var(--secondary-text-color); }
+  .ncell { display: flex; justify-content: center; cursor: pointer; }
+  .ncell input { width: 20px; height: 20px; accent-color: var(--primary-color); }
+  .nlegend { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--secondary-text-color); }
+  .nlegend ha-icon { --mdc-icon-size: 14px; margin-right: 4px; vertical-align: -2px; }
+  .nlegend b { font-weight: 500; color: var(--primary-text-color); }
+  .ncard [data-notifytest] { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 0; }
+  .ncard [data-notifytest] ha-icon { --mdc-icon-size: 16px; }
+  @media (max-width: 700px) { .nh span { display: none; } .ntable { grid-template-columns: minmax(110px, 1.6fr) repeat(var(--cols), minmax(40px, 1fr)); } }
   .ngrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
   .nrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .nrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }

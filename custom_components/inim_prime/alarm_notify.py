@@ -183,10 +183,19 @@ async def _on_fault(hass: HomeAssistant, entry, name: str) -> None:
     await _send(hass, entry.entry_id, "faults", "⚠️ Guasto centrale", title)
 
 
+def _phones(conf: dict) -> dict[str, list[str]]:
+    """{notify service: [events]} (each phone chooses its own events)."""
+    if isinstance(conf.get("phones"), dict):
+        return conf["phones"]
+    # first format: the same events for every phone
+    return {t: list(conf.get("events", [])) for t in conf.get("targets", [])}
+
+
 async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, message: str,
                 critical: bool = False, camera: str | None = None, force: bool = False) -> int:
     conf = (await _settings(hass))["data"].get(entry_id) or {}
-    if not force and event not in conf.get("events", []):
+    targets = [t for t, events in _phones(conf).items() if events and (force or event in events)]
+    if not targets:
         return 0
     data: dict = {"url": _PANEL_PATH, "clickAction": _PANEL_PATH, "tag": f"inim_{event}", "group": "inim_prime"}
     if camera:
@@ -197,7 +206,7 @@ async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, mess
         data.update({"ttl": 0, "priority": "high", "channel": "alarm_stream",
                      "push": {"sound": {"name": "default", "critical": 1, "volume": 1.0}, "interruption-level": "critical"}})
     sent = 0
-    for target in conf.get("targets", []):
+    for target in targets:
         service = target.removeprefix("notify.")
         if not hass.services.has_service("notify", service):
             continue
@@ -216,20 +225,19 @@ async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, mess
 @websocket_api.async_response
 async def ws_notify_get(hass: HomeAssistant, connection, msg: dict) -> None:
     conf = (await _settings(hass))["data"].get(msg["entry_id"]) or {}
-    connection.send_result(msg["id"], {"targets": conf.get("targets", []), "events": conf.get("events", [])})
+    connection.send_result(msg["id"], {"phones": _phones(conf)})
 
 
 @websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/notify_set",
     vol.Required("entry_id"): str,
-    vol.Required("targets"): [str],
-    vol.Required("events"): [vol.In(EVENTS)],
+    vol.Required("phones"): {str: [vol.In(EVENTS)]},
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_notify_set(hass: HomeAssistant, connection, msg: dict) -> None:
     settings = await _settings(hass)
-    settings["data"][msg["entry_id"]] = {"targets": list(dict.fromkeys(msg["targets"])), "events": list(dict.fromkeys(msg["events"]))}
+    settings["data"][msg["entry_id"]] = {"phones": {t: list(dict.fromkeys(ev)) for t, ev in msg["phones"].items() if ev}}
     await settings["store"].async_save(settings["data"])
     connection.send_result(msg["id"], settings["data"][msg["entry_id"]])
 
