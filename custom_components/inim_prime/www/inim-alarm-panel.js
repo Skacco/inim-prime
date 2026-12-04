@@ -780,7 +780,7 @@ class InimAlarmPanel extends HTMLElement {
     const errBox = this._error ? `<div class="card err">${esc(this._error)}</div>` : "";
     if (this._card) {
       // Lovelace card: only the state, the buttons and the keypad
-      root.innerHTML = `${css}<ha-card class="inimcard">${hero}${errBox}${failBox}${keypad}</ha-card>`;
+      root.innerHTML = `${css}<ha-card class="inimcard ${this._config?.compact ? "compact" : ""}">${hero}${errBox}${failBox}${keypad}</ha-card>`;
       this._wire();
       return;
     }
@@ -2554,6 +2554,21 @@ const STYLE = `
   @media (max-width: 850px) { .zlist { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
   :host(inim-alarm-card) { min-height: 0; background: none; }
   ha-card.inimcard { display: flex; flex-direction: column; gap: 12px; padding: 0; background: none; border: none; box-shadow: none; container-type: inline-size; }
+  /* compact: as small as a mushroom card, for crowded dashboards */
+  .inimcard.compact .hero { padding: 10px 12px; gap: 8px 10px; }
+  .inimcard.compact .hero-text { flex: 1 1 0; }
+  .inimcard.compact .ring { width: 40px; height: 40px; border-width: 2px; }
+  .inimcard.compact .ring ha-icon { --mdc-icon-size: 22px; }
+  .inimcard.compact .state { font-size: 15px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inimcard.compact .since, .inimcard.compact .model { display: none; }
+  .inimcard.compact .summary { font-size: 12px; margin-top: 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .inimcard.compact .actions { width: 100%; gap: 6px; flex-wrap: nowrap; }
+  .inimcard.compact .act { flex: 1 1 0; min-width: 0; width: auto; height: 40px; flex-direction: row; gap: 6px; padding: 0 6px;
+    border-radius: 12px; font-size: 12px; }
+  .inimcard.compact .act ha-icon { --mdc-icon-size: 20px; }
+  .inimcard.compact .act span { display: none; }
+  .inimcard.compact .act:only-child span { display: inline; }
+  .inimcard.compact .act.holding::after { animation-name: fillx; transform-origin: left; transform: scaleX(0); }
   @container (max-width: 640px) {
     .hero { padding: 14px; gap: 14px; }
     .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
@@ -2591,6 +2606,7 @@ if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-p
 //   pin: false        # the alarm panel without PIN (default: the one with PIN)
 //   entry: 1          # second Inim panel, if there is more than one (default: 0)
 //   details: false    # without the line with model, firmware, voltage, scenario and GSM
+//   compact: true     # small, like a mushroom card (icon, state, buttons in one row)
 class InimAlarmCard extends InimAlarmPanel {
   constructor() {
     super();
@@ -2627,6 +2643,8 @@ if (!customElements.get("inim-alarm-card")) {
 //   name: Cancello giardino   # optional (default: the output's name)
 //   icon: mdi:gate            # optional (default: from the name)
 //   hold: true                # optional: long press to switch it (default: as chosen in the Uscite tab)
+//   compact: true             # optional: small, like a mushroom card (round icon, name only)
+//   color: orange             # optional: icon colour (HA colour name or #hex)
 let inimPanelsPromise = null;
 class InimOutputCard extends HTMLElement {
   setConfig(config) {
@@ -2673,9 +2691,12 @@ class InimOutputCard extends HTMLElement {
     const hold = this._holdOn();
     const sub = busy ? (IT_UI ? "Invio…" : "Sending…") : na ? (IT_UI ? "Non disponibile" : "Unavailable")
       : hold ? (IT_UI ? "Tieni premuto" : "Hold") : on ? (IT_UI ? "Acceso" : "On") : (IT_UI ? "Spento" : "Off");
+    const compact = Boolean(this._config.compact);
+    const color = this._config.color ? (/^(#|rgb|var\()/.test(this._config.color) ? this._config.color : `var(--${this._config.color}-color, ${this._config.color})`) : "";
     this.shadowRoot.innerHTML = `<style>
       :host { display: block; }
       ha-card { height: 100%; }
+      ${color ? `:host { --ic: ${color}; }` : ""}
       button { all: unset; box-sizing: border-box; position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; height: 100%;
         min-height: 56px; padding: 12px 16px; border-radius: var(--ha-card-border-radius, 12px); cursor: pointer;
         user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
@@ -2693,10 +2714,23 @@ class InimOutputCard extends HTMLElement {
       .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
         animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
       @keyframes sp { to { transform: rotate(360deg); } }
+      ${color ? `.ic, button.on .ic { color: var(--ic); }` : ""}
+      /* compact: like a mushroom entity card (round icon, name only) */
+      .cp { padding: 8px 12px; gap: 10px; }
+      .cp .shp { position: relative; flex: none; width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center;
+        background: color-mix(in srgb, var(--ic, var(--secondary-text-color)) 20%, transparent); }
+      .cp.on .shp { background: color-mix(in srgb, var(--ic, var(--state-switch-on-color, #ffb300)) 25%, transparent); }
+      .cp .ic { --mdc-icon-size: 22px; }
+      .cp .nm { font-size: 14px; font-weight: 600; }
+      .cp .sb { font-size: 11px; }
+      .cp .bdg { position: absolute; right: -3px; top: -3px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center;
+        background: var(--primary-color); color: #fff; --mdc-icon-size: 11px; }
     </style>
-    <ha-card><button class="${on ? "on" : ""}" ${na || busy ? "disabled" : ""}>
-      <ha-icon class="ic" icon="${esc(icon)}"></ha-icon>
-      <div class="tx"><span class="nm">${esc(name)}</span><span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span></div>
+    <ha-card><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
+      ${compact
+        ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon>${hold ? `<ha-icon class="bdg" icon="mdi:gesture-tap-hold"></ha-icon>` : ""}</span>`
+        : `<ha-icon class="ic" icon="${esc(icon)}"></ha-icon>`}
+      <div class="tx"><span class="nm">${esc(name)}</span>${compact && !busy && !na ? "" : `<span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span>`}</div>
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
@@ -2705,8 +2739,12 @@ class InimOutputCard extends HTMLElement {
   }
 
   _hint() {
-    const sb = this.shadowRoot.querySelector(".sb");
-    if (sb) sb.textContent = IT_UI ? "Tieni premuto per confermare" : "Hold to confirm";
+    let sb = this.shadowRoot.querySelector(".sb");
+    if (!sb) {   // compact card: no second line until it is needed
+      sb = document.createElement("span"); sb.className = "sb";
+      this.shadowRoot.querySelector(".tx")?.appendChild(sb);
+    }
+    sb.textContent = IT_UI ? "Tieni premuto per confermare" : "Hold to confirm";
   }
 
   async _toggle() {
