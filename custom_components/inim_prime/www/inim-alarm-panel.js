@@ -278,12 +278,12 @@ class InimAlarmPanel extends HTMLElement {
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
     const top = col.getBoundingClientRect().top - this.getBoundingClientRect().top;
-    let h = Math.max(300, Math.floor(window.innerHeight - top - 16));
+    let h = Math.max(300, Math.floor(window.innerHeight - top - 40));
     col.style.minHeight = `${h}px`;
     // whatever still sticks out below the screen (paddings, HA's frame): take it off
     const content = this.shadowRoot.querySelector(".content");
     const over = content ? Math.ceil(content.getBoundingClientRect().bottom - window.innerHeight) : 0;
-    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 1}px`;
+    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 24}px`;
   }
   disconnectedCallback() {
     window.removeEventListener("resize", this._onResize);
