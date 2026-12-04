@@ -1756,21 +1756,25 @@ class InimAlarmPanel extends HTMLElement {
     // the tab bar keeps its scroll position across redraws (on a phone it scrolls sideways)
     const bar = root.querySelector(".tabs");
     if (bar) {
-      bar.scrollLeft = this._tabsScroll || 0;
-      bar.addEventListener("scroll", () => { this._tabsScroll = bar.scrollLeft; }, { passive: true });
-      // the selected tab always fully in view: checked once the icons have their size
-      // (measured too early they are narrow, and the bar jumped or left the last tab cut)
+      // a freshly drawn bar can be narrower for a moment (icons not sized yet): the browser then
+      // clamps scrollLeft, so the wanted position is kept apart and put back before measuring
+      const want = this._tabsScroll || 0;
+      let settled = false;
+      bar.scrollLeft = want;
+      bar.addEventListener("scroll", () => { if (settled) this._tabsScroll = bar.scrollLeft; }, { passive: true });
+      bar.addEventListener("touchstart", () => { settled = true; }, { passive: true, once: true });
+      // the selected tab always fully in view, without moving the bar when it already is
       const reveal = () => {
         const sel = bar.isConnected && bar.querySelector(".tab.sel");
         if (!sel) return;
+        if (!settled) bar.scrollLeft = want;
         const br = bar.getBoundingClientRect(), sr = sel.getBoundingClientRect();
         if (sr.left < br.left) bar.scrollLeft -= br.left - sr.left + 8;
         else if (sr.right > br.right) bar.scrollLeft += sr.right - br.right + 8;
-        else return;
         this._tabsScroll = bar.scrollLeft;
       };
       requestAnimationFrame(() => requestAnimationFrame(reveal));
-      setTimeout(reveal, 300);
+      setTimeout(() => { reveal(); settled = true; }, 300);
     }
     // filter rows that scroll sideways on a phone keep their place across redraws
     [[".zfilters", "_zfScroll"], [".pfloors", "_pfScroll"]].forEach(([sel, key]) => {
@@ -1838,6 +1842,15 @@ class InimAlarmPanel extends HTMLElement {
     });
     root.querySelectorAll("button.key").forEach((el) => el.addEventListener("click", () => this._key(el.dataset.key)));
     root.querySelectorAll("button.tab, button.sound[data-tab]").forEach((el) => el.addEventListener("click", () => {
+      // where the bar must sit for the touched tab to be fully visible, worked out before the redraw
+      // so the new bar is drawn already in place (no shift a moment later)
+      if (bar && el.classList.contains("tab")) {
+        const br = bar.getBoundingClientRect(), sr = el.getBoundingClientRect();
+        let x = bar.scrollLeft;
+        if (sr.left < br.left) x -= br.left - sr.left + 8;
+        else if (sr.right > br.right) x += sr.right - br.right + 8;
+        this._tabsScroll = Math.max(0, Math.min(x, bar.scrollWidth - bar.clientWidth));
+      }
       this._tab = el.dataset.tab;
       try { localStorage.setItem("inim-panel-tab", this._tab); } catch (e) { /* no storage */ }
       this._sig = ""; this._maybeRender();
@@ -2419,7 +2432,7 @@ const STYLE = `
   .tabs::-webkit-scrollbar { display: none; }
   .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-radius: 0;
     background: transparent; color: var(--app-header-text-color, #fff); opacity: .7; font-size: 14px; cursor: pointer; }
-  .tab ha-icon { --mdc-icon-size: 20px; }
+  .tab ha-icon { --mdc-icon-size: 20px; display: inline-flex; flex: none; width: var(--mdc-icon-size); height: var(--mdc-icon-size); }
   .tab::after { content: ""; position: absolute; left: 8px; right: 8px; bottom: 0; height: 2px; border-radius: 2px; background: transparent; }
   .tab.sel { opacity: 1; font-weight: 500; }
   .tab.sel::after { background: var(--app-header-text-color, #fff); }
