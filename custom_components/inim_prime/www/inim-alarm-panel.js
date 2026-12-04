@@ -583,12 +583,18 @@ class InimAlarmPanel extends HTMLElement {
   _fitPlan() {
     const wrap = this.shadowRoot.querySelector(".planwrap");
     if (!wrap) return;
+    // same window width, layout and floors: keep the size worked out before. Measured again on
+    // every redraw it shrank and grew while scrolling (on a phone the address bar hiding and
+    // showing changes the window height, so only the width counts)
+    const key = `${window.innerWidth}|${wrap.className}|${this._planIdx}|${this._planEdit ? 1 : 0}|${(this._planEdit ? this._planDraft : this._plans)?.length}`;
+    if (this._phKey === key && this._ph) { wrap.style.setProperty("--ph", this._ph); return; }
     const top = wrap.getBoundingClientRect().top - this.getBoundingClientRect().top;
     const h = Math.max(240, Math.floor(window.innerHeight - top - 28));
     wrap.style.setProperty("--ph", `${h}px`);
     const sc = this._scroller();
     const over = sc ? sc.scrollHeight - sc.clientHeight : 0;
     if (over > 0 && h - over >= 240) wrap.style.setProperty("--ph", `${h - over - 4}px`);
+    this._phKey = key; this._ph = wrap.style.getPropertyValue("--ph");
   }
 
   _fitLog() {
@@ -1142,7 +1148,9 @@ class InimAlarmPanel extends HTMLElement {
   // the name of the open tab, on top of the page (on a phone the tab bar has only icons)
   _pageTitle(p) {
     const tab = this._tabs(p, true).find((x) => x.id === this._tab);
-    return tab ? `<div class="ptitle"><ha-icon icon="${tab.icon}"></ha-icon>${esc(t(tab.label))}</div>` : "";
+    const pen = tab?.id === "piantina" && this._hass.user?.is_admin && !this._planEdit && this._plans?.length
+      ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : "";
+    return tab ? `<div class="ptitle"><ha-icon icon="${tab.icon}"></ha-icon>${esc(t(tab.label))}${pen}</div>` : "";
   }
 
   _tabs(p, all = false) {
@@ -1406,7 +1414,8 @@ class InimAlarmPanel extends HTMLElement {
     const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"], ["3d", "mdi:layers-triple-outline", "Vista 3D dei piani"]];
     const switcher = plans.length > 1 ? `<span class="playout">${L.map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
-    const ctrl = `${switcher}${!edit && admin ? `<button class="small pedit" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button>` : ""}`;
+    // the pencil: icon only, at the far right (on a phone it sits in the page title line)
+    const ctrl = `${switcher}${!edit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
     let body;
     if (layout === "main") {
       body = `<div class="planwrap pl-main" style="--pn:${plans.length - 1}"><div class="pmain">${box(plans[this._planIdx], this._planIdx, "big")}</div>
@@ -2445,8 +2454,13 @@ const STYLE = `
   .plb + .plb { border-left: 1px solid var(--divider-color); }
   .plb.sel { color: var(--primary-color); background: color-mix(in srgb, var(--primary-color) 12%, transparent); }
   .plb ha-icon { --mdc-icon-size: 18px; }
-  .pedit { margin-top: 0; display: inline-flex; align-items: center; gap: 4px; }
-  .pedit ha-icon { --mdc-icon-size: 16px; }
+  .pedit { all: unset; box-sizing: border-box; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+    color: var(--secondary-text-color); margin-left: auto; }
+  .pedit:hover { background: var(--inim-hover); color: var(--primary-text-color); }
+  .pedit ha-icon { --mdc-icon-size: 20px; }
+  .pbar .pedit { margin-left: 4px; }
+  .ptitle .pedit { margin-left: auto; }
+  @media (max-width: 700px) { .pbar .pedit { display: none; } }
   .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
   .pdot ha-icon { --mdc-icon-size: 17px; }
