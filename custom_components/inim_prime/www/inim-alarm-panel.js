@@ -1962,7 +1962,7 @@ const STYLE = `
   .star ha-icon { --mdc-icon-size: 20px !important; margin: 0 !important; color: inherit !important; }
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
-  .otile .star + ha-icon { align-self: flex-end; }
+  .otile .star ~ ha-icon:not(.hicon) { align-self: flex-end; }   /* the star on the left, the icon on the right */
   .hint .h2 { margin-left: 14px; }
   .hint:has(.h2) { flex-wrap: wrap; row-gap: 4px; }
   .holdset { position: absolute; bottom: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
