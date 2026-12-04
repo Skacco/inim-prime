@@ -404,6 +404,8 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             for key in (OptionsKey.SIDEBAR_PANEL, OptionsKey.SIDEBAR_DASHBOARD):
                 if key in user_input:
                     self._pending[key] = bool(user_input[key])
+            # empty: the default name ("Allarme")
+            self._pending[OptionsKey.SIDEBAR_TITLE] = str(user_input.get(OptionsKey.SIDEBAR_TITLE) or "").strip()
             if OptionsKey.WEBHOOK_ALLOW_REMOTE in user_input:
                 self._pending[OptionsKey.WEBHOOK_ALLOW_REMOTE] = user_input[OptionsKey.WEBHOOK_ALLOW_REMOTE]
             if OptionsKey.PANEL_LOG_EVENTS_FETCH_LIMIT in user_input:
@@ -629,6 +631,7 @@ class InimPrimeOptionsFlowHandler(OptionsFlowWithReload):
             alarm_pin=o.get("alarm_pin"),
             sidebar_panel=o.get("sidebar_panel"),
             sidebar_dashboard=o.get("sidebar_dashboard"),
+            sidebar_title=o.get("sidebar_title"),
         )
 
     def _scenario_choices(self) -> list[tuple[int, str]]:

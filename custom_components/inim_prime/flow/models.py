@@ -90,6 +90,7 @@ class ConfigOptions:
     alarm_pin: str | None = None
     sidebar_panel: bool | None = None
     sidebar_dashboard: bool | None = None
+    sidebar_title: str | None = None
 
     def to_options_dict(self) -> InimPrimeOptionsData:
         assert self.zones_scan_interval is not None

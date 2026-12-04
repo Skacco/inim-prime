@@ -1588,6 +1588,16 @@ class InimAlarmPanel extends HTMLElement {
 
   _wire() {
     const root = this.shadowRoot;
+    // the tab bar keeps its scroll position across redraws (on a phone it scrolls sideways)
+    const bar = root.querySelector(".tabs");
+    if (bar) {
+      bar.scrollLeft = this._tabsScroll || 0;
+      bar.addEventListener("scroll", () => { this._tabsScroll = bar.scrollLeft; }, { passive: true });
+      const sel = bar.querySelector(".tab.sel");
+      if (sel && (sel.offsetLeft < bar.scrollLeft || sel.offsetLeft + sel.offsetWidth > bar.scrollLeft + bar.clientWidth)) {
+        bar.scrollLeft = this._tabsScroll = Math.max(0, sel.offsetLeft - 16);
+      }
+    }
     const menu = root.querySelector("ha-menu-button");
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     root.querySelector("select.entry")?.addEventListener("change", (e) => {

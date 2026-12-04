@@ -409,6 +409,10 @@ def build_general_params_schema(
         OptionsKey.SIDEBAR_PANEL,
         default = current_options.sidebar_panel is not False if current_options else True,
     )] = bool
+    schema[vol.Optional(
+        OptionsKey.SIDEBAR_TITLE,
+        description = {"suggested_value": (current_options.sidebar_title or None) if current_options else None},
+    )] = str
     schema[vol.Required(
         OptionsKey.SIDEBAR_DASHBOARD,
         default = bool(current_options.sidebar_dashboard) if current_options else False,

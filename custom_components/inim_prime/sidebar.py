@@ -51,6 +51,15 @@ def _title(hass: HomeAssistant, titles: dict[str, str]) -> str:
     return titles["it" if str(hass.config.language or "").lower().startswith("it") else "en"]
 
 
+def _panel_title(hass: HomeAssistant) -> str:
+    """The name chosen in the options (the first entry that has one), else "Allarme"."""
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        title = str(entry.options.get(OptionsKey.SIDEBAR_TITLE) or "").strip()
+        if title:
+            return title
+    return _title(hass, PANEL_TITLE)
+
+
 def _wanted(hass: HomeAssistant, unloading: str | None) -> tuple[bool, bool]:
     """(panel, dashboard): wanted by at least one loaded entry."""
     panel = dashboard = False
@@ -185,7 +194,7 @@ def _register_panel_entry(hass: HomeAssistant, icon: str, update: bool = False) 
     frontend.async_register_built_in_panel(
         hass,
         "custom",
-        sidebar_title = _title(hass, PANEL_TITLE),
+        sidebar_title = _panel_title(hass),
         sidebar_icon = icon,
         frontend_url_path = PANEL_URL_PATH,
         require_admin = False,
