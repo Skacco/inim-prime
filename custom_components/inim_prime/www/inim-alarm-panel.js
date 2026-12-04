@@ -138,9 +138,11 @@ const EN = {
   "Termostati": "Thermostats",
   "Radio": "Radio",
   "Terminali": "Terminals",
+  "Scegli con la stella, nelle schede <b>Uscite</b> e <b>Termostati</b>, cosa mostrare qui.": "Pick with the star, in the <b>Outputs</b> and <b>Thermostats</b> tabs, what to show here.",
   "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.": "Pick in the <b>Outputs</b> tab, with the star, which outputs and shutters to show here.",
   "Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred outputs are also shown in the <b>Alarm</b> tab.",
   "Mostra nella scheda Allarme": "Show in the Alarm tab",
+  "I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred thermostats are also shown in the <b>Alarm</b> tab.",
   "Terminali non a riposo": "Terminals not at rest",
   "Tutti i terminali a riposo": "All terminals at rest",
   "Card non disponibile": "Card not available",
@@ -299,7 +301,7 @@ class InimAlarmPanel extends HTMLElement {
       (p.outputs || []).forEach((o) => ids.push(o.entity));
       (p.shutters || []).forEach((o) => ids.push(o.entity));
     }
-    if (this._tab === "clima") (p.thermostats || []).forEach((t) => ids.push(t.entity));
+    if (this._tab === "clima" || this._tab === "allarme") (p.thermostats || []).forEach((t) => ids.push(t.entity));
     (p.terminals || []).forEach((t) => ids.push(t.resistance));
     (p.radio || []).forEach((r) => ids.push(r.field, r.battery));
     return ids.filter(Boolean);
@@ -487,8 +489,8 @@ class InimAlarmPanel extends HTMLElement {
       faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join("")));
     else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
-    const outputs = (p.outputs || []).length || (p.shutters || []).length
-      ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>${t("Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.")}</span></div>`)
+    const outputs = (p.outputs || []).length || (p.shutters || []).length || (p.thermostats || []).length
+      ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>${t((p.thermostats || []).length ? "Scegli con la stella, nelle schede <b>Uscite</b> e <b>Termostati</b>, cosa mostrare qui." : "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.")}</span></div>`)
       : "";
     const fmt = (ts) => {
       const d = new Date(ts);
@@ -673,11 +675,15 @@ class InimAlarmPanel extends HTMLElement {
       <div class="zlist">${rows || `<div class="card muted">${t("Nessuna zona")}</div>`}</div>`;
   }
 
+  // the star (top right, everywhere) that puts an item on the "Allarme" tab
+  _star(p, id) {
+    const on = (p.favorites || []).includes(id);
+    return `<span class="star ${on ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella scheda Allarme")}"><ha-icon icon="${on ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`;
+  }
+
   _outputsTab(p, edit) {
     const fav = new Set(p.favorites || []);
-    const star = (id) => edit
-      ? `<span class="star ${fav.has(id) ? "on" : ""}" data-fav="${esc(id)}" title="${t("Mostra nella scheda Allarme")}"><ha-icon icon="${fav.has(id) ? "mdi:star" : "mdi:star-outline"}"></ha-icon></span>`
-      : "";
+    const star = (id) => edit ? this._star(p, id) : "";
     const outs = (p.outputs || []).filter((o) => edit || fav.has(o.entity))
       .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"));
     const tiles = outs.map((o) => {
@@ -697,7 +703,6 @@ class InimAlarmPanel extends HTMLElement {
       const label = t({ open: "Aperta", closed: "Chiusa", opening: "In apertura…", closing: "In chiusura…" }[st?.state] || st?.state || "");
       return `
         <div class="srow">
-          ${star(c.entity)}
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             <div class="zsub">${esc(label)}${pos !== undefined && pos !== null ? ` · ${pos}%` : ""}</div>
@@ -707,26 +712,35 @@ class InimAlarmPanel extends HTMLElement {
             <button class="round" data-cover="stop_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:stop"></ha-icon></button>
             <button class="round" data-cover="close_cover" data-id="${esc(c.entity)}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
           </div>
+          ${star(c.entity)}
         </div>`;
     }).join("");
-    if (!tiles && !shutters) return "";
+    const thermo = edit ? "" : this._thermoTiles(p, false);
+    if (!tiles && !shutters && !thermo) return "";
     return `
       ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
-      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}`;
+      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
+      ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}`;
   }
 
-  _climateTab(p) {
-    const tiles = (p.thermostats || []).map((t) => {
-      const st = this._s(t.entity);
+  _thermoTiles(p, edit) {
+    const fav = new Set(p.favorites || []);
+    return (p.thermostats || []).filter((th) => edit || fav.has(th.entity)).map((th) => {
+      const st = this._s(th.entity);
       const v = st ? parseFloat(st.state) : NaN;
       return `
-        <div class="ttile" data-more="${esc(t.entity)}">
-          <div class="tname">${esc(t.name || this._name(t.entity))}</div>
+        <div class="ttile" data-more="${esc(th.entity)}">
+          ${edit ? this._star(p, th.entity) : ""}
+          <div class="tname">${esc(th.name || this._name(th.entity))}</div>
           <div class="tval">${Number.isNaN(v) ? "—" : v.toFixed(1)}<span>°C</span></div>
         </div>`;
     }).join("");
-    return `<div class="tgrid">${tiles}</div>`;
+  }
+
+  _climateTab(p) {
+    return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>
+      <div class="tgrid">${this._thermoTiles(p, true)}</div>`;
   }
 
   _cardsTab(p, kind) {
@@ -1034,7 +1048,7 @@ const STYLE = `
     cursor: pointer; color: var(--secondary-text-color); }
   .star ha-icon { --mdc-icon-size: 20px !important; margin: 0 !important; color: inherit !important; }
   .star.on { color: var(--inim-partial); }
-  .srow .star { position: static; flex: none; }
+  .srow .star { position: static; flex: none; margin-left: -4px; }
   .model span[data-more] { cursor: pointer; }
   .warnv { color: var(--inim-partial); font-weight: 600; }
 
@@ -1147,7 +1161,7 @@ const STYLE = `
   .round ha-icon { --mdc-icon-size: 20px; }
 
   .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
-  .ttile { padding: 14px; border-radius: 12px; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
+  .ttile { position: relative; padding: 14px; border-radius: 12px; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
   .tname { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tval { font-size: 32px; font-weight: 300; margin-top: 4px; }
   .tval span { font-size: 16px; color: var(--secondary-text-color); margin-left: 2px; }
