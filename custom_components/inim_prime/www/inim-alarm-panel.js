@@ -199,6 +199,7 @@ class InimAlarmPanel extends HTMLElement {
     this._cards = new Map();   // Lovelace cards reused across renders (radio, terminali)
     this._busy = new Map();    // entity_id -> {at, lu, what}: command sent, waiting for the new state
     try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
+    try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
   }
 
   set hass(hass) {
@@ -653,7 +654,7 @@ class InimAlarmPanel extends HTMLElement {
       recent: [t("Recenti"), zones.slice().sort((a, b) =>
         new Date(this._s(b.state)?.last_changed || 0) - new Date(this._s(a.state)?.last_changed || 0)).slice(0, 12)],
     };
-    const list = groups[this._zoneFilter][1];
+    const list = (groups[this._zoneFilter] || groups.all)[1];
     const rows = list.map((z) => {
       const open = on(z.state), byp = on(z.bypass), mem = on(z.alarm_memory);
       const cls = byp ? "grey" : open ? "red" : "ok";
@@ -847,6 +848,7 @@ class InimAlarmPanel extends HTMLElement {
     }));
     root.querySelectorAll("button.filter").forEach((el) => el.addEventListener("click", () => {
       this._zoneFilter = el.dataset.filter; this._sig = ""; this._maybeRender();
+      try { localStorage.setItem("inim-panel-zone-filter", this._zoneFilter); } catch (e) { /* no storage */ }
     }));
     root.querySelectorAll("[data-toggle]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
