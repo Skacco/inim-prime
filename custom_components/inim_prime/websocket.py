@@ -65,6 +65,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_dashboard_entities)
     websocket_api.async_register_command(hass, ws_set_favorites)
     websocket_api.async_register_command(hass, ws_last_user)
+    websocket_api.async_register_command(hass, ws_set_cameras)
     websocket_api.async_register_command(hass, ws_floorplans_get)
     websocket_api.async_register_command(hass, ws_floorplans_set)
 
@@ -238,6 +239,8 @@ async def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> N
     for entry in entries:
         panel = entities_for_entry(hass, entry)
         panel["favorites"] = favorites.get(entry.entry_id, [])
+        # cameras shown by the panel (None: all of them)
+        panel["cameras"] = favorites.get(f"{entry.entry_id}:cameras")
         panels.append(panel)
     connection.send_result(msg["id"], {"panels": panels})
 
@@ -310,3 +313,17 @@ async def ws_floorplans_set(hass: HomeAssistant, connection, msg: dict) -> None:
     plans["data"][msg["entry_id"]] = msg["plans"]
     await plans["store"].async_save(plans["data"])
     connection.send_result(msg["id"], {"saved": len(msg["plans"])})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/set_cameras",
+    vol.Required("entry_id"): str,
+    vol.Required("cameras"): [str],
+})
+@websocket_api.async_response
+async def ws_set_cameras(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Cameras the panel shows (e.g. without the HD duplicates), shared by all users."""
+    fav = await _favorites(hass)
+    fav["data"][f"{msg['entry_id']}:cameras"] = list(dict.fromkeys(msg["cameras"]))
+    await fav["store"].async_save(fav["data"])
+    connection.send_result(msg["id"], {"cameras": fav["data"][f"{msg['entry_id']}:cameras"]})
