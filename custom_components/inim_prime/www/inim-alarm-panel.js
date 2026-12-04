@@ -172,6 +172,15 @@ const EN = {
   "Le uscite con la stella compaiono anche nella <b>Dashboard</b>.": "Starred outputs are also shown on the <b>Dashboard</b>.",
   "Mostra nella Dashboard": "Show on the Dashboard",
   "Riordina": "Reorder",
+  "Ultimi 7 giorni": "Last 7 days",
+  "Tocca una barra per vedere orari e chi.": "Tap a bar to see times and who.",
+  "Inserimento non riuscito: zone aperte": "Arming failed: open zones",
+  "Escludi e riprova": "Exclude and retry",
+  "Chiudi": "Close",
+  "Zone non trovate": "Zones not found",
+  "Esclusione di": "Excluding",
+  "zona": "zone",
+  "zone": "zones",
   "Fatto": "Done",
   "Ultime 24 ore": "Last 24 hours",
   "Temperature, ultime 24 ore": "Temperatures, last 24 hours",
@@ -217,6 +226,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const THERMO_GRAPH = "graph:thermostats";
+const WEEK_COLORS = {
+  armed_away: "var(--inim-armed)", armed_home: "var(--inim-partial)", armed_night: "#7e88d6",
+  armed_vacation: "#26a69a", armed_custom_bypass: "var(--inim-partial)", triggered: "#ff1744",
+  disarmed: "color-mix(in srgb, var(--inim-ok) 35%, transparent)", other: "var(--divider-color)",
+};
 // terminal line states that mean tampering (the others: riposo, allarme, aperto)
 const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
 
@@ -242,6 +256,7 @@ class InimAlarmPanel extends HTMLElement {
     try { this._tab = localStorage.getItem("inim-panel-tab") || "allarme"; } catch (e) { /* no storage */ }
     try { this._zoneFilter = localStorage.getItem("inim-panel-zone-filter") || "all"; } catch (e) { /* no storage */ }
     try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
+    try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
   }
 
   set hass(hass) {
@@ -496,6 +511,26 @@ class InimAlarmPanel extends HTMLElement {
         </div>
       </div>` : "";
 
+    // the last arm was refused because of open zones: say which, offer to exclude them
+    const lc = ap?.attributes.last_command;
+    const lcKey = lc ? JSON.stringify(lc) : "";
+    if (this._armReq && lc && lcKey !== this._lcSeen && lc.success === false && (lc.open_zones || []).length
+        && Date.now() - this._armReq.at < 120000) {
+      this._armFail = { ...this._armReq, zones: lc.open_zones, pick: new Set(lc.open_zones) };
+      this._armReq = null;
+    }
+    this._lcSeen = lcKey;
+    const fail = this._armFail;
+    const failBox = fail ? `
+      <div class="card armfail">
+        <h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Inserimento non riuscito: zone aperte")}</h3>
+        <div class="chips">${fail.zones.map((n) => `<label class="chip ${fail.pick.has(n) ? "red" : ""}"><input type="checkbox" data-failpick="${esc(n)}" ${fail.pick.has(n) ? "checked" : ""}>${esc(n)}</label>`).join("")}</div>
+        <div class="fbtns">
+          <button class="small" data-fail="close">${t("Chiudi")}</button>
+          <button class="small primary" data-fail="retry" ${fail.pick.size ? "" : "disabled"}>${t("Escludi e riprova")}</button>
+        </div>
+      </div>` : "";
+
     const areas = (p.partitions || []).map((a) => {
       const st = this._s(a.state)?.state;
       const arm = this._s(a.arming)?.state;
@@ -571,7 +606,7 @@ class InimAlarmPanel extends HTMLElement {
     const errBox = this._error ? `<div class="card err">${esc(this._error)}</div>` : "";
     if (this._card) {
       // Lovelace card: only the state, the buttons and the keypad
-      root.innerHTML = `${css}<ha-card class="inimcard">${hero}${errBox}${keypad}</ha-card>`;
+      root.innerHTML = `${css}<ha-card class="inimcard">${hero}${errBox}${failBox}${keypad}</ha-card>`;
       this._wire();
       return;
     }
@@ -582,6 +617,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="main">
         ${hero}
         ${errBox}
+        ${failBox}
         ${keypad}
 
         ${areas ? `<h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
@@ -590,6 +626,7 @@ class InimAlarmPanel extends HTMLElement {
         ${okline}
         ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
         ${outputs}
+        ${this._weekView(p, panelId)}
         </div>
 
         ${allEvents.length ? `
@@ -830,6 +867,59 @@ class InimAlarmPanel extends HTMLElement {
     }).join("");
   }
 
+  // the alarm panel's last 7 days, from the recorder (fetched at most every 5 min)
+  _loadWeek(id) {
+    if (!id || this._weekLoading || (this._weekId === id && Date.now() - (this._weekAt || 0) < 300000)) return;
+    this._weekLoading = true;
+    const start = new Date(); start.setHours(0, 0, 0, 0); start.setDate(start.getDate() - 6);
+    this._hass.connection.sendMessagePromise({
+      type: "history/history_during_period", start_time: start.toISOString(), entity_ids: [id],
+      minimal_response: true, no_attributes: true, significant_changes_only: false,
+    }).then((res) => {
+      this._week = (res?.[id] || []).map((r) => [(r.lu || r.lc || 0) * 1000, r.s]);
+      this._weekStart = start.getTime(); this._weekId = id; this._weekAt = Date.now();
+      this._sig = ""; this._maybeRender();
+    }).catch(() => { this._weekAt = Date.now(); }).finally(() => { this._weekLoading = false; });
+  }
+
+  // one bar per day, coloured by the alarm mode; tap a piece to see when and who
+  _weekView(p, id) {
+    this._loadWeek(id);
+    const head = `<h2 class="fold" data-fold="week"><span>${t("Ultimi 7 giorni")}</span><ha-icon icon="${this._weekHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
+    if (this._weekHidden) return head;
+    const rows = this._week || [];
+    if (!rows.length) return `${head}<div class="muted">${t("Caricamento…")}</div>`;
+    // merge transient states into the stable ones around them
+    const steps = rows.filter(([, st]) => !["arming", "pending", "disarming", "unavailable", "unknown"].includes(st));
+    const log = (this._lastUser?.log || []).map((l) => [Date.parse(l.at), l.name]);
+    const who = (ts) => (log.filter(([at]) => at <= ts + 60000 && ts - at < 180000).pop() || [])[1] || "";
+    const fmtT = (ms) => new Date(ms).toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" });
+    const now = Date.now(), DAY = 86400000;
+    const days = [];
+    for (let d = 6; d >= 0; d--) {
+      const d0 = this._weekStart + (6 - d) * DAY, d1 = d0 + DAY;
+      const segs = [];
+      steps.forEach(([ts, st], i) => {
+        const end = i + 1 < steps.length ? steps[i + 1][0] : now;
+        const a = Math.max(ts, d0), b = Math.min(end, d1, now);
+        if (b <= a) return;
+        const info = WEEK_COLORS[st] || WEEK_COLORS.other;
+        const by = ts >= d0 ? who(ts) : "";
+        const tip = `${fmtT(ts)}${end < now ? `–${fmtT(end)}` : ""} · ${t(STATE[st]?.label || st)}${by ? ` · ${by}` : ""}`;
+        segs.push(`<span class="wseg" style="left:${((a - d0) / DAY * 100).toFixed(2)}%;width:${((b - a) / DAY * 100).toFixed(2)}%;background:${info}" title="${esc(tip)}" data-tip="${esc(tip)}"></span>`);
+      });
+      const label = new Date(d0).toLocaleDateString(LOCALE(), { weekday: "short", day: "numeric" });
+      days.push(`<div class="wrow"><span class="wday">${esc(label)}</span><span class="wbar">${segs.join("")}${d === 0 ? `<span class="wnow" style="left:${((now - d0) / DAY * 100).toFixed(2)}%"></span>` : ""}</span></div>`);
+    }
+    const legend = [["armed_away", "Fuori casa"], ["armed_home", "In casa"], ["armed_night", "Notte"], ["armed_vacation", "Vacanza"], ["disarmed", "Disinserito"]]
+      .map(([k, l]) => `<span><i style="background:${WEEK_COLORS[k]}"></i>${t(l)}</span>`).join("");
+    return `${head}<div class="card week">
+      <div class="wscale"><span></span><span>0</span><span>6</span><span>12</span><span>18</span><span>24</span></div>
+      ${days.join("")}
+      <div class="wtip">${esc(this._weekTip || t("Tocca una barra per vedere orari e chi."))}</div>
+      <div class="wlegend">${legend}</div></div>`;
+  }
+
   // last 24 h of a temperature, from the recorder (fetched at most every 5 min)
   _loadHistory(ids) {
     if (!ids.length || this._histLoading || Date.now() - (this._histAt || 0) < 300000) return;
@@ -972,6 +1062,15 @@ class InimAlarmPanel extends HTMLElement {
         this._toast(t("Tieni premuto per confermare"));
       });
     });
+    root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
+      this._weekHidden = !this._weekHidden;
+      try { localStorage.setItem("inim-panel-week-hidden", this._weekHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll(".wseg").forEach((el) => el.addEventListener("click", () => {
+      this._weekTip = el.dataset.tip;
+      const tip = root.querySelector(".wtip"); if (tip) tip.textContent = this._weekTip;
+    }));
     // "Aree" heading: tap to hide/show the areas (remembered on this device)
     root.querySelector("[data-fold=areas]")?.addEventListener("click", () => {
       this._areasHidden = !this._areasHidden;
@@ -1004,6 +1103,17 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("button.filter").forEach((el) => el.addEventListener("click", () => {
       this._zoneFilter = el.dataset.filter; this._sig = ""; this._maybeRender();
       try { localStorage.setItem("inim-panel-zone-filter", this._zoneFilter); } catch (e) { /* no storage */ }
+    }));
+    root.querySelectorAll("[data-failpick]").forEach((el) => el.addEventListener("change", () => {
+      const f = this._armFail; if (!f) return;
+      if (el.checked) f.pick.add(el.dataset.failpick); else f.pick.delete(el.dataset.failpick);
+      this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-fail]").forEach((el) => el.addEventListener("click", () => {
+      const f = this._armFail;
+      this._armFail = null;
+      if (f && el.dataset.fail === "retry") this._excludeAndRetry(f);
+      this._sig = ""; this._maybeRender();
     }));
     root.querySelector("[data-reorder]")?.addEventListener("click", () => {
       this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
@@ -1110,8 +1220,29 @@ class InimAlarmPanel extends HTMLElement {
     this._maybeRender();
   }
 
+  // exclude the chosen open zones, wait for the panel to take it, arm again
+  async _excludeAndRetry(f) {
+    const p = this._p;
+    const ids = (p.zones || []).filter((z) => z.bypass && f.pick.has(this._zoneName(z))).map((z) => z.bypass);
+    if (!ids.length) { this._toast(t("Zone non trovate")); return; }
+    this._toast(`${t("Esclusione di")} ${ids.length} ${t(ids.length === 1 ? "zona" : "zone")}…`);
+    try {
+      await this._hass.callService("switch", "turn_on", { entity_id: ids });
+      const until = Date.now() + 15000;
+      while (Date.now() < until && !ids.every((id) => this._s(id)?.state === "on")) {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    } catch (err) {
+      this._toast(`${t("Comando non riuscito")}: ${err?.message || ""}`);
+      return;
+    }
+    this._call(f.service, f.id, f.code);
+  }
+
   async _call(service, id, code) {
     this._error = "";
+    // an arm the panel refuses (open zones) is offered again with those zones excluded
+    this._armReq = service === "alarm_disarm" ? null : { service, id, code, at: Date.now() };
     try {
       await this._hass.callService("alarm_control_panel", service, { entity_id: id, ...(code ? { code } : {}) });
     } catch (e) {
@@ -1238,6 +1369,24 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .week { display: flex; flex-direction: column; gap: 6px; }
+  .wrow, .wscale { display: grid; grid-template-columns: 64px 1fr; align-items: center; gap: 10px; }
+  .wscale { grid-template-columns: 64px repeat(4, 1fr) 0; font-size: 11px; color: var(--secondary-text-color); }
+  .wday { font-size: 13px; color: var(--secondary-text-color); text-transform: capitalize; }
+  .wbar { position: relative; height: 18px; border-radius: 4px; background: var(--inim-hover); overflow: hidden; }
+  .wseg { position: absolute; top: 0; bottom: 0; cursor: pointer; }
+  .wseg:hover { filter: brightness(1.25); }
+  .wnow { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-text-color); opacity: .6; }
+  .wtip { font-size: 13px; color: var(--secondary-text-color); min-height: 18px; margin-top: 4px; }
+  .wlegend { display: flex; flex-wrap: wrap; gap: 12px; font-size: 12px; color: var(--secondary-text-color); }
+  .wlegend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+  .armfail { border-color: var(--inim-alarm); }
+  .armfail h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 16px; color: var(--inim-alarm); }
+  .armfail .chip { cursor: pointer; }
+  .armfail .chip input { margin: 0 4px 0 0; accent-color: var(--inim-alarm); }
+  .armfail .fbtns { display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px; }
+  .small.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+  .small:disabled { opacity: .5; }
   .reorder-bar { display: flex; justify-content: flex-end; margin-bottom: -40px; position: relative; z-index: 1; }
   .reorder-bar button { display: inline-flex; align-items: center; gap: 4px; }
   .reorder-bar button.sel { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }

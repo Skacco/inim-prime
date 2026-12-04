@@ -24,6 +24,7 @@ _FAVORITES_STORE = f"{DOMAIN}.favorites"
 _LAST_USER = f"{DOMAIN}_last_user"
 _LAST_USER_STORE = f"{DOMAIN}.last_user"
 _COMMAND_DOMAINS = ("alarm_control_panel", "button", "select")
+_LAST_USER_LOG = 300
 
 # unique id suffix (after "<serial>_") -> role
 _PANEL_ROLES = {
@@ -114,7 +115,10 @@ async def _save_last_user(hass: HomeAssistant, entry_ids: set, user_id: str | No
             name = user.name
     last = await _last_users(hass)
     for entry_id in entry_ids:
-        last["data"][entry_id] = {"name": name, "user_id": user_id, "at": at}
+        log = (last["data"].get(entry_id) or {}).get("log", [])
+        # the latest commands from HA (who and when), for the panel's week view
+        log = [*log, {"name": name, "at": at}][-_LAST_USER_LOG:]
+        last["data"][entry_id] = {"name": name, "user_id": user_id, "at": at, "log": log}
     await last["store"].async_save(last["data"])
 
 
@@ -254,4 +258,7 @@ async def ws_set_favorites(hass: HomeAssistant, connection, msg: dict) -> None:
 async def ws_last_user(hass: HomeAssistant, connection, msg: dict) -> None:
     """Who last armed/disarmed from HA ({name, at}; name null for automations)."""
     data = (await _last_users(hass))["data"].get(msg["entry_id"])
-    connection.send_result(msg["id"], {"name": data.get("name"), "at": data.get("at")} if data else None)
+    connection.send_result(
+        msg["id"],
+        {"name": data.get("name"), "at": data.get("at"), "log": data.get("log", [])} if data else None,
+    )

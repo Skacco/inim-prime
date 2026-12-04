@@ -37,6 +37,9 @@ DEFAULT_DASHBOARD = {"strategy": {"type": "custom:inim-prime"}}
 PANEL_URL_PATH = "inim-prime-pannello"
 PANEL_TITLE = {"it": "Allarme", "en": "Alarm"}
 PANEL_ICON = "mdi:shield-home"
+# shown instead when something needs a look: alarm memories, faults, tampered terminals
+PANEL_ICON_ALERT = "mdi:shield-alert"
+_TAMPER_STATES = ("corto", "taglio", "sabotaggio")
 PANEL_ELEMENT = "inim-alarm-panel"
 PANEL_FILE = Path(__file__).parent / "www" / "inim-alarm-panel.js"
 PANEL_URL = f"/{DOMAIN}/inim-alarm-panel.js"
@@ -79,7 +82,11 @@ async def async_update_sidebar(hass: HomeAssistant, unloading: str | None = None
             state["panel"] = True
         elif not want_panel and state["panel"]:
             _remove_panel(hass, PANEL_URL_PATH)
+            if state.get("unsub"):
+                state.pop("unsub")()
             state["panel"] = False
+        if state["panel"]:
+            _track_icon(hass, state)
     except Exception as err:  # noqa: BLE001 - optional
         _LOGGER.debug("Sidebar panel not updated: %r", err)
     try:
@@ -171,17 +178,15 @@ class _PanelScriptView(HomeAssistantView):
         return web.FileResponse(PANEL_FILE, headers = {"Cache-Control": "no-cache"})
 
 
-async def _async_register_panel(hass: HomeAssistant, state: dict) -> None:
+def _register_panel_entry(hass: HomeAssistant, icon: str, update: bool = False) -> None:
     from homeassistant.components import frontend
 
-    if frontend.async_panel_exists(hass, PANEL_URL_PATH):
-        return
     version = int(PANEL_FILE.stat().st_mtime)
     frontend.async_register_built_in_panel(
         hass,
         "custom",
         sidebar_title = _title(hass, PANEL_TITLE),
-        sidebar_icon = PANEL_ICON,
+        sidebar_icon = icon,
         frontend_url_path = PANEL_URL_PATH,
         require_admin = False,
         config = {
@@ -192,4 +197,72 @@ async def _async_register_panel(hass: HomeAssistant, state: dict) -> None:
                 "trust_external": False,
             }
         },
+        update = update,
     )
+
+
+def _watched(hass: HomeAssistant) -> dict[str, list[str]]:
+    """Entities that decide the sidebar icon, by kind."""
+    from .websocket import entities_for_entry
+
+    out: dict[str, list[str]] = {"count": [], "on": [], "terminal": []}
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state not in (ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS):
+            continue
+        roles = entities_for_entry(hass, entry)
+        panel = roles["panel"]
+        out["count"] += [panel[k] for k in ("zone_alarm_memories", "partition_alarm_memories") if k in panel]
+        out["on"] += roles["faults"]
+        out["terminal"] += [t["resistance"] for t in roles["terminals"]]
+    return out
+
+
+def _needs_attention(hass: HomeAssistant, watched: dict[str, list[str]]) -> bool:
+    def num(entity_id: str) -> float:
+        try:
+            return float(hass.states.get(entity_id).state)
+        except (AttributeError, TypeError, ValueError):
+            return 0.0
+
+    if any(num(e) > 0 for e in watched["count"]):
+        return True
+    if any((st := hass.states.get(e)) is not None and st.state == "on" for e in watched["on"]):
+        return True
+    for entity_id in watched["terminal"]:
+        st = hass.states.get(entity_id)
+        if st is not None and (
+            st.attributes.get("stato") in _TAMPER_STATES or st.attributes.get("stato_zona_2") in _TAMPER_STATES
+        ):
+            return True
+    return False
+
+
+def _track_icon(hass: HomeAssistant, state: dict) -> None:
+    """Swap the sidebar icon (shield / shield with "!") as things need a look."""
+    from homeassistant.core import callback
+    from homeassistant.helpers.event import async_track_state_change_event
+
+    if state.get("unsub"):
+        state.pop("unsub")()
+    watched = _watched(hass)
+    ids = [e for kind in watched.values() for e in kind]
+
+    @callback
+    def _refresh(_event=None) -> None:
+        icon = PANEL_ICON_ALERT if _needs_attention(hass, watched) else PANEL_ICON
+        if icon != state.get("icon") and state.get("panel"):
+            state["icon"] = icon
+            _register_panel_entry(hass, icon, update = True)
+
+    if ids:
+        state["unsub"] = async_track_state_change_event(hass, ids, _refresh)
+    _refresh()
+
+
+async def _async_register_panel(hass: HomeAssistant, state: dict) -> None:
+    from homeassistant.components import frontend
+
+    if frontend.async_panel_exists(hass, PANEL_URL_PATH):
+        return
+    _register_panel_entry(hass, PANEL_ICON)
+    state["icon"] = PANEL_ICON
