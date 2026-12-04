@@ -832,16 +832,22 @@ class InimAlarmPanel extends HTMLElement {
     const mv = (id) => !edit && this._reorder ? `<span class="mv">
       <span class="mvb" data-move="${esc(id)}" data-dir="-1"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
       <span class="mvb" data-move="${esc(id)}" data-dir="1"><ha-icon icon="mdi:chevron-right"></ha-icon></span></span>` : "";
-    const outs = (p.outputs || []).filter((o) => edit || fav.has(o.entity))
-      .sort(edit ? (a, b) => (a.name || "").localeCompare(b.name || "", "it") : byFav);
+    // Dashboard: the starred ones (in their order), then any other one that is on right now
+    const isOnId = (id) => this._s(id)?.state === "on";
+    const outs = edit
+      ? [...(p.outputs || [])].sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"))
+      : [...(p.outputs || []).filter((o) => fav.has(o.entity)).sort(byFav),
+         ...(p.outputs || []).filter((o) => !fav.has(o.entity) && isOnId(o.entity))
+           .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"))];
     const tiles = outs.map((o) => {
       const st = this._s(o.entity);
       const isOn = st?.state === "on";
       return `
-        <button class="otile ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
+        <button class="otile ${edit ? "" : "mini"} ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
           ${star(o.entity)}${mv(o.entity)}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
-          <span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>
+          ${edit || this._busy.has(o.entity) || !st || st.state === "unavailable"
+            ? `<span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>` : ""}
         </button>`;
     }).join("");
     const shutters = (p.shutters || []).filter((c) => edit || fav.has(c.entity)).sort(edit ? () => 0 : byFav).map((c) => {
@@ -874,7 +880,7 @@ class InimAlarmPanel extends HTMLElement {
     return `
       ${reorderBtn}
       ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>` : ""}
-      ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
+      ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
       ${cams ? `<h2>${t("Telecamere")}</h2><div class="camgrid">${cams}</div>` : ""}
@@ -1811,6 +1817,13 @@ const STYLE = `
   .pill.on { background: var(--secondary-background-color); }
 
   .ogrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  /* Dashboard: one compact row per output (icon + name; the colour says on/off) */
+  .ogrid.mini { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+  .otile.mini { flex-direction: row; align-items: center; gap: 10px; padding: 8px 12px; min-height: 0; }
+  .otile.mini ha-icon { --mdc-icon-size: 22px; margin: 0; flex: none; }
+  .otile.mini .oname { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .otile.mini .ostate { flex: none; font-size: 11px; }
+  .otile.mini .mv { top: 50%; transform: translateY(-50%); right: 6px; }
   .spin { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
     border: 2px solid currentColor; border-right-color: transparent; animation: spin .8s linear infinite; }
   @keyframes spin { to { transform: rotate(360deg); } }
