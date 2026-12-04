@@ -308,6 +308,9 @@ const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
 const FULL_VIEWS = new Set();
 
 // hold for 1.2 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
+// progress of a long press, drawn as a ring filling around the icon (animatable custom property)
+try { CSS.registerProperty({ name: "--hp", syntax: "<number>", inherits: false, initialValue: "0" }); } catch (e) { /* already there */ }
+
 function holdButton(el, run, tapped, ms = 1200) {
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
@@ -2811,6 +2814,13 @@ class InimOutputCard extends HTMLElement {
       .is-filled .cp.on .shp { background: var(--ic, var(--state-switch-on-color, #ff9800)); }
       .is-outline .cp .shp { background: transparent; box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--secondary-text-color) 60%, transparent); }
       .is-outline .cp.on .shp { box-shadow: inset 0 0 0 2px var(--ic, var(--state-switch-on-color, #ff9800)); }
+      /* while pressed: the circle turns blue in every style; a long press fills it like a clock */
+      .cp .shp { transition: background-color .12s; }
+      .cp:active .shp, .cp.holding .shp { background: var(--primary-color) !important; box-shadow: none !important; }
+      .cp:active .ic, .cp.holding .ic { color: #fff !important; }
+      .cp.holding .shp { background: conic-gradient(var(--primary-color) calc(var(--hp) * 1%), color-mix(in srgb, var(--primary-color) 35%, transparent) 0) !important;
+        animation: hp 1.2s linear forwards; }
+      @keyframes hp { from { --hp: 0; } to { --hp: 100; } }
       /* white = white circle, coloured icon (grey when off) */
       .is-white .cp .shp, .is-white .cp.on .shp { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
       .is-white .cp .ic { color: #8a8f98; }
@@ -2973,6 +2983,8 @@ class InimCoverCard extends HTMLElement {
       .is-filled .shp.mv { background: var(--primary-color); color: #fff; }
       .is-outline .shp { background: transparent; box-shadow: inset 0 0 0 2px currentColor; }
       .is-white .shp { background: #fff; color: #8a8f98; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
+      /* while pressed (narrow card: the icon opens / closes): blue in every style */
+      .shp:active { background: var(--primary-color) !important; color: #fff !important; box-shadow: none !important; }
       .is-white .shp.open { background: #fff; color: var(--state-cover-open-color, #ff9800); }
       .is-white .shp.mv { background: #fff; color: var(--primary-color); }
       .tx { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; cursor: pointer; }
