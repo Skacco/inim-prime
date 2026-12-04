@@ -375,6 +375,11 @@ class InimPrimeGateway:
         return self._primelan.scenarios if self._primelan is not None else None
 
     @property
+    def scenario_areas(self) -> dict[int, frozenset[int]]:
+        """Areas each scenario arms, when the panel tells (native only)."""
+        return self._native.scenario_areas if self._native is not None else {}
+
+    @property
     def gsm(self) -> UnifiedGSM | None:
         return self._primelan.gsm if self._primelan is not None else None
 

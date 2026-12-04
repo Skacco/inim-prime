@@ -54,12 +54,11 @@ _AREAS_DATA = f"{DOMAIN}_scenario_areas"
 
 
 class _ScenarioAreasMixin:
-    """Which areas each scenario arms, learnt by watching the panel.
+    """Which areas each scenario arms, to report only the open zones that matter.
 
-    The panel doesn't tell which areas a scenario arms. When a scenario is the
-    current one and the armed areas have settled, they are remembered (kept
-    across restarts). When an arm fails for open zones, only the open zones of
-    those areas are reported: the others don't stop that scenario.
+    The native link reads them from the panel's scenario settings. Otherwise
+    (PrimeLAN only) they are learnt: when a scenario is the current one and
+    the armed areas have settled, they are remembered (kept across restarts).
     """
 
     async def _load_scenario_areas(self) -> None:
@@ -87,10 +86,14 @@ class _ScenarioAreasMixin:
         mem["store"].async_delay_save(lambda: {str(k): sorted(v) for k, v in mem["areas"].items()}, 5)
 
     def _open_zones_for(self, scenario_id: int | None) -> list[str]:
-        """Open zones that stop this scenario (all of them if its areas aren't known yet)."""
+        """Open zones that stop this scenario (all of them if its areas aren't known)."""
+        gateway = self.coordinator.gateway
+        # The panel's own scenario settings first, then what was learnt.
+        areas = (getattr(gateway, "scenario_areas", None) or {}).get(scenario_id)
         mem = getattr(self, "_areas_mem", None)
-        areas = mem["areas"].get(scenario_id) if mem and scenario_id is not None else None
-        zones = getattr(self.coordinator.gateway, "zones", None) or {}
+        if not areas and mem and scenario_id is not None:
+            areas = mem["areas"].get(scenario_id)
+        zones = getattr(gateway, "zones", None) or {}
         return [
             zone.label or f"Zone {zone.zone_id}"
             for zone in zones.values()

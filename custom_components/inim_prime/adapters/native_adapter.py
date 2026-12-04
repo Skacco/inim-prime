@@ -193,6 +193,10 @@ TIMER_LABEL_SIZE = 16
 TIMERS_ACTIVE_ADDRESS = 0x10089C40
 TIMERS_ENABLED_ADDRESS = 0x000057DC
 TIMERS_MASK_SIZE = 6
+# Scenario settings (19 bytes each, one nibble per area in the first 15),
+# by firmware major version; same layout as the inim-prime-native library.
+SCENARIO_SETTINGS_ADDRESS = {"4": 0x1407DFA8, "5": 0x14099368}
+SCENARIO_SETTING_SIZE = 19
 
 
 _sleep = asyncio.sleep
@@ -355,6 +359,8 @@ class NativeAdapter:
         self._labels: dict[tuple[str, int], str] = {}
         self._scenario_labels: dict[int, str] | None = None
         self._programmed_scenarios: frozenset[int] | None = None
+        # Areas each scenario arms (total, partial or instant), read once.
+        self._scenario_areas: dict[int, frozenset[int]] | None = None
         self._scenarios: dict[int, UnifiedScenario] = {}
         self._system_faults: UnifiedSystemFaults | None = None
         self._event_types: list | None = None
@@ -861,6 +867,8 @@ class NativeAdapter:
                         continue
                     labels[sid] = label or f"Scenario {sid + 1}"
                 self._scenario_labels = labels
+            if self._scenario_areas is None:
+                await self._load_scenario_areas()
             answer = await self._command(extras.scenarios_payload(programmed = False), NATIVE_SCENARIOS_LENGTH)
             active = extras.parse_scenario_mask(answer)
             # The panel marks every scenario whose areas match, and its log
@@ -885,6 +893,41 @@ class NativeAdapter:
             }
             return self.scenarios
         return await self._call_with_reconnect(_do, kind = "scenarios")
+
+    @property
+    def scenario_areas(self) -> dict[int, frozenset[int]]:
+        """Areas each scenario arms ({scenario_id: area ids}); empty if unknown."""
+        return self._scenario_areas or {}
+
+    async def _load_scenario_areas(self) -> None:
+        """Read the scenario settings: one nibble per area, as Prime/STUDIO sets them.
+
+        0 = unchanged, 1 total, 2 partial, 3 instant, 4 disarmed. The table
+        address depends on the firmware; anything that doesn't decode as a
+        scenario table is ignored (the panel then falls back to all open zones).
+        """
+        self._scenario_areas = {}
+        firmware, _ = self.panel_firmware_and_model
+        major = (firmware or "").strip().split(".", 1)[0]
+        address = SCENARIO_SETTINGS_ADDRESS.get(major)
+        if address is None:
+            return
+        try:
+            raw = await self._read_memory(address, 50 * SCENARIO_SETTING_SIZE)
+        except Exception:  # noqa: BLE001 - optional detail
+            _LOGGER.debug("Scenario settings not readable", exc_info=True)
+            return
+        areas: dict[int, frozenset[int]] = {}
+        for sid in range(50):
+            entry = raw[sid * SCENARIO_SETTING_SIZE:sid * SCENARIO_SETTING_SIZE + 15]
+            nibbles = [n for b in entry for n in (b & 0x0F, b >> 4)]
+            if any(n > 4 for n in nibbles):
+                _LOGGER.debug("Scenario settings don't decode (scenario %d: %s)", sid, entry.hex(" "))
+                return
+            armed = frozenset(i for i, n in enumerate(nibbles) if n in (1, 2, 3))
+            if armed:
+                areas[sid] = armed
+        self._scenario_areas = areas
 
     async def activate_scenario(self, scenario_id: int) -> None:
         from ..const import NATIVE_SCENARIO_ACTIVATE_LENGTH, NATIVE_SCENARIO_PREPARE_LENGTH
