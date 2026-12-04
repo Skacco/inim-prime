@@ -184,6 +184,8 @@ const EN = {
   "Trascina le zone sulla piantina. Per togliere una zona, trascinala fuori.": "Drag the zones onto the plan. To remove one, drag it out.",
   "Tutte le zone sono sulla piantina.": "All the zones are on the plan.",
   "Piano": "Floor",
+  "Telecamere: in caso d'allarme compare quella più vicina alla zona.": "Cameras: on an alarm, the one closest to the zone is shown.",
+  "Tutte le telecamere sono sulla piantina.": "All the cameras are on the plan.",
   "Immagine non valida": "Invalid image",
   "Nome del piano": "Floor name",
   "Piantina salvata": "Floor plan saved",
@@ -962,6 +964,11 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="${nameIcon(this._zoneName(z), cls === "open")}"></ha-icon><span class="plab">${esc(this._zoneName(z))}</span></span>`;
   }
 
+  _camDot(id, x, y, edit) {
+    return `<span class="pdot pcam" style="left:${x}%;top:${y}%" ${edit ? `data-pdrag="${esc(id)}"` : `data-more="${esc(id)}"`}>
+      <ha-icon icon="mdi:cctv"></ha-icon><span class="plab">${esc(this._name(id))}</span></span>`;
+  }
+
   _planTab(p) {
     this._loadPlans(p);
     if (this._plans === null) return `<div class="muted">${t("Caricamento…")}</div>`;
@@ -978,8 +985,9 @@ class InimAlarmPanel extends HTMLElement {
     const plan = plans[this._planIdx];
     const zones = p.zones || [];
     const byId = Object.fromEntries(zones.map((z) => [z.state, z]));
-    const dots = Object.entries(plan.zones || {}).filter(([id]) => byId[id])
-      .map(([id, [x, y]]) => this._zoneDot(byId[id], x, y, this._planEdit)).join("");
+    const dots = Object.entries(plan.zones || {}).map(([id, [x, y]]) => byId[id]
+      ? this._zoneDot(byId[id], x, y, this._planEdit)
+      : id.startsWith("camera.") && this._s(id) ? this._camDot(id, x, y, this._planEdit) : "").join("");
     const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
     const sel = plans.length > 1 || this._planEdit ? `<div class="filters">${plans.map((pl, i) =>
       `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("")}</div>` : "";
@@ -997,6 +1005,10 @@ class InimAlarmPanel extends HTMLElement {
         <div class="chips">${zones.filter((z) => !placed.has(z.state)).map((z) =>
           `<span class="chip pchip" data-pdrag="${esc(z.state)}"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon>${esc(this._zoneName(z))}</span>`).join("")
           || `<span class="muted">${t("Tutte le zone sono sulla piantina.")}</span>`}</div>
+        ${this._cameras().length ? `<div class="muted">${t("Telecamere: in caso d'allarme compare quella più vicina alla zona.")}</div>
+        <div class="chips">${this._cameras().filter((c) => !placed.has(c)).map((c) =>
+          `<span class="chip pchip" data-pdrag="${esc(c)}"><ha-icon icon="mdi:cctv"></ha-icon>${esc(this._name(c))}</span>`).join("")
+          || `<span class="muted">${t("Tutte le telecamere sono sulla piantina.")}</span>`}</div>` : ""}
       </div>` : (admin ? `<div class="ptop"><button class="small" data-planact="edit"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica")}</button></div>` : "");
     return `${tools}${sel}
       <div class="plan ${this._planEdit ? "editing" : ""}"><img src="${plan.image}" alt="" draggable="false">${dots}</div>`;
@@ -1095,7 +1107,7 @@ class InimAlarmPanel extends HTMLElement {
       <div class="camgrid">${this._cameras().map((id) => this._camTile(p, id, true)).join("")}</div>`;
   }
 
-  // the camera to show for an alarm: one in the same HA area as the zone, else the first starred one
+  // the camera to show for an alarm (see below for the order)
   _alarmCamera(p, what) {
     const favCams = (p.favorites || []).filter((id) => id.startsWith("camera."));
     const zone = (p.zones || []).find((z) => what && what.toLowerCase().includes(this._zoneName(z).toLowerCase()));
@@ -1103,6 +1115,20 @@ class InimAlarmPanel extends HTMLElement {
       const e = this._hass.entities?.[id];
       return e?.area_id || this._hass.devices?.[e?.device_id]?.area_id || null;
     };
+    // 1) the closest camera on the same floor plan as the zone
+    this._loadPlans(p);
+    if (zone) {
+      for (const plan of this._plans || []) {
+        const zp = plan.zones?.[zone.state];
+        if (!zp) continue;
+        const cams = Object.entries(plan.zones).filter(([id]) => id.startsWith("camera.") && this._s(id));
+        if (cams.length) {
+          const d = ([, [x, y]]) => (x - zp[0]) ** 2 + (y - zp[1]) ** 2;
+          return cams.sort((a, b) => d(a) - d(b))[0][0];
+        }
+      }
+    }
+    // 2) a camera in the same HA area as the zone, 3) the first starred one
     const area = zone && areaOf(zone.state);
     const near = area && this._cameras().find((c) => areaOf(c) === area);
     return near || favCams[0] || null;
@@ -1585,6 +1611,7 @@ const STYLE = `
   .pdot.open { background: var(--inim-alarm); animation: pdot 1.4s infinite; }
   .pdot.mem { background: var(--inim-partial); }
   .pdot.byp { background: #8a8f98; }
+  .pdot.pcam { background: #455a64; border-radius: 8px; }
   @keyframes pdot { 0% { box-shadow: 0 0 0 0 rgba(229,57,53,.7); } 70% { box-shadow: 0 0 0 14px rgba(229,57,53,0); } 100% { box-shadow: 0 0 0 0 rgba(229,57,53,0); } }
   .plab { position: absolute; top: 100%; margin-top: 3px; white-space: nowrap; font-size: 11px; padding: 1px 6px; border-radius: 6px;
     background: rgba(0,0,0,.65); color: #fff; pointer-events: none; opacity: 0; transition: opacity .15s; }
