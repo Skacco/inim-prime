@@ -1079,7 +1079,7 @@ class InimAlarmPanel extends HTMLElement {
 
   _camImg(id, cls = "") {
     const pic = this._s(id)?.attributes.entity_picture;
-    return pic ? `<img class="camimg ${cls}" data-cam="${esc(id)}" src="${esc(pic)}${pic.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 5000)}" alt="">`
+    return pic ? `<img class="camimg ${cls}" data-cam="${esc(id)}" loading="lazy" decoding="async" src="${esc(pic)}${pic.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 60000)}" alt="">`
       : `<div class="camimg none ${cls}"><ha-icon icon="mdi:cctv-off"></ha-icon></div>`;
   }
 
@@ -1108,9 +1108,19 @@ class InimAlarmPanel extends HTMLElement {
     return near || favCams[0] || null;
   }
 
-  // refresh the camera snapshots every 5 s without redrawing the page
+  // refresh the camera snapshots without redrawing the page: only the ones on screen,
+  // only while the page is visible, at most 4 at a time (many cameras don't slow HA down)
   _camRefresh() {
-    this.shadowRoot.querySelectorAll("img[data-cam]").forEach((img) => {
+    if (document.hidden) return;
+    const h = window.innerHeight, w = window.innerWidth;
+    const visible = [...this.shadowRoot.querySelectorAll("img[data-cam]")].filter((img) => {
+      const r = img.getBoundingClientRect();
+      return r.bottom > 0 && r.top < h && r.right > 0 && r.left < w && img.complete;
+    });
+    this._camTurn = (this._camTurn || 0) % Math.max(1, visible.length);
+    const batch = visible.length <= 4 ? visible : visible.slice(this._camTurn, this._camTurn + 4);
+    this._camTurn += 4;
+    batch.forEach((img) => {
       const pic = this._s(img.dataset.cam)?.attributes.entity_picture;
       if (pic) img.src = `${pic}${pic.includes("?") ? "&" : "?"}t=${Date.now()}`;
     });
