@@ -67,6 +67,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_last_user)
     websocket_api.async_register_command(hass, ws_set_cameras)
     websocket_api.async_register_command(hass, ws_set_hold)
+    websocket_api.async_register_command(hass, ws_set_zone_cameras)
     websocket_api.async_register_command(hass, ws_floorplans_get)
     websocket_api.async_register_command(hass, ws_floorplans_set)
 
@@ -244,6 +245,8 @@ async def ws_dashboard_entities(hass: HomeAssistant, connection, msg: dict) -> N
         panel["cameras"] = favorites.get(f"{entry.entry_id}:cameras")
         # outputs that need a long press (gates, doors: no accidental taps)
         panel["hold"] = favorites.get(f"{entry.entry_id}:hold", [])
+        # camera shown on the alarm screen for a zone, chosen by hand ("" = none)
+        panel["zone_cameras"] = favorites.get(f"{entry.entry_id}:zone_cameras", {})
         panels.append(panel)
     connection.send_result(msg["id"], {"panels": panels})
 
@@ -344,3 +347,17 @@ async def ws_set_hold(hass: HomeAssistant, connection, msg: dict) -> None:
     fav["data"][f"{msg['entry_id']}:hold"] = list(dict.fromkeys(msg["entities"]))
     await fav["store"].async_save(fav["data"])
     connection.send_result(msg["id"], {"hold": fav["data"][f"{msg['entry_id']}:hold"]})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/set_zone_cameras",
+    vol.Required("entry_id"): str,
+    vol.Required("zone_cameras"): {str: str},
+})
+@websocket_api.async_response
+async def ws_set_zone_cameras(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Camera to show when a zone goes in alarm (zones left out: the closest one on the plan)."""
+    fav = await _favorites(hass)
+    fav["data"][f"{msg['entry_id']}:zone_cameras"] = dict(msg["zone_cameras"])
+    await fav["store"].async_save(fav["data"])
+    connection.send_result(msg["id"], {"zone_cameras": fav["data"][f"{msg['entry_id']}:zone_cameras"]})

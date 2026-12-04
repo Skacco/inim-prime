@@ -244,6 +244,10 @@ const EN = {
   "Nascondi": "Hide",
   "Tieni premuto per confermare": "Hold to confirm",
   "Tieni premuto": "Hold",
+  "Automatica": "Automatic",
+  "Nessuna": "None",
+  "Telecamera da mostrare in caso d'allarme": "Camera shown on alarm",
+  "Automatica: la più vicina alla zona sulla piantina.": "Automatic: the closest one to the zone on the floor plan.",
   "Pressione lunga": "Long press",
   "Stella: anche nella <b>Dashboard</b>": "Star: also on the <b>Dashboard</b>",
   "Manina: si comanda tenendo premuto (cancelli, porte)": "Hand: switched by holding it (gates, doors)",
@@ -267,7 +271,7 @@ const WEEK_COLORS = {
 const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
 
 // hold for 0.7 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
-function holdButton(el, run, tapped) {
+function holdButton(el, run, tapped, ms = 700) {
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
   el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -278,7 +282,7 @@ function holdButton(el, run, tapped) {
       timer = null; el._held = true; el.classList.remove("holding");
       try { navigator.vibrate?.(40); } catch (e) { /* no vibration */ }
       run();
-    }, 700);
+    }, ms);
   });
   ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
   el.addEventListener("click", (e) => {
@@ -483,7 +487,7 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _maybeRender() {
-    if (!this._hass || this._dragging) return;
+    if (!this._hass || this._dragging || this.shadowRoot?.activeElement?.tagName === "SELECT") return;
     const st = this._hass.states;
     this._busy.forEach((b, id) => {
       if (st[id]?.last_updated !== b.lu) this._busy.delete(id);          // the panel answered
@@ -1255,6 +1259,37 @@ class InimAlarmPanel extends HTMLElement {
       <div class="camname">${esc(this._name(id))}</div></div>`;
   }
 
+  // which camera the alarm screen shows for each zone
+  _zoneCamsCard(p, cams) {
+    const map = p.zone_cameras || {};
+    const zones = [...(p.zones || [])].sort((a, b) => this._zoneName(a).localeCompare(this._zoneName(b), "it"));
+    const opts = (z) => {
+      const cur = map[z.state];
+      return `<option value="auto" ${cur === undefined ? "selected" : ""}>${t("Automatica")}</option>
+        ${cams.map((c) => `<option value="${esc(c)}" ${cur === c ? "selected" : ""}>${esc(this._name(c))}</option>`).join("")}
+        <option value="" ${cur === "" ? "selected" : ""}>${t("Nessuna")}</option>`;
+    };
+    return `<div class="card zcams">
+      <h3><ha-icon icon="mdi:cctv"></ha-icon><span>${t("Telecamera da mostrare in caso d'allarme")}</span></h3>
+      <div class="muted">${t("Automatica: la più vicina alla zona sulla piantina.")}</div>
+      <div class="zcgrid">${zones.map((z) => `<label class="zcrow"><span>${esc(this._zoneName(z))}</span>
+        <select data-zonecam="${esc(z.state)}" class="${map[z.state] !== undefined ? "set" : ""}">${opts(z)}</select></label>`).join("")}</div>
+    </div>`;
+  }
+
+  async _setZoneCamera(zone, cam) {
+    const p = this._p;
+    const map = { ...(p.zone_cameras || {}) };
+    if (cam === "auto") delete map[zone]; else map[zone] = cam;
+    p.zone_cameras = map;
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_zone_cameras", entry_id: p.entry_id, zone_cameras: map });
+    } catch (err) {
+      this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
+    }
+  }
+
   _camerasTab(p) {
     const on = new Set(this._cameras(p));
     const list = this._allCameras().map((id) => `
@@ -1265,6 +1300,7 @@ class InimAlarmPanel extends HTMLElement {
       <div class="main">
         <div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.")}</span></div>
         ${tiles ? `<div class="camgrid">${tiles}</div>` : `<div class="card muted">${t("Nessuna telecamera abilitata: sceglile dall'elenco.")}</div>`}
+        ${on.size ? this._zoneCamsCard(p, [...on]) : ""}
       </div>
       <div class="sidecol"><div class="card side">
         <h3><ha-icon icon="mdi:cctv"></ha-icon><span>${t("Telecamere da usare")}</span></h3>
@@ -1281,6 +1317,10 @@ class InimAlarmPanel extends HTMLElement {
       const e = this._hass.entities?.[id];
       return e?.area_id || this._hass.devices?.[e?.device_id]?.area_id || null;
     };
+    // 0) the camera chosen by hand for the zone ("" = none)
+    const manual = zone && (p.zone_cameras || {})[zone.state];
+    if (manual === "") return null;
+    if (manual && this._s(manual)) return manual;
     // 1) the closest camera on the same floor plan as the zone
     this._loadPlans(p);
     if (zone) {
@@ -1443,8 +1483,8 @@ class InimAlarmPanel extends HTMLElement {
     // arm/disarm: hold for 0.7 s (a filling bar), so a stray tap on a wall tablet does nothing
     root.querySelectorAll("button.act").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
-      if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle");
-    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }));
+      if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
+    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1200));
     root.querySelectorAll("[data-holdset]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._toggleHold(el.dataset.holdset);
@@ -1506,6 +1546,7 @@ class InimAlarmPanel extends HTMLElement {
     }));
     this._wirePlan(root);
     root.querySelectorAll("[data-camtoggle]").forEach((el) => el.addEventListener("change", () => this._toggleCamera(el.dataset.camtoggle)));
+    root.querySelectorAll("[data-zonecam]").forEach((el) => el.addEventListener("change", () => this._setZoneCamera(el.dataset.zonecam, el.value)));
     root.querySelector("[data-reorder]")?.addEventListener("click", () => {
       this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
     });
@@ -1516,7 +1557,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-toggle]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       if (this._reorder) return;
-      this._send(el.dataset.toggle, el.dataset.what || "", "homeassistant", "toggle");
+      this._send(el.dataset.toggle, el.dataset.what || "", "homeassistant", "toggle", el.classList.contains("otile"));
     }));
     root.querySelectorAll("[data-fav]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
@@ -1528,13 +1569,15 @@ class InimAlarmPanel extends HTMLElement {
     }));
   }
 
-  async _send(id, what, domain, service) {
+  async _send(id, what, domain, service, ackOnCall = false) {
     this._busy.set(id, { at: Date.now(), lu: this._hass.states[id]?.last_updated, what });
     this._sig = ""; this._maybeRender();
     this._toast(`${t("Comando inviato")}: ${what}`);
     setTimeout(() => { this._sig = ""; this._maybeRender(); }, 10500);
     try {
       await this._hass.callService(domain, service, { entity_id: id });
+      // outputs: HA returns only once the panel took the command; pulse outputs (gates, garage) never change state
+      if (ackOnCall) { this._busy.delete(id); this._sig = ""; this._maybeRender(); }
     } catch (err) {
       this._busy.delete(id);
       this._toast(`${t("Comando non riuscito")}: ${err?.message || what}`);
@@ -1782,7 +1825,7 @@ const STYLE = `
   .otile.hold { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .otile.hold > :not(.mv) { position: relative; z-index: 1; }
   .otile.hold::after { content: ""; position: absolute; inset: 0; background: var(--inim-partial); opacity: .35; transform: scaleX(0); transform-origin: left; }
-  .otile.hold.holding::after { animation: fillx .7s linear forwards; }
+  .otile.hold.holding::after { animation: fillx 1.2s linear forwards; }
   @keyframes fillx { to { transform: scaleX(1); } }
   .otile .hicon { --mdc-icon-size: 15px !important; margin: 0 !important; opacity: .55; flex: none; }
   /* the plan fits the screen: as wide as it can, never taller than the window */
@@ -1851,6 +1894,13 @@ const STYLE = `
   .camrow { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .camrow:first-child { border-top: none; }
   .camrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  .zcams { display: flex; flex-direction: column; gap: 8px; }
+  .zcgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 4px 16px; }
+  .zcrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--divider-color); font-size: 14px; }
+  .zcrow span { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .zcrow select { flex: none; max-width: 55%; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--divider-color);
+    background: var(--inim-card); color: var(--secondary-text-color); font: inherit; font-size: 13px; }
+  .zcrow select.set { color: var(--primary-color); border-color: var(--primary-color); }
   .camgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
   .camtile { position: relative; border-radius: 12px; overflow: hidden; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
   .camtile .star, .camtile .mv { z-index: 2; background: rgba(0,0,0,.35); border-radius: 50%; color: #fff; }
@@ -2164,7 +2214,7 @@ class InimOutputCard extends HTMLElement {
       .nm { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary-text-color); }
       .sb { font-size: 12px; color: var(--secondary-text-color); }
       button::after { content: ""; position: absolute; inset: 0; background: var(--state-switch-on-color, #ffb300); opacity: .3; transform: scaleX(0); transform-origin: left; }
-      button.holding::after { animation: fillx .7s linear forwards; }
+      button.holding::after { animation: fillx 1.2s linear forwards; }
       @keyframes fillx { to { transform: scaleX(1); } }
       .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
         animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
@@ -2176,7 +2226,7 @@ class InimOutputCard extends HTMLElement {
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
-    if (hold) holdButton(btn, run, () => this._hint());
+    if (hold) holdButton(btn, run, () => this._hint(), 1200);
     else btn.addEventListener("click", run);
   }
 
@@ -2192,6 +2242,7 @@ class InimOutputCard extends HTMLElement {
     setTimeout(() => this._render(), 10500);
     try {
       await this._hass.callService("homeassistant", "toggle", { entity_id: id });
+      this._busyAt = 0; this._render();
     } catch (err) {
       this._busyAt = 0; this._render();
     }
