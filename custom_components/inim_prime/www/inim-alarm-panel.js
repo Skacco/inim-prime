@@ -281,10 +281,15 @@ class InimAlarmPanel extends HTMLElement {
     const top = col.getBoundingClientRect().top - this.getBoundingClientRect().top;
     const h = Math.max(300, Math.floor(avail - top - 24));
     col.style.minHeight = `${h}px`;
-    // whatever still sticks out below (paddings, HA's frame): take it off
-    const content = this.shadowRoot.querySelector(".content");
-    const over = content ? Math.ceil(content.getBoundingClientRect().bottom - avail) : 0;
-    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 8}px`;
+    // whatever still makes the page scroll (paddings, HA's frame): take it off.
+    // Measured on the element that actually scrolls (HA's frame or the page).
+    let el = this, scroller = document.scrollingElement;
+    while (el) {
+      el = el.parentElement || el.getRootNode()?.host || null;
+      if (el && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { scroller = el; break; }
+    }
+    const over = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
+    if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 4}px`;
   }
   disconnectedCallback() {
     window.removeEventListener("resize", this._onResize);
