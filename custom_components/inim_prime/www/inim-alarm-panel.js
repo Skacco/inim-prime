@@ -111,6 +111,9 @@ const EN = {
   "Vacanza": "Vacation",
   "Disinserisci": "Disarm",
   "Inserisci": "Arm",
+  "Apri": "Open",
+  "Posizione sconosciuta": "Position unknown",
+  "Altre impostazioni": "More settings",
   "Disinserita": "Disarmed",
   "Inserita totale": "Armed away",
   "Inserita parziale": "Armed home",
@@ -292,6 +295,90 @@ const LOCALE = () => (LANG === "it" ? "it-IT" : undefined);
 // shutter icon by position and movement (pos: 0 closed … 100 open, dir: +1 opening, -1 closing)
 const coverIcon = (pos, dir) => dir > 0 ? "mdi:arrow-up-bold-box-outline" : dir < 0 ? "mdi:arrow-down-bold-box-outline"
   : typeof pos !== "number" ? "mdi:roller-shade" : pos <= 0 ? "mdi:roller-shade-closed" : "mdi:roller-shade";
+// ---------- shutter popup: small icon, open / close and the positions on one row ----------
+// (HA's own dialog has a huge shutter picture and wraps the positions on two lines)
+const InimCoverDialog = {
+  el: null, id: null, hass: null,
+  open(hass, id) {
+    this.hass = hass; this.id = id;
+    if (!this.el) {
+      this.el = document.createElement("dialog");
+      this.el.className = "inim-cdlg";
+      document.body.appendChild(this.el);
+      this.el.addEventListener("click", (e) => {
+        if (e.target === this.el) return this.close();
+        const b = e.target.closest("[data-c]");
+        if (!b) return;
+        const c = b.dataset.c;
+        if (c === "x") return this.close();
+        if (c === "more") {
+          const id = this.id; this.close();
+          document.querySelector("home-assistant")?.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
+          return;
+        }
+        if (c === "open" || c === "close") this.hass.callService("cover", `${c}_cover`, { entity_id: this.id });
+        else this.hass.callService("cover", "set_cover_position", { entity_id: this.id, position: Number(c) });
+      });
+      this.el.addEventListener("cancel", (e) => { e.preventDefault(); this.close(); });
+    }
+    this.draw();
+    if (!this.el.open) { try { this.el.showModal(); } catch (e) { this.el.setAttribute("open", ""); } }
+  },
+  update(hass) { if (this.el?.open) { this.hass = hass; this.draw(); } },
+  close() { this.el?.close(); this.id = null; },
+  draw() {
+    const st = this.hass.states[this.id];
+    if (!st) return this.close();
+    const pos = st.attributes.current_position, known = typeof pos === "number";
+    const dir = st.state === "opening" ? 1 : st.state === "closing" ? -1 : 0;
+    const sub = dir ? `${t(dir > 0 ? "In apertura…" : "In chiusura…")}${known ? ` ${pos}%` : ""}`
+      : !known ? t("Posizione sconosciuta") : pos <= 0 ? t("Chiusa") : pos >= 100 ? t("Aperta") : `${t("Aperta")} ${pos}%`;
+    const positions = (st.attributes.positions || ((st.attributes.supported_features || 0) & 4 ? [0, 25, 50, 75, 100] : []));
+    const cls = dir ? "mv" : known && pos > 0 ? "open" : "";
+    this.el.innerHTML = `<style>
+      dialog.inim-cdlg { border: none; border-radius: 20px; padding: 16px; width: min(92vw, 400px); box-sizing: border-box;
+        background: var(--ha-dialog-surface-background, var(--mdc-theme-surface, var(--primary-background-color, #1c1c1c)));
+        color: var(--primary-text-color, #fff); box-shadow: 0 10px 40px rgba(0,0,0,.5);
+        font-family: var(--ha-font-family-body, Roboto, sans-serif); }
+      dialog.inim-cdlg::backdrop { background: rgba(0,0,0,.55); }
+      .inim-cdlg .hd { display: flex; align-items: center; gap: 12px; }
+      .inim-cdlg .ic { flex: none; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; color: #fff;
+        background: color-mix(in srgb, var(--secondary-text-color, #999) 55%, transparent); --mdc-icon-size: 26px; }
+      .inim-cdlg .ic.open { background: var(--state-cover-open-color, #ff9800); }
+      .inim-cdlg .ic.mv { background: var(--primary-color, #03a9f4); }
+      .inim-cdlg .nm { font-size: 18px; font-weight: 600; }
+      .inim-cdlg .sb { font-size: 13px; color: var(--secondary-text-color, #aaa); }
+      .inim-cdlg .mv ~ div .sb, .inim-cdlg .sb.mv { color: var(--primary-color, #03a9f4); }
+      .inim-cdlg .tx { flex: 1; min-width: 0; }
+      .inim-cdlg button { all: unset; box-sizing: border-box; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+      .inim-cdlg .x { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 50%; color: var(--secondary-text-color, #aaa); }
+      .inim-cdlg .bar { height: 4px; border-radius: 2px; margin: 14px 0; background: color-mix(in srgb, var(--primary-text-color, #fff) 10%, transparent); overflow: hidden; }
+      .inim-cdlg .bar i { display: block; height: 100%; width: ${known ? pos : 0}%; background: ${dir ? "var(--primary-color, #03a9f4)" : "var(--state-cover-open-color, #ff9800)"}; }
+      .inim-cdlg .row { display: flex; gap: 8px; }
+      .inim-cdlg .row + .row { margin-top: 8px; }
+      .inim-cdlg .big { flex: 1; height: 52px; border-radius: 14px; display: flex; align-items: center; justify-content: center; gap: 6px;
+        font-size: 15px; font-weight: 500; background: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+      .inim-cdlg .big.on { color: var(--primary-color, #03a9f4); background: color-mix(in srgb, var(--primary-color, #03a9f4) 18%, transparent); }
+      .inim-cdlg .pos { flex: 1; min-width: 0; height: 40px; border-radius: 999px; display: grid; place-items: center; font-size: 14px;
+        background: color-mix(in srgb, var(--primary-text-color, #fff) 8%, transparent); }
+      .inim-cdlg .pos.cur { color: #fff; background: var(--state-cover-open-color, #ff9800); }
+      .inim-cdlg button:active { background: var(--primary-color, #03a9f4) !important; color: #fff; }
+      .inim-cdlg .more { display: block; margin: 14px auto 0; font-size: 13px; color: var(--primary-color, #03a9f4); }
+    </style>
+    <div class="hd">
+      <span class="ic ${cls}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
+      <div class="tx"><div class="nm">${esc(st.attributes.friendly_name || this.id)}</div><div class="sb ${dir ? "mv" : ""}">${sub}</div></div>
+      <button class="x" data-c="x" title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button>
+    </div>
+    <div class="bar"><i></i></div>
+    <div class="row">
+      <button class="big ${dir > 0 ? "on" : ""}" data-c="open"><ha-icon icon="mdi:arrow-up"></ha-icon>${t("Apri")}</button>
+      <button class="big ${dir < 0 ? "on" : ""}" data-c="close"><ha-icon icon="mdi:arrow-down"></ha-icon>${t("Chiudi")}</button>
+    </div>
+    ${positions.length ? `<div class="row">${positions.map((p) => `<button class="pos ${known && !dir && pos === p ? "cur" : ""}" data-c="${p}">${p}%</button>`).join("")}</div>` : ""}
+    <button class="more" data-c="more">${t("Altre impostazioni")}</button>`;
+  },
+};
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
@@ -365,6 +452,7 @@ class InimAlarmPanel extends HTMLElement {
     if (!this._roles && !this._loading) this._load();
     if (!this._uiLoaded) this._loadUi();
     this._maybeRender();
+    InimCoverDialog.update(hass);
     this._cards.forEach((card) => { card.hass = hass; });
   }
 
@@ -1124,7 +1212,7 @@ class InimAlarmPanel extends HTMLElement {
       return `
         <div class="srow ${dir ? "moving" : ""}">
           ${star(c.entity)}${mv(c.entity)}
-          <span class="shp ${dir ? "cmv" : known && pos > 0 ? "open" : ""}" data-more="${esc(c.entity)}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
+          <span class="shp ${dir ? "cmv" : known && pos > 0 ? "open" : ""}" data-cover="${esc(c.entity)}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
             ${sub ? `<div class="zsub">${sub}</div>` : ""}
@@ -1847,8 +1935,12 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("select.entry")?.addEventListener("change", (e) => {
       this._entry = Number(e.target.value); this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("span[data-cover], .srow .zmain[data-more]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      InimCoverDialog.open(this._hass, el.dataset.cover || el.dataset.more);
+    }));
     root.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", (e) => {
-      if (e.target.closest("[data-press]")) return;
+      if (e.target.closest("[data-press]") || el.closest(".srow")) return;
       const id = el.dataset.more;
       if (id) this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
     }));
@@ -2947,6 +3039,7 @@ class InimCoverCard extends HTMLElement {
     this._hass = hass;
     window.inimAlarmWatch?.(this, hass);
     if (hass.states[this._config?.entity] !== old || !this.shadowRoot) this._render();
+    InimCoverDialog.update(hass);
   }
 
   _render() {
@@ -3014,7 +3107,7 @@ class InimCoverCard extends HTMLElement {
       </div>
       ${known ? `<div class="bar"></div>` : ""}
     </ha-card>`;
-    const more = () => this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
+    const more = () => InimCoverDialog.open(this._hass, id);
     this.shadowRoot.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", more));
     // the icon: details when the buttons are there; when narrow (no buttons) it opens a closed
     // shutter and closes an open one (a moving one goes the other way)

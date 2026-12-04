@@ -219,6 +219,11 @@ class InimPrimeShutterCover(
         return self._position
 
     @property
+    def extra_state_attributes(self) -> dict:
+        # the positions the panel has outputs for (the Alarm panel shows them as buttons)
+        return {"positions": sorted(p for p, out in self._positions.items() if out)}
+
+    @property
     def is_opening(self) -> bool:
         return self._moving > 0
 
