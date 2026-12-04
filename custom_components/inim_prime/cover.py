@@ -9,7 +9,7 @@ and one "close" virtual output (e.g. "Apri tenda sala" / "Chiudi ... sala").
 
 Opening/closing sends a short pulse to that command output; the module does
 the rest. There is no stop command and no position feedback, so the cover
-exposes only open and close. The movement is simulated (SHUTTER_TRAVEL_S)
+exposes only open and close. The movement is simulated (SHUTTER_OPEN_S/CLOSE_S)
 so HA shows the shutter opening/closing instead of jumping.
 
 Only `set_output` is used -- the same safe operation as the output switches.
@@ -33,7 +33,8 @@ from .const import (
     DOMAIN,
     INIM_PRIME_DEVICE_MANUFACTURER,
     SHUTTER_PULSE_MS,
-    SHUTTER_TRAVEL_S,
+    SHUTTER_OPEN_S,
+    SHUTTER_CLOSE_S,
     SHUTTER_FIELD_OPEN,
     SHUTTER_FIELD_CLOSE,
     SHUTTER_PRESET_FIELDS,
@@ -259,8 +260,10 @@ class InimPrimeShutterCover(
 
     async def _travel(self, start: int, target: int) -> None:
         """Step the optimistic position towards the target over the estimated travel time."""
-        seconds = SHUTTER_TRAVEL_S * abs(target - start) / 100
-        steps = max(1, round(seconds))  # about one update a second
+        # also partial moves (25/50/75 %): time in proportion to the distance
+        full = SHUTTER_OPEN_S if target > start else SHUTTER_CLOSE_S
+        seconds = full * abs(target - start) / 100
+        steps = max(1, round(seconds * 2))  # about two updates a second
         try:
             for i in range(1, steps + 1):
                 await asyncio.sleep(seconds / steps)

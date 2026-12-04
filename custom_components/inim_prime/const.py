@@ -140,8 +140,10 @@ TIMERS_SCAN_INTERVAL_DEFAULT: Final[int] = 10000
 # Length of the trigger pulse sent to a shutter command output; the Smart
 # module runs the full travel on its own from that pulse.
 SHUTTER_PULSE_MS: Final[int] = 500
-# estimated full open/close time of a shutter, only for the on-screen movement
-SHUTTER_TRAVEL_S: Final[int] = 25
+# full open / close travel of a shutter (the times programmed in the panel), used only
+# for the on-screen movement
+SHUTTER_OPEN_S: Final[float] = 17.0
+SHUTTER_CLOSE_S: Final[float] = 16.5
 
 # Domotic-module description table (native memory): one 16-byte label per
 # module, module 1 first. Used to auto-name the shutters ("TENDA SALA", ...).
