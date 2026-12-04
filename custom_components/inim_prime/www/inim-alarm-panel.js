@@ -1841,7 +1841,6 @@ class InimAlarmPanel extends HTMLElement {
       this._tab = el.dataset.tab;
       try { localStorage.setItem("inim-panel-tab", this._tab); } catch (e) { /* no storage */ }
       this._sig = ""; this._maybeRender();
-      this.shadowRoot.querySelector(".tabs .sel")?.scrollIntoView({ inline: "nearest", block: "nearest" });
     }));
     root.querySelector(".ov-disarm")?.addEventListener("click", () => this._action("alarm_disarm"));
     root.querySelector("[data-ovhide]")?.addEventListener("click", () => { this._overlayHidden = true; this._sig = ""; this._maybeRender(); });
@@ -2042,7 +2041,7 @@ const STYLE = `
     --inim-alarm: #e53935;
     --inim-card: var(--ha-card-background, var(--card-background-color, rgba(127,127,127,.08)));
     --inim-hover: color-mix(in srgb, var(--primary-text-color) 8%, transparent);
-    display: block; min-height: 100%;
+    display: block; min-height: 100%; overflow-x: clip;
     background: var(--primary-background-color);
     color: var(--primary-text-color);
     font-family: var(--paper-font-body1_-_font-family, inherit);
@@ -2503,6 +2502,7 @@ const STYLE = `
 
   .cgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
   .cgrid.terminali { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+  .cgrid > * { min-width: 0; overflow: hidden; }
   .okbox { display: flex; align-items: center; gap: 8px; }
   .okbox ha-icon { color: var(--inim-ok); }
 
@@ -2522,7 +2522,7 @@ const STYLE = `
   }
   @media (max-width: 600px) {
     .zlist, .cgrid { grid-template-columns: 1fr; }
-    .ogrid, .tgrid, .cgrid.terminali { grid-template-columns: 1fr 1fr; }
+    .ogrid, .tgrid, .cgrid.terminali { grid-template-columns: repeat(2, minmax(0, 1fr)); }
     .content { padding: 12px; gap: 12px; }
     .grid2 { grid-template-columns: 1fr; gap: 12px; }
     .card { padding: 12px; }
