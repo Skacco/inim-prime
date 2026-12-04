@@ -314,7 +314,32 @@ class InimAlarmPanel extends HTMLElement {
   }
   // the log column reaches the bottom of the screen (or the end of the left
   // column, if that is longer) and scrolls inside: no page scrollbar because of it
+  // the element that actually scrolls the page (HA's frame or the document)
+  _scroller() {
+    let el = this;
+    while (el) {
+      el = el.parentElement || el.getRootNode()?.host || null;
+      if (el && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) return el;
+    }
+    return document.scrollingElement;
+  }
+
+  // the floor plan fills the room down to the bottom of the screen, without page scroll
+  _fitPlan() {
+    const img = this.shadowRoot.querySelector(".plan img");
+    if (!img) return;
+    const top = img.getBoundingClientRect().top - this.getBoundingClientRect().top;
+    const h = Math.max(240, Math.floor(window.innerHeight - top - 28));
+    img.style.maxHeight = `${h}px`;
+    const sc = this._scroller();
+    const over = sc ? sc.scrollHeight - sc.clientHeight : 0;
+    if (over > 0 && h - over >= 240) img.style.maxHeight = `${h - over - 4}px`;
+  }
+
   _fitLog() {
+    this._fitPlan();
+    const img = this.shadowRoot.querySelector(".plan img");
+    if (img && !img.complete) img.addEventListener("load", () => this._fitPlan(), { once: true });
     const col = this.shadowRoot.querySelector(".sidecol");
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
@@ -324,11 +349,7 @@ class InimAlarmPanel extends HTMLElement {
     col.style.minHeight = `${h}px`;
     // whatever still makes the page scroll (paddings, HA's frame): take it off.
     // Measured on the element that actually scrolls (HA's frame or the page).
-    let el = this, scroller = document.scrollingElement;
-    while (el) {
-      el = el.parentElement || el.getRootNode()?.host || null;
-      if (el && /(auto|scroll)/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight) { scroller = el; break; }
-    }
+    const scroller = this._scroller();
     const over = scroller ? scroller.scrollHeight - scroller.clientHeight : 0;
     if (over > 0 && h - over >= 300) col.style.minHeight = `${h - over - 4}px`;
   }
@@ -1649,7 +1670,7 @@ const STYLE = `
   /* the plan fits the screen: as wide as it can, never taller than the window */
   .plan { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 12px; overflow: hidden;
     border: 1px solid var(--divider-color); background: #fff; user-select: none; }
-  .plan img { display: block; max-width: 100%; max-height: calc(100vh - 220px); width: auto; height: auto; pointer-events: none; }
+  .plan img { display: block; max-width: 100%; max-height: calc(100vh - 220px); width: auto; height: auto; min-width: 200px; pointer-events: none; }
   .pdot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center;
     cursor: pointer; color: #fff; border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.45); touch-action: none; }
   .pdot ha-icon { --mdc-icon-size: 17px; }
