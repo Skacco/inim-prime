@@ -142,6 +142,8 @@ const EN = {
   "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.": "Pick in the <b>Outputs</b> tab, with the star, which outputs and shutters to show here.",
   "Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred outputs are also shown in the <b>Alarm</b> tab.",
   "Mostra nella scheda Allarme": "Show in the Alarm tab",
+  "Ultime 24 ore": "Last 24 hours",
+  "Temperature, ultime 24 ore": "Temperatures, last 24 hours",
   "I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.": "Starred thermostats are also shown in the <b>Alarm</b> tab.",
   "Terminali non a riposo": "Terminals not at rest",
   "Tutti i terminali a riposo": "All terminals at rest",
@@ -178,6 +180,8 @@ const LOCALE = () => (LANG === "it" ? "it-IT" : undefined);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) =>
   ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+const THERMO_GRAPH = "graph:thermostats";
 
 class InimAlarmPanel extends HTMLElement {
   constructor() {
@@ -544,6 +548,7 @@ class InimAlarmPanel extends HTMLElement {
     const evs = root.querySelector(".side .events");
     if (evs) evs.scrollTop = evScroll;
     this._fitLog();
+    this._placeCards();
     this._wire();
   }
 
@@ -717,12 +722,15 @@ class InimAlarmPanel extends HTMLElement {
         </div>`;
     }).join("");
     const thermo = edit ? "" : this._thermoTiles(p, false);
-    if (!tiles && !shutters && !thermo) return "";
+    const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
+      ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
+    if (!tiles && !shutters && !thermo && !graph) return "";
     return `
       ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
-      ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}`;
+      ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
+      ${graph}`;
   }
 
   _thermoTiles(p, edit) {
@@ -781,7 +789,9 @@ class InimAlarmPanel extends HTMLElement {
 
   _climateTab(p) {
     return `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("I termostati con la stella compaiono anche nella scheda <b>Allarme</b>.")}</span></div>
-      <div class="tgrid">${this._thermoTiles(p, true)}</div>`;
+      <div class="tgrid">${this._thermoTiles(p, true)}</div>
+      <h2 class="gh">${this._star(p, THERMO_GRAPH)}<span>${t("Ultime 24 ore")}</span></h2>
+      <div class="slot" data-card="${THERMO_GRAPH}"></div>`;
   }
 
   _cardsTab(p, kind) {
@@ -804,11 +814,29 @@ class InimAlarmPanel extends HTMLElement {
     return `${intro}<div class="cgrid ${kind}">${slots}</div>`;
   }
 
+  // HA's own history graph of all the thermostats (as on the dashboard)
+  _graphCard(p) {
+    const box = document.createElement("div");
+    let inner = null;
+    Object.defineProperty(box, "hass", { set: (h) => { if (inner) inner.hass = h; } });
+    (window.loadCardHelpers ? window.loadCardHelpers() : Promise.reject(new Error("no helpers"))).then((helpers) => {
+      inner = helpers.createCardElement({
+        type: "history-graph", hours_to_show: 24,
+        entities: (p.thermostats || []).map((th) => ({ entity: th.entity, name: th.name || undefined })),
+      });
+      inner.hass = this._hass;
+      box.appendChild(inner);
+    }).catch(() => { box.innerHTML = `<div class="card muted">${t("Card non disponibile")}</div>`; });
+    this._cards.set(THERMO_GRAPH, box);
+    return box;
+  }
+
   _placeCards() {
     const p = this._p;
     this.shadowRoot.querySelectorAll(".slot[data-card]").forEach((slot) => {
       const key = slot.dataset.card;
       let card = this._cards.get(key);
+      if (!card && key === THERMO_GRAPH) card = this._graphCard(p);
       if (!card) {
         const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
         const tag = kind === "radio" ? "inim-radio-card" : "inim-zone-gauge";
@@ -1093,6 +1121,8 @@ const STYLE = `
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
   .ttile .star + .tname { padding-left: 28px; }
+  h2.gh { display: flex; align-items: center; gap: 4px; }
+  h2.gh .star { position: static; margin-left: -6px; }
   .model span[data-more] { cursor: pointer; }
   .warnv { color: var(--inim-partial); font-weight: 600; }
 
