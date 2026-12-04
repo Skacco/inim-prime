@@ -1738,15 +1738,19 @@ class InimAlarmPanel extends HTMLElement {
     if (bar) {
       bar.scrollLeft = this._tabsScroll || 0;
       bar.addEventListener("scroll", () => { this._tabsScroll = bar.scrollLeft; }, { passive: true });
-      // the selected tab always in view (centred when it was cut off)
-      const sel = bar.querySelector(".tab.sel");
-      if (sel) {
+      // the selected tab always fully in view: checked once the icons have their size
+      // (measured too early they are narrow, and the bar jumped or left the last tab cut)
+      const reveal = () => {
+        const sel = bar.isConnected && bar.querySelector(".tab.sel");
+        if (!sel) return;
         const br = bar.getBoundingClientRect(), sr = sel.getBoundingClientRect();
-        if (sr.left < br.left || sr.right > br.right) {
-          bar.scrollLeft += (sr.left + sr.width / 2) - (br.left + br.width / 2);
-          this._tabsScroll = bar.scrollLeft;
-        }
-      }
+        if (sr.left < br.left) bar.scrollLeft -= br.left - sr.left + 8;
+        else if (sr.right > br.right) bar.scrollLeft += sr.right - br.right + 8;
+        else return;
+        this._tabsScroll = bar.scrollLeft;
+      };
+      requestAnimationFrame(() => requestAnimationFrame(reveal));
+      setTimeout(reveal, 300);
     }
     // filter rows that scroll sideways on a phone keep their place across redraws
     [[".zfilters", "_zfScroll"], [".pfloors", "_pfScroll"]].forEach(([sel, key]) => {
@@ -2392,7 +2396,7 @@ const STYLE = `
   .overlay .key { background: rgba(255,255,255,.15); color: #fff; border-color: rgba(255,255,255,.35); }
   .overlay .key.ok { background: #fff; color: var(--inim-alarm); }
   .ov-hide { margin-top: 8px; background: transparent; border: 1px solid rgba(255,255,255,.5); color: #fff; border-radius: 16px; padding: 6px 16px; font-size: 13px; }
-  .tabs { flex: 1; min-width: 0; align-self: stretch; display: flex; overflow-x: auto; scrollbar-width: none; }
+  .tabs { flex: 1; min-width: 0; align-self: stretch; display: flex; overflow-x: auto; scrollbar-width: none; padding-right: 4px; }
   .tabs::-webkit-scrollbar { display: none; }
   .tab { position: relative; flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 0 14px; border: none; border-radius: 0;
     background: transparent; color: var(--app-header-text-color, #fff); opacity: .7; font-size: 14px; cursor: pointer; }
