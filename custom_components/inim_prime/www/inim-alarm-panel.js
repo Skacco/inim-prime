@@ -459,7 +459,9 @@ class InimAlarmPanel extends HTMLElement {
     try { this._areasHidden = localStorage.getItem("inim-panel-areas-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._eventsHidden = localStorage.getItem("inim-panel-events-hidden") === "1"; } catch (e) { /* no storage */ }
+    try { this._openHidden = localStorage.getItem("inim-panel-open-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._planLayout = localStorage.getItem("inim-panel-plan-layout") || "main"; } catch (e) { this._planLayout = "main"; }
+    try { this._setPlanView(JSON.parse(localStorage.getItem("inim-panel-plan-view") || "null")); } catch (e) { /* no storage */ }
   }
 
   set hass(hass) {
@@ -486,9 +488,27 @@ class InimAlarmPanel extends HTMLElement {
       if (typeof ui.areasHidden === "boolean") this._areasHidden = ui.areasHidden;
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
       if (typeof ui.eventsHidden === "boolean") this._eventsHidden = ui.eventsHidden;
+      if (typeof ui.openHidden === "boolean") this._openHidden = ui.openHidden;
       if (["single", "main", "grid", "3d"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
+      if (ui.planView) this._setPlanView(ui.planView);
       this._sig = ""; this._maybeRender();
     }).catch(() => { this._uiReady = true; /* older HA: this browser only */ });
+  }
+
+  // the floor plan as you left it: which floor, the floor brought forward in 3D, turn and zoom
+  _setPlanView(v) {
+    if (!v || typeof v !== "object") return;
+    if (Number.isInteger(v.idx)) this._planIdx = v.idx;
+    this._focus3d = Number.isInteger(v.focus) ? v.focus : null;
+    if (typeof v.rot === "number") this._rot3d = v.rot;
+    if (typeof v.zoom === "number") this._zoom3d = v.zoom;
+  }
+
+  _savePlanView() {
+    const v = { idx: this._planIdx || 0, focus: this._focus3d ?? null, rot: this._rot3d ?? -28, zoom: this._zoom3d ?? 1 };
+    try { localStorage.setItem("inim-panel-plan-view", JSON.stringify(v)); } catch (e) { /* no storage */ }
+    clearTimeout(this._pvT);   // turning / zooming send many changes: save once at the end
+    this._pvT = setTimeout(() => this._saveUi("planView", v), 600);
   }
 
   _saveUi(key, value) {
@@ -860,14 +880,19 @@ class InimAlarmPanel extends HTMLElement {
       gsmline,
     ].filter(Boolean).join(" · ");
     // only the lists with something in them get a card; the empty ones share one green line
-    const box = (title, icon, n, body, extra = "") => `
-          <div class="card">
-            <h3><ha-icon icon="${icon}"></ha-icon>${title} <span class="n">${n}</span></h3>
-            <div class="chips">${body}</div>${extra}
+    // fold: a key makes the card closable (title tap), remembered per user like the areas
+    const box = (title, icon, n, body, extra = "", fold = "") => {
+      const shut = fold && this._openHidden;
+      return `
+          <div class="card ${shut ? "shut" : ""}">
+            <h3 ${fold ? `class="bfold" data-fold="${fold}"` : ""}><ha-icon icon="${icon}"></ha-icon>${title} <span class="n">${n}</span>
+              ${fold ? `<span class="evfold"><ha-icon icon="${shut ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></span>` : ""}</h3>
+            ${shut ? "" : `<div class="chips">${body}</div>${extra}`}
           </div>`;
+    };
     const boxes = [];
     const empty = [];
-    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", null)));
+    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", null), "", "open"));
     else empty.push(t("nessuna zona aperta"));
     if (memories.length) boxes.push(box(t("Memorie di allarme"), "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : ""));
@@ -1463,7 +1488,7 @@ class InimAlarmPanel extends HTMLElement {
       this._sig = ""; this._maybeRender();
     });
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
-      this._planIdx = Number(el.dataset.plan); this._sig = ""; this._maybeRender();
+      this._planIdx = Number(el.dataset.plan); this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
     const stage = root.querySelector(".pl-3d .stage");
     if (stage) {
@@ -1471,7 +1496,7 @@ class InimAlarmPanel extends HTMLElement {
       const area = root.querySelector(".pl-3d");
       const pts = new Map();
       let r0 = 0, x0 = 0, d0 = 0, z0 = 1, moved = false;
-      const zoom = (z) => { this._zoom3d = Math.max(.5, Math.min(3.5, z)); stage.style.setProperty("--zoom", this._zoom3d); };
+      const zoom = (z) => { this._zoom3d = Math.max(.5, Math.min(3.5, z)); stage.style.setProperty("--zoom", this._zoom3d); this._savePlanView(); };
       const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
       area.addEventListener("pointerdown", (e) => {
         pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
@@ -1487,18 +1512,18 @@ class InimAlarmPanel extends HTMLElement {
         this._rot3d = Math.max(-80, Math.min(80, r0 + dx / 4));
         stage.style.setProperty("--rz", `${this._rot3d}deg`);
       });
-      ["pointerup", "pointercancel"].forEach((ev) => area.addEventListener(ev, (e) => { pts.delete(e.pointerId); d0 = 0; }));
+      ["pointerup", "pointercancel"].forEach((ev) => area.addEventListener(ev, (e) => { pts.delete(e.pointerId); d0 = 0; if (moved) this._savePlanView(); }));
       area.addEventListener("wheel", (e) => { e.preventDefault(); zoom((this._zoom3d ?? 1) * (e.deltaY < 0 ? 1.1 : 1 / 1.1)); }, { passive: false });
       // tap a floor: it comes forward, the others fade; again: back to all floors
       root.querySelectorAll("[data-plan3d]").forEach((el) => el.addEventListener("click", (e) => {
         if (moved || e.target.closest(".pdot")) return;
         const i = Number(el.dataset.plan3d);
         this._focus3d = this._focus3d === i ? null : i;
-        this._sig = ""; this._maybeRender();
+        this._savePlanView(); this._sig = ""; this._maybeRender();
       }));
-      root.querySelector("[data-back3d]")?.addEventListener("click", () => { this._focus3d = null; this._sig = ""; this._maybeRender(); });
+      root.querySelector("[data-back3d]")?.addEventListener("click", () => { this._focus3d = null; this._savePlanView(); this._sig = ""; this._maybeRender(); });
       root.querySelector("[data-open2d]")?.addEventListener("click", () => {
-        this._planIdx = this._focus3d; this._focus3d = null; this._planLayout = "main";
+        this._planIdx = this._focus3d; this._focus3d = null; this._planLayout = "main"; this._savePlanView();
         try { localStorage.setItem("inim-panel-plan-layout", "main"); } catch (err) { /* no storage */ }
         this._saveUi("planLayout", "main");
         this._sig = ""; this._maybeRender();
@@ -1513,7 +1538,7 @@ class InimAlarmPanel extends HTMLElement {
     // in edit mode, every floor shown on screen is a drop target (and a click picks it)
     if (this._planEdit) root.querySelectorAll(".plan.cell").forEach((el) => el.addEventListener("click", () => {
       if (this._planIdx === Number(el.dataset.pi)) return;
-      this._planIdx = Number(el.dataset.pi); this._sig = ""; this._maybeRender();
+      this._planIdx = Number(el.dataset.pi); this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-planact]").forEach((el) => el.addEventListener("click", async () => {
       const act = el.dataset.planact, plan = this._planDraft?.[this._planIdx];
@@ -1977,6 +2002,12 @@ class InimAlarmPanel extends HTMLElement {
       this._eventsHidden = !this._eventsHidden;
       try { localStorage.setItem("inim-panel-events-hidden", this._eventsHidden ? "1" : "0"); } catch (e) { /* no storage */ }
       this._saveUi("eventsHidden", this._eventsHidden);
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelector("[data-fold=open]")?.addEventListener("click", () => {
+      this._openHidden = !this._openHidden;
+      try { localStorage.setItem("inim-panel-open-hidden", this._openHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._saveUi("openHidden", this._openHidden);
       this._sig = ""; this._maybeRender();
     });
     root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
@@ -2562,6 +2593,9 @@ const STYLE = `
   .events { display: flex; flex-direction: column; }
   .evfold { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; color: var(--secondary-text-color); margin-left: 4px; }
   .evfold ha-icon { --mdc-icon-size: 22px; }
+  h3.bfold { cursor: pointer; user-select: none; }
+  .card.shut h3 { margin-bottom: 0; }
+  .card.shut { align-self: start; }
   .ev { display: grid; grid-template-columns: 30px 92px 1fr; gap: 1px 10px; padding: 8px 4px; border-top: 1px solid var(--divider-color); align-items: start; }
   .ev:first-child { border-top: none; }
   .ev > ha-icon { --mdc-icon-size: 20px; color: var(--k); grid-row: span 2; width: 28px; height: 28px; display: grid; place-items: center;
