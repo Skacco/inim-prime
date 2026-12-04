@@ -50,7 +50,10 @@ def _wanted(hass: HomeAssistant, unloading: str | None) -> tuple[bool, bool]:
     """(panel, dashboard): wanted by at least one loaded entry."""
     panel = dashboard = False
     for entry in hass.config_entries.async_entries(DOMAIN):
-        if entry.entry_id == unloading or entry.state is not ConfigEntryState.LOADED:
+        # an entry calls this at the end of its own setup, still "in progress"
+        if entry.entry_id == unloading or entry.state not in (
+            ConfigEntryState.LOADED, ConfigEntryState.SETUP_IN_PROGRESS
+        ):
             continue
         panel |= entry.options.get(OptionsKey.SIDEBAR_PANEL, True) is not False
         dashboard |= bool(entry.options.get(OptionsKey.SIDEBAR_DASHBOARD, False))
