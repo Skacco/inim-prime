@@ -243,6 +243,9 @@ const EN = {
   "accendi": "turn on",
   "Nascondi": "Hide",
   "Tieni premuto per confermare": "Hold to confirm",
+  "Tieni premuto": "Hold",
+  "Pressione lunga": "Long press",
+  "Con la manina accesa l'uscita si comanda tenendo premuto (per cancelli e porte).": "With the hand on, the output is switched by holding it (for gates and doors).",
   "Tocca per tornare al pannello": "Tap to go back to the panel",
   "Suono in allarme": "Alarm sound"
   };
@@ -261,6 +264,28 @@ const WEEK_COLORS = {
 };
 // terminal line states that mean tampering (the others: riposo, allarme, aperto)
 const TAMPER_STATES = ["corto", "taglio", "sabotaggio"];
+
+// hold for 0.7 s (a filling bar) to run it: a stray tap on a wall tablet does nothing
+function holdButton(el, run, tapped) {
+  let timer = null;
+  const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
+  el.addEventListener("contextmenu", (e) => e.preventDefault());
+  el.addEventListener("pointerdown", () => {
+    if (el.disabled) return;
+    el.classList.add("holding");
+    timer = setTimeout(() => {
+      timer = null; el._held = true; el.classList.remove("holding");
+      try { navigator.vibrate?.(40); } catch (e) { /* no vibration */ }
+      run();
+    }, 700);
+  });
+  ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (el._held) { el._held = false; return; }
+    tapped();
+  });
+}
 
 class InimAlarmPanel extends HTMLElement {
   constructor() {
@@ -612,7 +637,7 @@ class InimAlarmPanel extends HTMLElement {
     const okv = (id) => { const v = this._s(id)?.state; return v && v !== "unavailable" && v !== "unknown" ? v : null; };
     const gsmOp = okv(p.panel.gsm_operator), gsmSig = okv(p.panel.gsm_signal);
     const gsmline = gsmOp || gsmSig ? `<span class="${gsmSig !== null && Number(gsmSig) < 30 ? "warnv" : ""}" data-more="${esc(p.panel.gsm_signal || p.panel.gsm_operator)}">GSM${gsmOp ? ` ${esc(gsmOp)}` : ""}${gsmSig !== null ? ` ${esc(Math.round(Number(gsmSig)))}%` : ""}</span>` : "";
-    const sysline = [
+    const sysline = this._card && this._config?.details === false ? "" : [
       // "PR120" -> "Prime120" (the panel reports its short code)
       esc([p.model && p.model.replace(/^PR(\d)/, "Prime$1"), p.firmware && `firmware ${p.firmware}`].filter(Boolean).join(" · ")),
       Number.isNaN(volt) ? "" : `<span class="${volt < 12.5 ? "warnv" : ""}" data-more="${esc(p.panel.supply_voltage)}">${volt.toFixed(1).replace(".", ",")} V</span>`,
@@ -867,13 +892,16 @@ class InimAlarmPanel extends HTMLElement {
       : [...(p.outputs || []).filter((o) => fav.has(o.entity)).sort(byFav),
          ...(p.outputs || []).filter((o) => !fav.has(o.entity) && isOnId(o.entity))
            .sort((a, b) => (a.name || "").localeCompare(b.name || "", "it"))];
+    const hold = new Set(p.hold || []);
     const tiles = outs.map((o) => {
       const st = this._s(o.entity);
       const isOn = st?.state === "on";
+      const h = hold.has(o.entity);
       return `
-        <button class="otile ${edit ? "" : "mini"} ${isOn ? "on" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" data-toggle="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
-          ${star(o.entity)}${mv(o.entity)}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
+        <button class="otile ${edit ? "" : "mini"} ${isOn ? "on" : ""} ${h && !edit ? "hold" : ""} ${this._busy.has(o.entity) ? "busy" : ""}" ${edit || !h ? "data-toggle" : "data-holdtoggle"}="${esc(o.entity)}" data-what="${t(isOn ? "spegni" : "accendi")} ${esc(o.name || "")}" ${st && st.state !== "unavailable" && !this._busy.has(o.entity) ? "" : "disabled"}>
+          ${star(o.entity)}${mv(o.entity)}${edit ? `<span class="holdset ${h ? "on" : ""}" data-holdset="${esc(o.entity)}" title="${t("Pressione lunga")}"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon></span>` : ""}<ha-icon icon="${(st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(o.name || this._name(o.entity), o.entity, isOn)}"></ha-icon>
           <span class="oname">${esc(o.name || this._name(o.entity))}</span>
+          ${h && !edit ? `<ha-icon class="hicon" icon="mdi:gesture-tap-hold" title="${t("Tieni premuto")}"></ha-icon>` : ""}
           ${edit || this._busy.has(o.entity) || !st || st.state === "unavailable"
             ? `<span class="ostate">${this._busy.has(o.entity) ? `<span class="spin"></span>${t("Invio…")}` : t(!st || st.state === "unavailable" ? "Non disponibile" : isOn ? "Acceso" : "Spento")}</span>` : ""}
         </button>`;
@@ -907,7 +935,8 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
     return `
       ${reorderBtn}
-      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>` : ""}
+      ${edit ? `<div class="hint"><ha-icon icon="mdi:star"></ha-icon><span>${t("Le uscite con la stella compaiono anche nella <b>Dashboard</b>.")}</span></div>
+      <div class="hint"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Con la manina accesa l'uscita si comanda tenendo premuto (per cancelli e porte).")}</span></div>` : ""}
       ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="zlist">${shutters}</div>` : ""}
       ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
@@ -1390,25 +1419,14 @@ class InimAlarmPanel extends HTMLElement {
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
     // arm/disarm: hold for 0.7 s (a filling bar), so a stray tap on a wall tablet does nothing
-    root.querySelectorAll("button.act").forEach((el) => {
-      let timer = null;
-      const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
-      el.addEventListener("contextmenu", (e) => e.preventDefault());
-      el.addEventListener("pointerdown", () => {
-        if (el.disabled) return;
-        el.classList.add("holding");
-        timer = setTimeout(() => {
-          timer = null; el._held = true; el.classList.remove("holding");
-          try { navigator.vibrate?.(40); } catch (e) { /* no vibration */ }
-          this._action(el.dataset.service);
-        }, 700);
-      });
-      ["pointerup", "pointerleave", "pointercancel"].forEach((ev) => el.addEventListener(ev, stop));
-      el.addEventListener("click", () => {
-        if (el._held) { el._held = false; return; }
-        this._toast(t("Tieni premuto per confermare"));
-      });
-    });
+    root.querySelectorAll("button.act").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => this._toast(t("Tieni premuto per confermare"))));
+    root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
+      if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle");
+    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }));
+    root.querySelectorAll("[data-holdset]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._toggleHold(el.dataset.holdset);
+    }));
     root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
       this._weekHidden = !this._weekHidden;
       try { localStorage.setItem("inim-panel-week-hidden", this._weekHidden ? "1" : "0"); } catch (e) { /* no storage */ }
@@ -1517,6 +1535,19 @@ class InimAlarmPanel extends HTMLElement {
       await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_favorites", entry_id: p.entry_id, entities: list });
     } catch (err) {
       this._toast(`${t("Preferiti non salvati")}: ${err?.message || t("errore")}`);
+    }
+  }
+
+  async _toggleHold(id) {
+    const p = this._p;
+    const list = new Set(p.hold || []);
+    if (list.has(id)) list.delete(id); else list.add(id);
+    p.hold = [...list];
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_hold", entry_id: p.entry_id, entities: p.hold });
+    } catch (err) {
+      this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
     }
   }
 
@@ -1718,6 +1749,16 @@ const STYLE = `
   .star.on { color: var(--inim-partial); }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star + ha-icon { align-self: flex-end; }
+  .holdset { position: absolute; bottom: 6px; right: 6px; width: 28px; height: 28px; display: grid; place-items: center; border-radius: 50%;
+    cursor: pointer; color: var(--secondary-text-color); opacity: .55; }
+  .holdset ha-icon { --mdc-icon-size: 18px !important; margin: 0 !important; color: inherit !important; }
+  .holdset.on { color: var(--primary-color); opacity: 1; background: color-mix(in srgb, var(--primary-color) 14%, transparent); }
+  .otile.hold { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+  .otile.hold > :not(.mv) { position: relative; z-index: 1; }
+  .otile.hold::after { content: ""; position: absolute; inset: 0; background: var(--inim-partial); opacity: .35; transform: scaleX(0); transform-origin: left; }
+  .otile.hold.holding::after { animation: fillx .7s linear forwards; }
+  @keyframes fillx { to { transform: scaleX(1); } }
+  .otile .hicon { --mdc-icon-size: 15px !important; margin: 0 !important; opacity: .55; flex: none; }
   /* the plan fits the screen: as wide as it can, never taller than the window */
   .plan { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; border-radius: 12px; overflow: hidden;
     border: 1px solid var(--divider-color); background: #fff; user-select: none; }
@@ -2000,6 +2041,7 @@ if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-p
 //   type: custom:inim-alarm-card
 //   pin: false        # the alarm panel without PIN (default: the one with PIN)
 //   entry: 1          # second Inim panel, if there is more than one (default: 0)
+//   details: false    # without the line with model, firmware, voltage, scenario and GSM
 class InimAlarmCard extends InimAlarmPanel {
   constructor() {
     super();
@@ -2026,6 +2068,124 @@ if (!customElements.get("inim-alarm-card")) {
     description: IT_UI
       ? "Stato dell'allarme, chi l'ha inserito e i pulsanti da tenere premuti (con o senza PIN)."
       : "Alarm state, who armed it and the hold-to-confirm buttons (with or without PIN).",
+    preview: true,
+  });
+}
+
+// One Inim output as a Lovelace card, to put anywhere:
+//   type: custom:inim-output-card
+//   entity: switch.uscite_giardino
+//   name: Cancello giardino   # optional (default: the output's name)
+//   icon: mdi:gate            # optional (default: from the name)
+//   hold: true                # optional: long press to switch it (default: as chosen in the Uscite tab)
+let inimPanelsPromise = null;
+class InimOutputCard extends HTMLElement {
+  setConfig(config) {
+    if (!config?.entity) throw new Error(IT_UI ? "Manca entity (es. switch.uscite_giardino)" : "Missing entity (e.g. switch.uscite_giardino)");
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    const old = this._hass?.states[this._config?.entity];
+    this._hass = hass;
+    if (!this._panelHold) this._loadHold();
+    const st = hass.states[this._config?.entity];
+    if (this._busyAt && st && st.last_updated !== this._busyLu) this._busyAt = 0;
+    if (st !== old || !this.shadowRoot) this._render();
+  }
+
+  // the outputs chosen for long press in the panel (Uscite tab), shared by all users
+  _loadHold() {
+    this._panelHold = new Set();
+    inimPanelsPromise = inimPanelsPromise || this._hass.connection.sendMessagePromise({ type: "inim_prime/dashboard_entities" }).catch(() => ({ panels: [] }));
+    inimPanelsPromise.then((r) => {
+      const out = (r.panels || []).flatMap((p) => (p.outputs || []).map((o) => ({ ...o, hold: (p.hold || []).includes(o.entity) })))
+        .find((o) => o.entity === this._config?.entity);
+      this._out = out || null;
+      this._panelHold = new Set(out?.hold ? [out.entity] : []);
+      this._render();
+    });
+  }
+
+  _holdOn() {
+    return typeof this._config?.hold === "boolean" ? this._config.hold : this._panelHold?.has(this._config?.entity);
+  }
+
+  _render() {
+    if (!this._config || !this._hass) return;
+    if (!this.shadowRoot) this.attachShadow({ mode: "open" });
+    const id = this._config.entity, st = this._hass.states[id];
+    const on = st?.state === "on", na = !st || st.state === "unavailable";
+    const busy = this._busyAt && Date.now() - this._busyAt < 10000;
+    const name = this._config.name || this._out?.name || st?.attributes.friendly_name || id;
+    const icon = this._config.icon || (st?.attributes.icon !== "mdi:electric-switch" && st?.attributes.icon) || outputIcon(name, id, on);
+    const hold = this._holdOn();
+    const sub = busy ? (IT_UI ? "Invio…" : "Sending…") : na ? (IT_UI ? "Non disponibile" : "Unavailable")
+      : hold ? (IT_UI ? "Tieni premuto" : "Hold") : on ? (IT_UI ? "Acceso" : "On") : (IT_UI ? "Spento" : "Off");
+    this.shadowRoot.innerHTML = `<style>
+      :host { display: block; }
+      ha-card { height: 100%; }
+      button { all: unset; box-sizing: border-box; position: relative; overflow: hidden; display: flex; align-items: center; gap: 12px; width: 100%; height: 100%;
+        min-height: 56px; padding: 12px 16px; border-radius: var(--ha-card-border-radius, 12px); cursor: pointer;
+        user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
+      button:disabled { opacity: .5; cursor: default; }
+      button.on { background: color-mix(in srgb, var(--state-switch-on-color, #ffb300) 16%, transparent); }
+      button > * { position: relative; z-index: 1; }
+      .ic { --mdc-icon-size: 26px; color: var(--secondary-text-color); flex: none; }
+      button.on .ic { color: var(--state-switch-on-color, #ffb300); }
+      .tx { display: flex; flex-direction: column; min-width: 0; }
+      .nm { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary-text-color); }
+      .sb { font-size: 12px; color: var(--secondary-text-color); }
+      button::after { content: ""; position: absolute; inset: 0; background: var(--state-switch-on-color, #ffb300); opacity: .3; transform: scaleX(0); transform-origin: left; }
+      button.holding::after { animation: fillx .7s linear forwards; }
+      @keyframes fillx { to { transform: scaleX(1); } }
+      .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
+        animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
+      @keyframes sp { to { transform: rotate(360deg); } }
+    </style>
+    <ha-card><button class="${on ? "on" : ""}" ${na || busy ? "disabled" : ""}>
+      <ha-icon class="ic" icon="${esc(icon)}"></ha-icon>
+      <div class="tx"><span class="nm">${esc(name)}</span><span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span></div>
+    </button></ha-card>`;
+    const btn = this.shadowRoot.querySelector("button");
+    const run = () => this._toggle();
+    if (hold) holdButton(btn, run, () => this._hint());
+    else btn.addEventListener("click", run);
+  }
+
+  _hint() {
+    const sb = this.shadowRoot.querySelector(".sb");
+    if (sb) sb.textContent = IT_UI ? "Tieni premuto per confermare" : "Hold to confirm";
+  }
+
+  async _toggle() {
+    const id = this._config.entity;
+    this._busyAt = Date.now(); this._busyLu = this._hass.states[id]?.last_updated;
+    this._render();
+    setTimeout(() => this._render(), 10500);
+    try {
+      await this._hass.callService("homeassistant", "toggle", { entity_id: id });
+    } catch (err) {
+      this._busyAt = 0; this._render();
+    }
+  }
+
+  getCardSize() { return 1; }
+  getGridOptions() { return { columns: 6, min_columns: 3, rows: 1, min_rows: 1 }; }
+  static getStubConfig(hass) {
+    return { entity: Object.keys(hass?.states || {}).find((id) => id.startsWith("switch.uscite_")) || "switch.uscite_" };
+  }
+}
+if (!customElements.get("inim-output-card")) {
+  customElements.define("inim-output-card", InimOutputCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "inim-output-card",
+    name: IT_UI ? "Inim Prime - Uscita" : "Inim Prime - Output",
+    description: IT_UI
+      ? "Un'uscita della centrale (cancello, luce…), con o senza pressione lunga."
+      : "One output of the panel (gate, light…), with or without long press.",
     preview: true,
   });
 }
