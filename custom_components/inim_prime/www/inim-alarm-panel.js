@@ -379,7 +379,7 @@ class InimAlarmPanel extends HTMLElement {
       const ap = this._p && this._s(this._alarmId(this._p));
       if (!this._card && !this._saving && !this._narrow && !this._pending && ap?.state !== "triggered"
           && Date.now() - this._lastTouch > 300000) {
-        this._saving = true;
+        this._saving = true; this._saverAt = Date.now();
         this._sig = ""; this._maybeRender();
       }
     }, 15000);
@@ -784,7 +784,7 @@ class InimAlarmPanel extends HTMLElement {
     const open = (p.zones || []).filter((z) => this._s(z.state)?.state === "on").length;
     const shift = (now.getMinutes() % 6) * 8 - 20;   // move a little every minute (no burn-in)
     return `
-      <div class="saver" data-saver="1">
+      <div class="saver ${Date.now() - (this._saverAt || 0) < 1500 ? "fade" : ""}" data-saver="1">
         <div class="sv-box" style="transform: translate(${shift}px, ${-shift}px); --c:${info.color}">
           <div class="sv-clock">${now.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" })}</div>
           <div class="sv-date">${esc(now.toLocaleDateString(LOCALE(), { weekday: "long", day: "numeric", month: "long" }))}</div>
@@ -1842,8 +1842,9 @@ const STYLE = `
   .changed .state { animation: fadein .6s ease-out; }
   @keyframes ringin { 0% { transform: scale(.7); opacity: .3; } 100% { transform: scale(1); opacity: 1; } }
   @keyframes fadein { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-  .saver { position: fixed; inset: 0; z-index: 9; background: #000; color: #ddd; display: grid; place-items: center; cursor: pointer;
-    animation: fadein 1.2s ease-out; }
+  .saver { position: fixed; inset: 0; z-index: 9; background: #000; color: #ddd; display: grid; place-items: center; cursor: pointer; }
+  /* fade in only when it starts: every redraw (a zone changing) must not show the panel through it again */
+  .saver.fade { animation: fadein 1.2s ease-out; }
   .sv-box { text-align: center; transition: transform 2s ease-in-out; }
   .sv-clock { font-size: 140px; font-weight: 200; line-height: 1; letter-spacing: .02em; color: #e8e8e8; }
   .sv-date { font-size: 22px; color: #888; margin-top: 8px; text-transform: capitalize; }
