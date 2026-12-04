@@ -2728,12 +2728,15 @@ class InimOutputCard extends HTMLElement {
       .cp .nm { font-size: 14px; font-weight: 600; }
       .cp .sb { font-size: 11px; }
       .cp .sb { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      /* long-press outputs: a small hand at the right, as on the panel tiles */
+      .cp .hand { margin-left: auto; flex: none; --mdc-icon-size: 18px; color: var(--secondary-text-color); opacity: .7; }
     </style>
     <ha-card><button class="${on ? "on" : ""} ${compact ? "cp" : ""}" ${na || busy ? "disabled" : ""}>
       ${compact
         ? `<span class="shp"><ha-icon class="ic" icon="${esc(icon)}"></ha-icon></span>`
         : `<ha-icon class="ic" icon="${esc(icon)}"></ha-icon>`}
       <div class="tx"><span class="nm">${esc(name)}</span>${compact && !busy && !na ? "" : `<span class="sb">${busy ? `<span class="spin"></span>` : ""}${sub}</span>`}</div>
+      ${compact && hold ? `<ha-icon class="hand" icon="mdi:gesture-tap-hold"></ha-icon>` : ""}
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
