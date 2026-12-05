@@ -1328,9 +1328,9 @@ class InimAlarmPanel extends HTMLElement {
     // Uscite tab: by name; Allarme tab: in the order the user set
     const favIdx = (id) => (p.favorites || []).indexOf(id);
     const byFav = (a, b) => favIdx(a.entity) - favIdx(b.entity);
-    const mv = (id) => !edit && this._reorder ? `<span class="mv">
-      <span class="mvb" data-move="${esc(id)}" data-dir="-1"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
-      <span class="mvb" data-move="${esc(id)}" data-dir="1"><ha-icon icon="mdi:chevron-right"></ha-icon></span></span>` : "";
+    const mv = (id, vert) => !edit && this._reorder ? `<span class="mv">
+      <span class="mvb" data-move="${esc(id)}" data-dir="-1"><ha-icon icon="mdi:chevron-${vert ? "up" : "left"}"></ha-icon></span>
+      <span class="mvb" data-move="${esc(id)}" data-dir="1"><ha-icon icon="mdi:chevron-${vert ? "down" : "right"}"></ha-icon></span></span>` : "";
     // Dashboard: the starred ones (in their order), then any other one that is on right now
     const isOnId = (id) => this._s(id)?.state === "on";
     const outs = edit
@@ -1364,7 +1364,7 @@ class InimAlarmPanel extends HTMLElement {
         : !known ? "" : pos <= 0 ? t("Chiusa") : pos >= 100 ? t("Aperta") : `${t("Aperta")} ${pos}%`;
       return `
         <div class="srow ${dir ? "moving" : ""}">
-          ${star(c.entity)}${mv(c.entity)}
+          ${star(c.entity)}${mv(c.entity, true)}
           <span class="shp ${dir ? "cmv" : known && pos > 0 ? "open" : ""}" data-cover="${esc(c.entity)}"><ha-icon icon="${coverIcon(pos, dir)}"></ha-icon></span>
           <div class="zmain" data-more="${esc(c.entity)}">
             <div class="zname">${esc(c.name || this._name(c.entity))}</div>
@@ -1384,16 +1384,17 @@ class InimAlarmPanel extends HTMLElement {
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
     if (!tiles && !shutters && !thermo && !graph && !cams) return "";
-    const reorderBtn = edit || !this._hass.user?.is_admin ? "" : `<div class="reorder-bar"><button class="small ${this._reorder ? "sel" : ""}" data-reorder>
-      <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button></div>`;
+    // "Riordina" next to each section title (one mode for all of them)
+    const reorderBtn = edit || !this._hass.user?.is_admin ? "" : `<button class="small rbtn ${this._reorder ? "sel" : ""}" data-reorder>
+      <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button>`;
+    const head = (title) => `<h2 class="rhead"><span>${t(title)}</span>${reorderBtn}</h2>`;
     return `
-      ${reorderBtn}
       ${edit && this._hass.user?.is_admin ? `<div class="hint two"><ha-icon icon="mdi:star"></ha-icon><span>${t("Stella: anche nella <b>Dashboard</b>")}</span>
         <ha-icon class="hhand" icon="mdi:gesture-tap-hold"></ha-icon><span>${t("Manina: si comanda tenendo premuto")}</span></div>` : ""}
-      ${tiles ? `<h2>${t("Uscite")}</h2><div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
-      ${shutters ? `<h2>${t("Tapparelle")}</h2><div class="slist">${shutters}</div>` : ""}
-      ${thermo ? `<h2>${t("Termostati")}</h2><div class="tgrid">${thermo}</div>` : ""}
-      ${cams ? `<h2>${t("Telecamere")}</h2><div class="camgrid">${cams}</div>` : ""}
+      ${tiles ? `${head("Uscite")}<div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
+      ${shutters ? `${head("Tapparelle")}<div class="slist">${shutters}</div>` : ""}
+      ${thermo ? `${head("Termostati")}<div class="tgrid">${thermo}</div>` : ""}
+      ${cams ? `${head("Telecamere")}<div class="camgrid">${cams}</div>` : ""}
       ${graph}`;
   }
 
@@ -2281,9 +2282,9 @@ class InimAlarmPanel extends HTMLElement {
       } catch (err) { this._toast(`${t("Notifica non inviata")}: ${err?.message || ""}`); }
     });
     root.querySelectorAll("[data-zonecam]").forEach((el) => el.addEventListener("change", () => this._setZoneCamera(el.dataset.zonecam, el.value)));
-    root.querySelector("[data-reorder]")?.addEventListener("click", () => {
+    root.querySelectorAll("[data-reorder]").forEach((b) => b.addEventListener("click", () => {
       this._reorder = !this._reorder; this._sig = ""; this._maybeRender();
-    });
+    }));
     root.querySelectorAll("[data-move]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._moveFavorite(el.dataset.move, Number(el.dataset.dir));
@@ -2759,10 +2760,11 @@ const STYLE = `
   .faildlg .chip input { margin: 0 4px 0 0; accent-color: var(--inim-alarm); }
   .small.primary { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
   .small:disabled { opacity: .5; }
-  .reorder-bar { display: flex; justify-content: flex-end; margin-bottom: -40px; position: relative; z-index: 1; }
-  .reorder-bar button { display: inline-flex; align-items: center; gap: 4px; }
-  .reorder-bar button.sel { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
-  .reorder-bar ha-icon { --mdc-icon-size: 16px; }
+  h2.rhead { display: flex; align-items: center; gap: 8px; }
+  h2.rhead > span { flex: 1; }
+  .rbtn { display: inline-flex; align-items: center; gap: 4px; text-transform: none; letter-spacing: 0; font-weight: 500; }
+  .rbtn.sel { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+  .rbtn ha-icon { --mdc-icon-size: 16px; }
   .mv { position: absolute; top: 6px; right: 6px; display: flex; gap: 2px; z-index: 2; }
   .srow .mv { position: static; order: 9; }
   .mvb { width: 22px; height: 22px; border-radius: 6px; display: grid; place-items: center; cursor: pointer;
