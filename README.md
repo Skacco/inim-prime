@@ -376,7 +376,7 @@ type: custom:inim-alarm-card
 pin: true          # usa il pannello allarme con PIN (false: quello senza)
 compact: true      # piccola, come una card mushroom (facoltativo)
 details: false     # senza modello, firmware, tensione, GSM (facoltativo)
-blink: false       # compact: non lampeggiare quando è inserito (facoltativo)
+blink: false       # non lampeggiare in rosso quando è inserito (facoltativo)
 icon_style: filled # compact: soft, filled, white o outline (facoltativo)
 ```
 
@@ -402,7 +402,7 @@ icon_style: filled                    # come sopra (facoltativo)
 
 La card tapparella mostra la posizione stimata e il movimento ("In chiusura… 60%", con una barra in basso) e ha le frecce su/giù; quando è stretta (mezza colonna) le frecce spariscono e un tocco sull'icona apre o chiude. Toccando il nome si aprono i dettagli.
 
-La card allarme compatta lampeggia in rosso quando l'impianto è inserito; da disinserita ha un solo pulsante che apre un popup con le modalità (e il tastierino, se serve il PIN). Le uscite comandate con un tocco aprono i dettagli tenendo premuto.
+La card allarme (e il pannello) lampeggia in rosso quando l'impianto è inserito; quella compatta, da disinserita, ha un solo pulsante che apre un popup con le modalità (e il tastierino, se serve il PIN). Le uscite comandate con un tocco aprono i dettagli tenendo premuto.
 
 <img width="600" alt="Card compatte" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-compatte.png" />
 <img width="700" alt="Stili delle icone: soft, filled, outline" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/card-stili.png" />

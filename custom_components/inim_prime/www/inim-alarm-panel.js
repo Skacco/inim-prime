@@ -975,7 +975,7 @@ class InimAlarmPanel extends HTMLElement {
     };
 
     const hero = `
-        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${this._card && this._config?.compact && this._config?.blink !== false && ap?.state?.startsWith("armed") ? "armblink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color};animation-delay:-${Date.now() % 1200}ms">
+        <div class="hero card ${ap?.state === "triggered" ? "blink" : ""} ${this._config?.blink !== false && ap?.state?.startsWith("armed") ? "armblink" : ""} ${["arming", "pending"].includes(ap?.state) ? "arming" : ""} ${changed ? "changed" : ""}" style="--c:${info.color};--ad:-${Date.now() % 1600}ms;animation-delay:-${Date.now() % 1200}ms">
           ${gsmBadge}
           <div class="ring" data-more="${esc(panelId)}"><ha-icon icon="${info.icon}"></ha-icon></div>
           <div class="hero-text">
@@ -2996,8 +2996,13 @@ const STYLE = `
   .faildlg .chips { margin-bottom: 14px; }
   .faildlg .fbtns { display: flex; justify-content: flex-end; gap: 8px; }
   /* compact card, armed: the whole card pulses red, easy to spot from afar (blink: false turns it off) */
-  .inimcard.compact .hero.armblink { animation: armblink 1.2s ease-in-out infinite; }
-  @keyframes armblink { 50% { background: color-mix(in srgb, var(--inim-alarm) 60%, transparent); } }
+  /* armed: a red veil fades in and out over the card (opacity only: smooth, and a redraw
+     doesn't restart it thanks to the delay taken from the clock). blink: false turns it off */
+  .hero.armblink { isolation: isolate; }
+  .hero.armblink::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
+    background: var(--inim-alarm); opacity: 0; animation: armblink 1.6s ease-in-out var(--ad, 0s) infinite; }
+  @keyframes armblink { 0%, 100% { opacity: 0; } 50% { opacity: var(--blk, .32); } }
+  .inimcard.compact .hero.armblink { --blk: .55; }
   @container (max-width: 640px) {
     .hero { padding: 14px; gap: 14px; }
     .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
@@ -3036,7 +3041,7 @@ if (!customElements.get("inim-alarm-panel")) customElements.define("inim-alarm-p
 //   entry: 1          # second Inim panel, if there is more than one (default: 0)
 //   details: false    # without the line with model, firmware, voltage, scenario and GSM
 //   compact: true     # small, like a mushroom card (icon, state, buttons in one row)
-//   blink: false      # compact only: no red blinking while armed
+//   blink: false      # no red blinking while armed (on by default)
 //   icon_style: filled  # compact: soft, filled (solid circle, white icon), white or outline (default: ring)
 class InimAlarmCard extends InimAlarmPanel {
   constructor() {
