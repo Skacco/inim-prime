@@ -231,8 +231,8 @@ const EN = {
   "Terminali non a riposo": "Terminals not at rest",
   "Terminali sabotati": "Tampered terminals",
   "Nessun sabotaggio sui terminali": "No tampering on the terminals",
-  "aperto (zona aperta)": "open (open zone)",
-  "aperti (zone aperte)": "open (open zones)",
+  "terminale con la zona aperta": "terminal with its zone open",
+  "terminali con la zona aperta": "terminals with their zone open",
   "Tutti i terminali a riposo": "All terminals at rest",
   "Card non disponibile": "Card not available",
   "Ultimi eventi": "Latest events",
@@ -2003,7 +2003,7 @@ class InimAlarmPanel extends HTMLElement {
         ? `<h3><ha-icon icon="mdi:alert-outline"></ha-icon>${t("Terminali sabotati")} <span class="n">${bad.length}</span></h3>
            <div class="chips">${bad.map((t) => `<button class="chip red" data-more="${esc(t.resistance)}"><ha-icon icon="mdi:alert-circle"></ha-icon>${esc(this._name(t.resistance).replace(/^Terminali\s+/, ""))} · ${esc(this._s(t.resistance).attributes.stato)}</button>`).join("")}</div>`
         : `<ha-icon icon="mdi:check-circle"></ha-icon><div class="okt"><b>${t("Nessun sabotaggio sui terminali")}</b>${open
-            ? `<span>${open} ${t(open === 1 ? "aperto (zona aperta)" : "aperti (zone aperte)")}</span>` : ""}</div>`}</div>`;
+            ? `<span>${open} ${t(open === 1 ? "terminale con la zona aperta" : "terminali con la zona aperta")}</span>` : ""}</div>`}</div>`;
     }
     const slots = items.map((it) => {
       const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
