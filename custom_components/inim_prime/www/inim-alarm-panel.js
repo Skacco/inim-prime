@@ -436,7 +436,7 @@ function nudge(hint, btn) {
     { duration: 500, iterations: 2 });
 }
 
-function holdButton(el, run, tapped, ms = 1200) {
+function holdButton(el, run, tapped, ms = 700) {
   let timer = null;
   const stop = () => { clearTimeout(timer); timer = null; el.classList.remove("holding"); };
   el.addEventListener("contextmenu", (e) => e.preventDefault());
@@ -2159,7 +2159,7 @@ class InimAlarmPanel extends HTMLElement {
     }));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
       if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
-    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 1200));
+    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 700));
     root.querySelectorAll("[data-holdset]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._toggleHold(el.dataset.holdset);
@@ -2499,7 +2499,7 @@ const STYLE = `
   .act { position: relative; overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .act > * { position: relative; z-index: 1; }
   .act::after { content: ""; position: absolute; inset: 0; background: var(--b); opacity: .45; transform: scaleY(0); transform-origin: bottom; }
-  .act.holding::after { animation: fillup 1.2s linear forwards; }
+  .act.holding::after { animation: fillup .7s linear forwards; }
   .act.on::after { display: none; }
   @keyframes fillup { to { transform: scaleY(1); } }
   .sound { background: transparent; border: none; color: inherit; padding: 8px; border-radius: 50%; display: grid; place-items: center; }
@@ -2577,7 +2577,7 @@ const STYLE = `
   .otile.hold { overflow: hidden; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; touch-action: manipulation; }
   .otile.hold > :not(.mv) { position: relative; z-index: 1; }
   .otile.hold::after { content: ""; position: absolute; inset: 0; background: var(--inim-partial); opacity: .35; transform: scaleX(0); transform-origin: left; }
-  .otile.hold.holding::after { animation: fillx 1.2s linear forwards; }
+  .otile.hold.holding::after { animation: fillx .7s linear forwards; }
   @keyframes fillx { to { transform: scaleX(1); } }
   .otile .hicon { --mdc-icon-size: 15px !important; margin: 0 !important; opacity: .55; flex: none; }
   /* the plan fits the screen: as wide as it can, never taller than the window */
@@ -3200,7 +3200,7 @@ class InimOutputCard extends HTMLElement {
       .nm { font-weight: 500; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--primary-text-color); }
       .sb { font-size: 12px; color: var(--secondary-text-color); }
       button::after { content: ""; position: absolute; inset: 0; background: var(--state-switch-on-color, #ffb300); opacity: .3; transform: scaleX(0); transform-origin: left; }
-      button.holding::after { animation: fillx 1.2s linear forwards; }
+      button.holding::after { animation: fillx .7s linear forwards; }
       @keyframes fillx { to { transform: scaleX(1); } }
       .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; display: inline-block;
         animation: sp .8s linear infinite; vertical-align: -2px; margin-right: 4px; }
@@ -3226,7 +3226,7 @@ class InimOutputCard extends HTMLElement {
       .cp:active .shp, .cp.holding .shp { background: var(--primary-color) !important; box-shadow: none !important; }
       .cp:active .ic, .cp.holding .ic { color: #fff !important; }
       .cp.holding .shp { background: conic-gradient(var(--primary-color) calc(var(--hp) * 1%), color-mix(in srgb, var(--primary-color) 35%, transparent) 0) !important;
-        animation: hp 1.2s linear forwards; }
+        animation: hp .7s linear forwards; }
       @keyframes hp { from { --hp: 0; } to { --hp: 100; } }
       /* white = white circle, coloured icon (grey when off) */
       .is-white .cp .shp, .is-white .cp.on .shp { background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); }
@@ -3252,7 +3252,7 @@ class InimOutputCard extends HTMLElement {
     </button></ha-card>`;
     const btn = this.shadowRoot.querySelector("button");
     const run = () => this._toggle();
-    if (hold) holdButton(btn, run, () => this._hint(), 1200);
+    if (hold) holdButton(btn, run, () => this._hint(), 700);
     else {
       // a tap switches it; a long press opens the details (like hold_action: more-info)
       let timer = null, long = false;
