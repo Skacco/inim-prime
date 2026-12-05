@@ -1046,7 +1046,6 @@ class InimAlarmPanel extends HTMLElement {
         <div class="dlg-head"><span>${t("Allarme")}</span>
           <button class="dlg-x" data-dlgclose title="${t("Chiudi")}"><ha-icon icon="mdi:close"></ha-icon></button></div>
         ${fv ? flBody : this._pending ? keypad : `
-          <div class="dlg-sub"><ha-icon icon="mdi:gesture-tap-hold"></ha-icon>${t("Tieni premuto una modalità per inserire")}</div>
           <div class="dlg-acts">${actions.map((a) => `
           <button class="act" style="--b:${a.color}" data-service="${a.service}">
             <ha-icon icon="${a.icon}"></ha-icon><span>${t(a.label)}</span></button>`).join("")}</div>`}
@@ -2139,27 +2138,15 @@ class InimAlarmPanel extends HTMLElement {
       this._hass.callService("button", "press", { entity_id: el.dataset.press });
     }));
     // arm/disarm: hold for 1.2 s (a filling bar), so a stray tap on a wall tablet does nothing
-    root.querySelectorAll("button.act[data-service]").forEach((el) => holdButton(el, () => this._action(el.dataset.service), () => {
-      const sub = el.closest("dialog")?.querySelector(".dlg-sub");
-      if (sub) {
-        nudge(sub, el);
-        return;
-      }
-      // on the page: the button itself says it, no toast at the bottom
-      const sp = el.querySelector("span");
-      if (sp && sp.offsetParent !== null) {
-        if (el._lbl == null) {
-          el._lbl = sp.textContent; sp.textContent = t("Tieni premuto");
-          setTimeout(() => { sp.textContent = el._lbl; el._lbl = null; }, 1600);
-        }
-        nudge(null, el);
-        return;
-      }
-      this._toast(t("Tieni premuto per confermare"));
+    // alarm modes: a tap is enough (the popup is already a second step, and on the tablet
+    // nobody presses them by mistake)
+    root.querySelectorAll("button.act[data-service]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._action(el.dataset.service);
     }));
     root.querySelectorAll("[data-holdtoggle]").forEach((el) => holdButton(el, () => {
       if (!this._reorder) this._send(el.dataset.holdtoggle, el.dataset.what || "", "homeassistant", "toggle", true);
-    }, () => { if (!this._reorder) this._toast(t("Tieni premuto per confermare")); }, 700));
+    }, () => { if (!this._reorder) { nudge(null, el); this._toast(t("Tieni premuto per confermare")); } }, 700));
     root.querySelectorAll("[data-holdset]").forEach((el) => el.addEventListener("click", (e) => {
       e.stopPropagation();
       this._toggleHold(el.dataset.holdset);
