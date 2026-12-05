@@ -573,7 +573,7 @@ class InimAlarmPanel extends HTMLElement {
     this._onPop = () => this._tabFromUrl(false);
     window.addEventListener("location-changed", this._onLocation);
     window.addEventListener("popstate", this._onPop);
-    this._camTimer = setInterval(() => this._camRefresh(), 5000);
+    this._camTimer = setInterval(() => this._camRefresh(), 3000);
     this._onResize = () => this._fitLog();
     window.addEventListener("resize", this._onResize);
     this._tick = setInterval(() => { this._sig = ""; this._maybeRender(); }, 60000);
@@ -1735,10 +1735,16 @@ class InimAlarmPanel extends HTMLElement {
     }
   }
 
+  // a camera snapshot: a redraw reuses the last picture (from the browser cache, instant),
+  // a spinner shows until the first one arrives, then _camRefresh swaps in new ones
+  _camUrl(pic) { return `${pic}${pic.includes("?") ? "&" : "?"}width=800&t=${Date.now()}`; }
   _camImg(id, cls = "") {
     const pic = this._s(id)?.attributes.entity_picture;
-    return pic ? `<img class="camimg ${cls}" data-cam="${esc(id)}" loading="lazy" decoding="async" src="${esc(pic)}${pic.includes("?") ? "&" : "?"}t=${Math.floor(Date.now() / 60000)}" alt="">`
-      : `<div class="camimg none ${cls}"><ha-icon icon="mdi:cctv-off"></ha-icon></div>`;
+    if (!pic) return `<div class="camimg none ${cls}"><ha-icon icon="mdi:cctv-off"></ha-icon></div>`;
+    this._camSrc = this._camSrc || {};
+    let c = this._camSrc[id];
+    if (!c || c.pic !== pic) c = this._camSrc[id] = { pic, src: this._camUrl(pic), ok: false };   // new access token: new URL
+    return `<div class="camwrap"><img class="camimg ${cls} ${c.ok ? "ok" : ""}" data-cam="${esc(id)}" decoding="async" src="${esc(c.src)}" alt=""><span class="camspin"></span></div>`;
   }
 
   _camTile(p, id, edit, mv = () => "") {
@@ -1929,20 +1935,46 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   // refresh the camera snapshots without redrawing the page: only the ones on screen,
-  // only while the page is visible, at most 4 at a time (many cameras don't slow HA down)
+  // only while the page is visible. New snapshots for the cameras on screen, all together: each one is loaded aside and
+  // swapped in when ready (no blank frame); a camera still loading is not asked again
   _camRefresh() {
-    if (document.hidden) return;
+    if (document.hidden || !this.shadowRoot) return;
     const h = window.innerHeight, w = window.innerWidth;
-    const visible = [...this.shadowRoot.querySelectorAll("img[data-cam]")].filter((img) => {
+    this._camBusy = this._camBusy || new Set();
+    const ids = new Set([...this.shadowRoot.querySelectorAll("img[data-cam]")].filter((img) => {
       const r = img.getBoundingClientRect();
-      return r.bottom > 0 && r.top < h && r.right > 0 && r.left < w && img.complete;
+      return r.bottom > 0 && r.top < h && r.right > 0 && r.left < w && img.complete;   // not while the first one loads
+    }).map((img) => img.dataset.cam));
+    ids.forEach((id) => {
+      const pic = this._s(id)?.attributes.entity_picture;
+      if (!pic || this._camBusy.has(id)) return;
+      this._camBusy.add(id);
+      const url = this._camUrl(pic);
+      const pre = new Image();
+      pre.onload = () => {
+        this._camBusy.delete(id);
+        this._camSrc = this._camSrc || {};
+        this._camSrc[id] = { pic, src: url, ok: true };
+        this.shadowRoot.querySelectorAll(`img[data-cam="${CSS.escape(id)}"]`).forEach((img) => { img.src = url; img.classList.add("ok"); });
+      };
+      pre.onerror = () => this._camBusy.delete(id);
+      pre.src = url;
     });
-    this._camTurn = (this._camTurn || 0) % Math.max(1, visible.length);
-    const batch = visible.length <= 4 ? visible : visible.slice(this._camTurn, this._camTurn + 4);
-    this._camTurn += 4;
-    batch.forEach((img) => {
-      const pic = this._s(img.dataset.cam)?.attributes.entity_picture;
-      if (pic) img.src = `${pic}${pic.includes("?") ? "&" : "?"}t=${Date.now()}`;
+  }
+
+  // first picture of each camera: hide its spinner when it arrives
+  _camWire(root) {
+    root.querySelectorAll("img[data-cam]").forEach((img) => {
+      const done = () => {
+        img.classList.add("ok");
+        const c = this._camSrc?.[img.dataset.cam];
+        if (c && img.src.endsWith(c.src.slice(-20))) c.ok = true;
+      };
+      if (img.complete && img.naturalWidth) done();
+      else {
+        img.addEventListener("load", done, { once: true });
+        img.addEventListener("error", () => img.classList.add("err"), { once: true });
+      }
     });
   }
 
@@ -2056,6 +2088,7 @@ class InimAlarmPanel extends HTMLElement {
 
   _wire() {
     const root = this.shadowRoot;
+    this._camWire(root);
     // the tab bar keeps its scroll position across redraws (on a phone it scrolls sideways)
     const bar = root.querySelector(".tabs");
     if (bar) {
@@ -2691,6 +2724,12 @@ const STYLE = `
   .camtile .star, .camtile .mv { z-index: 2; background: rgba(0,0,0,.35); border-radius: 50%; color: #fff; }
   .camtile .mv { border-radius: 8px; padding: 2px; }
   .camimg { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: #000; }
+  .camwrap { position: relative; background: #000; }
+  .camimg.err { opacity: 0; }
+  .camspin { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; }
+  .camspin::after { content: ""; width: 26px; height: 26px; border-radius: 50%; border: 3px solid rgba(255,255,255,.2);
+    border-top-color: rgba(255,255,255,.85); animation: spin .9s linear infinite; }
+  .camimg.ok + .camspin, .camimg.err + .camspin { display: none; }
   .camimg.none { display: grid; place-items: center; color: var(--secondary-text-color); background: var(--inim-hover); }
   .camname { position: absolute; left: 0; right: 0; bottom: 0; padding: 6px 10px; font-size: 13px; color: #fff;
     background: linear-gradient(transparent, rgba(0,0,0,.6)); }
