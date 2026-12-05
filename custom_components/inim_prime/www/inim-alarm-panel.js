@@ -1100,7 +1100,7 @@ class InimAlarmPanel extends HTMLElement {
                 <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">${t("Tutti")}</button>
                 <button class="evbtn ${this._evFilter === "alarm" ? "sel" : ""}" data-evf="alarm">${t("Allarmi")}</button>
               </span><span class="evfold" data-fold="events" title="${t(this._eventsHidden ? "Mostra" : "Nascondi")}"><ha-icon icon="${this._eventsHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></span></h3>
-            ${this._eventsHidden ? "" : `<div class="events">${events.map((e) => {
+            ${this._eventsHidden ? "" : `<div class="events" style="${this._narrow && this._evMinH ? `box-sizing:border-box;min-height:${this._evMinH}px` : ""}">${events.map((e) => {
               const k = eventKind(e.type);
               return `
               <div class="ev ${k.important ? "imp" : ""}" style="--k:${k.color}"><ha-icon icon="${k.icon}"></ha-icon>
@@ -2187,6 +2187,10 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector(".ov-disarm")?.addEventListener("click", () => this._action("alarm_disarm"));
     root.querySelector("[data-ovhide]")?.addEventListener("click", () => { this._overlayHidden = true; this._sig = ""; this._maybeRender(); });
     root.querySelectorAll("[data-evf]").forEach((el) => el.addEventListener("click", () => {
+      // keep the list as tall as it was: switching filter doesn't move the page
+      // (mobile; on a wide screen the list fills the side column anyway)
+      const box = root.querySelector(".events:not(.camlist)");
+      if (box && this._narrow) this._evMinH = Math.max(this._evMinH || 0, box.offsetHeight);
       this._evFilter = el.dataset.evf; this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("button.filter").forEach((el) => el.addEventListener("click", () => {
