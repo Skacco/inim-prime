@@ -452,3 +452,51 @@ class PanelBatteryResistanceSensor(_PanelBatterySensor):
     _attr_icon = "mdi:battery-heart-variant"
     _attr_native_unit_of_measurement = "mΩ"
     _field = "battery_resistance"
+
+
+# Power supply values (Prime/STUDIO's Power page), besides the battery ones above:
+# {value: (name, unit, device class)}
+_V, _A, _T = SensorDeviceClass.VOLTAGE, SensorDeviceClass.CURRENT, SensorDeviceClass.TEMPERATURE
+PANEL_POWER_INFO: dict[str, tuple[str, str, SensorDeviceClass]] = {
+    "charger_temperature": ("Temperatura caricabatterie", "°C", _T),
+    "diode_temperature": ("Temperatura diodo", "°C", _T),
+    "battery_current_out": ("Corrente erogata dalla batteria", "mA", _A),
+    "battery_charge_current": ("Corrente di carica batteria", "mA", _A),
+    "output_voltage": ("Tensione di uscita", "V", _V),
+    "output_current": ("Corrente di uscita", "mA", _A),
+    "switching_voltage": ("Tensione uscita switching", "V", _V),
+    "aux1_voltage": ("Tensione AUX1", "V", _V),
+    "aux1_current": ("Corrente AUX1", "mA", _A),
+    "aux2_voltage": ("Tensione AUX2", "V", _V),
+    "aux2_current": ("Corrente AUX2", "mA", _A),
+    "aux3_voltage": ("Tensione AUX3", "V", _V),
+    "aux3_current": ("Corrente AUX3", "mA", _A),
+    "bus_voltage": ("Tensione bus", "V", _V),
+    "bus_current": ("Corrente bus", "mA", _A),
+}
+
+
+class PanelPowerSensor(
+    CoordinatorEntity[InimPrimeSystemFaultsUpdateCoordinator],
+    SensorEntity,
+):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+
+    def __init__(self, coordinator: InimPrimeSystemFaultsUpdateCoordinator, key: str):
+        super().__init__(coordinator)
+        self._key = key
+        name, unit, device_class = PANEL_POWER_INFO[key]
+        self._attr_name = name
+        self._attr_native_unit_of_measurement = unit
+        self._attr_device_class = device_class
+        if unit == "V":
+            self._attr_suggested_display_precision = 1
+        self._attr_unique_id = f"{self.coordinator.serial_number}_panel_power_{key}"
+        self._attr_device_info = create_panel_device_info(self.coordinator.serial_number)
+
+    @property
+    def native_value(self):
+        system_faults = self.coordinator.gateway.system_faults
+        power = system_faults.power if system_faults else None
+        return power.get(self._key) if power else None

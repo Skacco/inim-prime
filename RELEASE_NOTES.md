@@ -1,4 +1,8 @@
-## Novità 1.5.5
+## Novità 1.5.6
+
+- **Alimentatore**: temperature, tensioni e correnti della pagina Power di Prime/STUDIO (uscite, AUX, bus, carica e scarica della batteria), lette ogni 5 minuti.
+
+### Novità della 1.5.5
 
 - **Centrale**: nuovi sensori per sabotaggi, ponticello di servizio, programmazione e batteria (tensione, temperatura, resistenza).
 - Azione di debug **Leggi stato**.

@@ -199,6 +199,9 @@ _sleep = asyncio.sleep
 
 _LOGGER = logging.getLogger(__name__)
 
+# power supply values: read every 5 minutes (they change slowly)
+POWER_VALUES_INTERVAL = 300
+
 
 def _partial_response_bytes(err: BaseException) -> int:
     """Bytes of the panel's answer that had arrived when the connection was
@@ -309,6 +312,8 @@ class NativeAdapter:
         "_scenarios",
         "_system_faults",
         "_power_supported",
+        "_power_values",
+        "_power_at",
         "_event_types",
         "_commanded_scenario",
         "_commanded_mask",
@@ -360,6 +365,9 @@ class NativeAdapter:
         self._system_faults: UnifiedSystemFaults | None = None
         # None until the first try: panels without the power supply page don't answer
         self._power_supported: bool | None = None
+        # read every 5 minutes: they change slowly
+        self._power_values: dict | None = None
+        self._power_at: float = 0.0
         self._event_types: list | None = None
         self._commanded_scenario: int | None = None
         self._commanded_mask: frozenset[int] | None = None
@@ -921,13 +929,13 @@ class NativeAdapter:
                 _SYSTEM_FAULT_MAP[fault] for fault in PrimelanSystemFault
                 if bits >> fault.value & 1 and fault in _SYSTEM_FAULT_MAP
             )
-            temperature = resistance = None
-            if self._power_supported is not False:
+            if self._power_supported is not False and time.monotonic() - self._power_at >= POWER_VALUES_INTERVAL:
                 try:
                     power = await self._command(
                         extras.command_payload(extras.POWER_VALUES_OPERATION), extras.POWER_VALUES_LENGTH,
                     )
-                    temperature, resistance = extras.parse_power_values(power)
+                    self._power_values = extras.parse_power_values(power)
+                    self._power_at = time.monotonic()
                     self._power_supported = True
                 except Exception as err:  # noqa: BLE001 - optional page
                     if self._power_supported is None:
@@ -935,9 +943,12 @@ class NativeAdapter:
                         self._power_supported = False
                     else:
                         raise
+            power = self._power_values or {}
             self._system_faults = UnifiedSystemFaults(
                 supply_voltage = voltage, faults = faults, battery_voltage = battery_voltage, flags = flags,
-                battery_temperature = temperature, battery_resistance = resistance,
+                battery_temperature = power.get("battery_temperature"),
+                battery_resistance = power.get("battery_resistance"),
+                power = self._power_values,
             )
             return self._system_faults
         return await self._call_with_reconnect(_do, kind = "system_faults")
