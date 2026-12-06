@@ -231,6 +231,10 @@ const EN = {
   "Caricabatterie": "Charger",
   "Diodo": "Diode",
   "Ancora pochi dati": "Not enough data yet",
+  "Nessun problema": "No problems",
+  "problema": "problem",
+  "problemi": "problems",
+  "controlli": "checks",
   "Inserito": "Armed",
   "Inserimento in corso…": "Arming…",
   "Esclusione zone…": "Excluding zones…",
@@ -2126,7 +2130,16 @@ class InimAlarmPanel extends HTMLElement {
     const power = ["output_voltage", "switching_voltage", "charger_temperature"].some((k) => vals[k]);
     return `
       <h2>${t("Stato")}</h2>
-      <div class="sgrid">${[...flagItems, ...faultItems].join("")}</div>
+      ${(() => {
+        const all = [...Object.values(flags), ...(p.faults || [])], bad = all.filter(on).length, open = this._sysAll;
+        const items = [...flagItems, ...faultItems].filter((h, i) => open || on(all[i]));
+        return `<div class="ssum ${bad ? "bad" : ""}" data-sysall>
+          <ha-icon icon="${bad ? "mdi:alert-circle" : "mdi:shield-check"}"></ha-icon>
+          <b>${bad ? `${bad} ${t(bad === 1 ? "problema" : "problemi")}` : t("Nessun problema")}</b>
+          <span class="muted">${all.length} ${t("controlli")}</span>
+          <ha-icon icon="${open ? "mdi:chevron-up" : "mdi:chevron-down"}" style="color:var(--secondary-text-color)"></ha-icon></div>
+          ${items.length ? `<div class="sgrid">${items.join("")}</div>` : ""}`;
+      })()}
       ${vals.battery_voltage ? `
       <h2>${t("Batteria")}</h2>
       <div class="card sbat">
@@ -2275,6 +2288,7 @@ class InimAlarmPanel extends HTMLElement {
       e.stopPropagation();
       InimCoverDialog.open(this._hass, el.dataset.cover || el.dataset.more);
     }));
+    root.querySelector("[data-sysall]")?.addEventListener("click", () => { this._sysAll = !this._sysAll; this._sig = ""; this._maybeRender(); });
     root.querySelectorAll("[data-more]").forEach((el) => el.addEventListener("click", (e) => {
       if (e.target.closest("[data-press]") || el.closest(".srow")) return;
       const id = el.dataset.more;
@@ -3116,6 +3130,20 @@ const STYLE = `
   .prow { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--divider-color); cursor: pointer; }
   .prow.phead { border-top: none; cursor: default; font-size: 12px; color: var(--secondary-text-color); padding-top: 0; }
   .prow .sv { font-size: 17px; }
+  @media (max-width: 600px) {
+    .sgrid { grid-template-columns: 1fr 1fr; gap: 6px; }
+    .sflag { padding: 8px 10px; gap: 8px; font-size: 13px; align-items: center; min-height: 40px; }
+    .sflag ha-icon { --mdc-icon-size: 18px; }
+    .sflag span { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.25; }
+  }
+  .ssum { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-radius: 12px; cursor: pointer;
+    background: color-mix(in srgb, var(--inim-ok) 12%, var(--inim-card)); border: 1px solid color-mix(in srgb, var(--inim-ok) 40%, transparent); }
+  .ssum ha-icon { color: var(--inim-ok); --mdc-icon-size: 22px; }
+  .ssum b { font-weight: 500; flex: 1; }
+  .ssum .muted { font-size: 13px; }
+  .ssum.bad { background: color-mix(in srgb, var(--inim-alarm) 10%, var(--inim-card)); border-color: color-mix(in srgb, var(--inim-alarm) 40%, transparent); }
+  .ssum.bad ha-icon { color: var(--inim-alarm); }
+  .ssum + .sgrid { margin-top: 8px; }
   .ttile { position: relative; padding: 14px; border-radius: 12px; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
   .tname { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tval { font-size: 32px; font-weight: 300; margin-top: 4px; }
