@@ -31,6 +31,7 @@ SERVICE_WATCH_TERMINALS = "debug_watch_terminals"
 SERVICE_READ_MEMORY = "debug_read_memory"
 SERVICE_MEMORY_DIFF = "debug_memory_diff"
 SERVICE_FIND_BYTES = "debug_find_bytes"
+SERVICE_READ_STATUS = "debug_read_status"
 SERVICE_PRIMELAN_OUTPUTS = "debug_primelan_outputs"
 _SNAPSHOTS: dict[tuple[int, int], bytes] = {}
 
@@ -66,6 +67,13 @@ FIND_BYTES_SCHEMA = vol.Schema({
     vol.Required("length"): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 0x800000)),
     vol.Required("pattern"): cv.string,
     vol.Optional("max_matches", default = 20): vol.All(vol.Coerce(int), vol.Range(min = 1, max = 200)),
+})
+# Read-only status requests (the same ones Prime/STUDIO polls while monitoring),
+# with the length of their answer: the system status and the power supply values.
+# Only these two: no other operation can be sent from here.
+_STATUS_REQUESTS = {"system": (0x0D, 58), "power": (0x31, 52)}
+READ_STATUS_SCHEMA = vol.Schema({
+    vol.Optional("what", default = "system"): vol.In(list(_STATUS_REQUESTS)),
 })
 _FIND_CHUNK = 1024
 _FIND_CONTEXT = 24
@@ -136,6 +144,23 @@ async def _read_memory(hass: HomeAssistant, call: ServiceCall) -> ServiceRespons
     async with client._lock:
         data = await client._protocol.read_memory(call.data["address"], call.data["length"])
     return {"hex": data.hex(" "), "ascii": data.decode("latin-1").replace("\x00", ".")}
+
+
+async def _read_status(hass: HomeAssistant, call: ServiceCall) -> ServiceResponse:
+    """The raw answer of a read-only status request, to map its bytes."""
+    from inim.prime.native.const import FrameOperation
+    client = _native_client(hass)
+    operation, length = _STATUS_REQUESTS[call.data["what"]]
+    async with client._lock:
+        data = await client._protocol.exchange_payload(
+            payload = operation.to_bytes(4, "little") + b"\x00",
+            operation = FrameOperation.COMMAND,
+            response_payload_length = length,
+        )
+    return {
+        "hex": data.hex(" "),
+        "words": [int.from_bytes(data[i:i + 2], "little") for i in range(0, len(data) - 1, 2)],
+    }
 
 
 async def _read_block(client, address: int, length: int) -> bytes:
@@ -265,6 +290,7 @@ def async_register(hass: HomeAssistant) -> None:
         (SERVICE_READ_MEMORY, _read_memory, READ_MEMORY_SCHEMA),
         (SERVICE_MEMORY_DIFF, _memory_diff, MEMORY_DIFF_SCHEMA),
         (SERVICE_FIND_BYTES, _find_bytes, FIND_BYTES_SCHEMA),
+        (SERVICE_READ_STATUS, _read_status, READ_STATUS_SCHEMA),
         (SERVICE_PRIMELAN_OUTPUTS, _primelan_outputs, vol.Schema({})),
     ):
         async def _handler(call: ServiceCall, _h = handler) -> ServiceResponse:

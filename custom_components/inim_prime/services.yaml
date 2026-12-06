@@ -71,3 +71,9 @@ debug_memory_diff:
     max_changes:
       selector:
         number: {min: 1, max: 2000, mode: box}
+debug_read_status:
+  fields:
+    what:
+      selector:
+        select:
+          options: ["system", "power"]
