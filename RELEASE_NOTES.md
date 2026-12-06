@@ -1,4 +1,8 @@
-## Novità 1.5.3
+## Novità 1.5.4
+
+- **Radio**: batteria e segnale dei dispositivi BS200 anche quando il ricevitore non è il primo. Riconosciuti MC100 e UT100S.
+
+### Novità della 1.5.3
 
 - **Termostati e radio**: niente più errori se la centrale chiude la connessione per pochi secondi.
 
