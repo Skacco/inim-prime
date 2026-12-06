@@ -213,6 +213,24 @@ const EN = {
   "Tocca una barra per vedere orari e chi.": "Tap a bar to see times and who.",
   "Inserimento non riuscito: zone aperte": "Arming failed: open zones",
   "Escludi e riprova": "Exclude and retry",
+  "Centrale": "Panel",
+  "Stato": "Status",
+  "Batteria": "Battery",
+  "Alimentatore": "Power supply",
+  "Su batteria": "On battery",
+  "In carica": "Charging",
+  "A riposo": "Idle",
+  "Tensione": "Voltage",
+  "Erogata": "Draw",
+  "Carica": "Charge",
+  "Temperatura": "Temperature",
+  "Resistenza interna": "Internal resistance",
+  "Uscita": "Output",
+  "Corrente": "Current",
+  "Switching": "Switching",
+  "Caricabatterie": "Charger",
+  "Diodo": "Diode",
+  "Ancora pochi dati": "Not enough data yet",
   "Inserito": "Armed",
   "Inserimento in corso…": "Arming…",
   "Esclusione zone…": "Excluding zones…",
@@ -719,6 +737,9 @@ class InimAlarmPanel extends HTMLElement {
     if (this._tab === "clima" || this._tab === "allarme") (p.thermostats || []).forEach((t) => ids.push(t.entity));
     (p.terminals || []).forEach((t) => ids.push(t.resistance));
     (p.radio || []).forEach((r) => ids.push(r.field, r.battery));
+    const sys = p.system || {};
+    ids.push(...Object.values(sys.flags || {}));
+    if (this._tab === "centrale") ids.push(...Object.values(sys.values || {}));
     return ids.filter(Boolean);
   }
 
@@ -804,7 +825,7 @@ class InimAlarmPanel extends HTMLElement {
     if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
       const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p), notifiche: () => this._notifyTab(p),
-        radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali") }[this._tab]();
+        radio: () => this._cardsTab(p, "radio"), terminali: () => this._cardsTab(p, "terminali"), centrale: () => this._systemTab(p) }[this._tab]();
       root.innerHTML = `${css}${head}<div class="content ${this._narrow ? "narrow" : ""}">${this._pageTitle(p)}${body}</div>${this._overlay(p)}${this._saver(p)}`;
       this._fitLog();
       this._placeCards();
@@ -1272,6 +1293,12 @@ class InimAlarmPanel extends HTMLElement {
     if (this._allCameras().length) tabs.push({ id: "camere", label: "Telecamere", icon: "mdi:cctv" });
     if ((p.radio || []).length) tabs.push({ id: "radio", label: "Radio", icon: "mdi:access-point", badge: radioBadge, badgeCls: "orange" });
     if ((p.terminals || []).length) tabs.push({ id: "terminali", label: "Terminali", icon: "mdi:sine-wave", badge: termBadge });
+    // the panel itself (native): tampers, jumper, programming, faults, battery, power supply
+    const flags = Object.values(p.system?.flags || {});
+    if (flags.length) {
+      const sysBadge = [...flags, ...(p.faults || [])].filter(on).length;
+      tabs.push({ id: "centrale", label: "Centrale", icon: "mdi:server", badge: sysBadge });
+    }
     // settings: everyone (the sound of this device); notifications and tabs only for admins
     tabs.push({ id: "notifiche", label: "Impostazioni", icon: "mdi:cog-outline" });
     if (all) return tabs;
@@ -2013,6 +2040,120 @@ class InimAlarmPanel extends HTMLElement {
     d += " H100";
     return `<div class="spark"><svg viewBox="0 0 100 30" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>
       <span>${Math.min(...vals).toFixed(1)}° – ${Math.max(...vals).toFixed(1)}° · 24 h</span></div>`;
+  }
+
+  // a name without the device's name in front ("Centrale Inim Antiapertura centrale" -> "Antiapertura centrale")
+  _short(id) {
+    const name = this._name(id);
+    const dev = this._hass.devices?.[this._hass.entities?.[id]?.device_id];
+    const prefix = (dev?.name_by_user || dev?.name || "").trim();
+    return prefix && name.startsWith(prefix + " ") ? name.slice(prefix.length + 1) : name;
+  }
+
+  // last 7 days of the battery's voltage and internal resistance (fetched at most every 10 min)
+  _loadSysHist(ids) {
+    if (!ids.length || this._sysHistLoading || Date.now() - (this._sysHistAt || 0) < 600000) return;
+    this._sysHistLoading = true;
+    this._hass.connection.sendMessagePromise({
+      type: "history/history_during_period", start_time: new Date(Date.now() - 7 * 86400000).toISOString(),
+      entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false,
+    }).then((res) => {
+      this._sysHist = {};
+      for (const [id, rows] of Object.entries(res || {})) {
+        this._sysHist[id] = rows.map((r) => [(r.lu || r.lc || 0) * 1000, parseFloat(r.s)]).filter((r) => !Number.isNaN(r[1]));
+      }
+      this._sysHistAt = Date.now();
+      this._sig = ""; this._maybeRender();
+    }).catch(() => { this._sysHistAt = Date.now(); }).finally(() => { this._sysHistLoading = false; });
+  }
+
+  // a 7-day step chart with its min and max
+  _sysChart(id, label, unit, digits) {
+    if (!id) return "";
+    const pts = (this._sysHist || {})[id] || [];
+    const cur = parseFloat(this._s(id)?.state);
+    const all = Number.isNaN(cur) ? pts : [...pts, [Date.now(), cur]];
+    const head = `<div class="schead"><span>${esc(t(label))}</span><span class="muted">${t("Ultimi 7 giorni")}</span></div>`;
+    if (all.length < 2) return `<div class="schart" data-more="${esc(id)}">${head}<div class="muted">${t(this._sysHist ? "Ancora pochi dati" : "Caricamento…")}</div></div>`;
+    const span = 7 * 86400000, t0 = Date.now() - span, vals = all.map((r) => r[1]);
+    let lo = Math.min(...vals), hi = Math.max(...vals);
+    const pad = Math.max((hi - lo) * 0.15, unit === "V" ? 0.1 : 2);
+    lo -= pad; hi += pad;
+    let d = "";
+    all.forEach(([ts, v], i) => {
+      const x = Math.max(0, (ts - t0) / span * 100).toFixed(2), y = (58 - ((v - lo) / (hi - lo)) * 56).toFixed(2);
+      d += i ? ` H${x} V${y}` : `M${x} ${y}`;
+    });
+    d += " H100";
+    const f = (v) => v.toFixed(digits).replace(".", ",");
+    const days = [6, 5, 4, 3, 2, 1, 0].map((n) => `<span>${new Date(Date.now() - n * 86400000).toLocaleDateString(LOCALE(), { weekday: "narrow" })}</span>`).join("");
+    return `<div class="schart" data-more="${esc(id)}">${head}
+      <svg viewBox="0 0 100 60" preserveAspectRatio="none"><path d="${d}" vector-effect="non-scaling-stroke"/></svg>
+      <div class="sdays">${days}</div>
+      <div class="muted">${t("min")} ${f(Math.min(...vals))} ${unit} · ${t("max")} ${f(Math.max(...vals))} ${unit}</div></div>`;
+  }
+
+  _systemTab(p) {
+    const sys = p.system || {};
+    const flags = sys.flags || {}, vals = sys.values || {};
+    const on = (id) => this._s(id)?.state === "on";
+    const num = (key) => { const v = parseFloat(this._s(vals[key])?.state); return Number.isNaN(v) ? null : v; };
+    const fmt = (key, unit, digits = 0) => {
+      const v = num(key);
+      return v === null ? "—" : `${v.toFixed(digits).replace(".", ",")}<span>${unit}</span>`;
+    };
+    // status: the panel's flags, then its faults (red when on)
+    const FLAG_ICONS = { panel_open: "mdi:package-variant", panel_dislodged: "mdi:wall", tamper_readers: "mdi:nfc-variant",
+      tamper_keypads: "mdi:dialpad", tamper_expansions: "mdi:expansion-card", service_jumper: "mdi:wrench", programming: "mdi:cog" };
+    const item = (id, icon) => {
+      const bad = on(id);
+      return `<div class="sflag ${bad ? "bad" : "ok"}" data-more="${esc(id)}">
+        <ha-icon icon="${bad ? "mdi:alert-circle" : icon}"></ha-icon><span>${esc(this._short(id))}</span></div>`;
+    };
+    const flagItems = Object.entries(flags).map(([k, id]) => item(id, FLAG_ICONS[k] || "mdi:check-circle-outline"));
+    const faultItems = (p.faults || []).map((id) => item(id, "mdi:check-circle-outline"));
+    // battery: charging, resting or running on battery
+    const out = num("battery_current_out"), chg = num("battery_charge_current");
+    const [bState, bIcon, bCls] = out > 0 ? ["Su batteria", "mdi:battery-arrow-down", "warn"]
+      : chg > 0 ? ["In carica", "mdi:battery-charging", "ok"] : ["A riposo", "mdi:battery", "ok"];
+    const current = out > 0 ? fmt("battery_current_out", "mA") : chg > 0 ? fmt("battery_charge_current", "mA") : `0<span>mA</span>`;
+    const tile = (label, key, unit, digits) => vals[key] ? `<div class="svalue" data-more="${esc(vals[key])}"><span class="sl">${t(label)}</span><span class="sv">${fmt(key, unit, digits)}</span></div>` : "";
+    this._loadSysHist([vals.battery_voltage, vals.battery_resistance].filter(Boolean));
+    const outputs = [["AUX1", "aux1"], ["AUX2", "aux2"], ["AUX3", "aux3"], ["Bus", "bus"]]
+      .filter(([, k]) => vals[`${k}_voltage`] || vals[`${k}_current`])
+      .map(([label, k]) => `<div class="prow" data-more="${esc(vals[`${k}_current`] || vals[`${k}_voltage`])}">
+        <span class="sl">${label}</span><span class="sv">${fmt(`${k}_voltage`, "V", 1)}</span><span class="sv">${fmt(`${k}_current`, "mA")}</span></div>`).join("");
+    const power = ["output_voltage", "switching_voltage", "charger_temperature"].some((k) => vals[k]);
+    return `
+      <h2>${t("Stato")}</h2>
+      <div class="sgrid">${[...flagItems, ...faultItems].join("")}</div>
+      ${vals.battery_voltage ? `
+      <h2>${t("Batteria")}</h2>
+      <div class="card sbat">
+        <div class="sbstate ${bCls}"><ha-icon icon="${bIcon}"></ha-icon>${t(bState)}</div>
+        <div class="svals">
+          ${tile("Tensione", "battery_voltage", "V", 1)}
+          <div class="svalue"><span class="sl">${t(out > 0 ? "Erogata" : "Carica")}</span><span class="sv">${current}</span></div>
+          ${tile("Temperatura", "battery_temperature", "°C")}
+          ${tile("Resistenza interna", "battery_resistance", "mΩ")}
+        </div>
+        <div class="scharts">
+          ${this._sysChart(vals.battery_voltage, "Tensione", "V", 1)}
+          ${this._sysChart(vals.battery_resistance, "Resistenza interna", "mΩ", 0)}
+        </div>
+      </div>` : ""}
+      ${power || outputs ? `
+      <h2>${t("Alimentatore")}</h2>
+      <div class="card spow">
+        <div class="svals">
+          ${tile("Uscita", "output_voltage", "V", 1)}
+          ${tile("Corrente", "output_current", "mA")}
+          ${tile("Switching", "switching_voltage", "V", 1)}
+          ${tile("Caricabatterie", "charger_temperature", "°C")}
+          ${tile("Diodo", "diode_temperature", "°C")}
+        </div>
+        ${outputs ? `<div class="prows"><div class="prow phead"><span></span><span>${t("Tensione")}</span><span>${t("Corrente")}</span></div>${outputs}</div>` : ""}
+      </div>` : ""}`;
   }
 
   _climateTab(p) {
@@ -2940,6 +3081,35 @@ const STYLE = `
   .round ha-icon { --mdc-icon-size: 20px; }
 
   .tgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 8px; }
+  /* Centrale tab */
+  .sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(165px, 1fr)); gap: 8px; }
+  .sflag { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 12px; cursor: pointer;
+    background: var(--inim-card); border: 1px solid var(--divider-color); font-size: 14px; }
+  .sflag ha-icon { --mdc-icon-size: 20px; flex: none; }
+  .sflag.ok ha-icon { color: var(--inim-ok); }
+  .sflag.bad { border-color: var(--inim-alarm); background: color-mix(in srgb, var(--inim-alarm) 12%, var(--inim-card)); }
+  .sflag.bad ha-icon { color: var(--inim-alarm); }
+  .sflag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sbstate { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px; font-size: 14px; font-weight: 500;
+    background: color-mix(in srgb, var(--inim-ok) 16%, transparent); color: var(--inim-ok); margin-bottom: 12px; }
+  .sbstate.warn { background: color-mix(in srgb, var(--inim-warn, #ff9800) 18%, transparent); color: var(--inim-warn, #ff9800); }
+  .sbstate ha-icon { --mdc-icon-size: 18px; }
+  .svals { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px 16px; }
+  .svalue { display: flex; flex-direction: column; cursor: pointer; }
+  .sl { font-size: 13px; color: var(--secondary-text-color); }
+  .sv { font-size: 22px; font-weight: 500; }
+  .sv span { font-size: 13px; font-weight: 400; color: var(--secondary-text-color); margin-left: 3px; }
+  .scharts { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px; margin-top: 16px; }
+  .schart { cursor: pointer; }
+  .schead { display: flex; justify-content: space-between; font-size: 13px; margin-bottom: 4px; }
+  .schart svg { width: 100%; height: 70px; display: block; overflow: visible; }
+  .schart path { fill: none; stroke: var(--primary-color); stroke-width: 2; }
+  .sdays { display: flex; justify-content: space-between; font-size: 11px; color: var(--secondary-text-color); margin: 2px 0 4px; }
+  .schart .muted { font-size: 12px; }
+  .prows { margin-top: 14px; }
+  .prow { display: grid; grid-template-columns: 1fr 1fr 1fr; align-items: baseline; padding: 6px 0; border-top: 1px solid var(--divider-color); cursor: pointer; }
+  .prow.phead { border-top: none; cursor: default; font-size: 12px; color: var(--secondary-text-color); padding-top: 0; }
+  .prow .sv { font-size: 17px; }
   .ttile { position: relative; padding: 14px; border-radius: 12px; cursor: pointer; background: var(--inim-card); border: 1px solid var(--divider-color); }
   .tname { font-size: 14px; color: var(--secondary-text-color); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .tval { font-size: 32px; font-weight: 300; margin-top: 4px; }

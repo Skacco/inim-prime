@@ -157,6 +157,8 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
     thermostats: dict[int, dict] = {}
     radio: dict[int, dict] = {}
     partitions: dict[int, dict] = {}
+    # the panel itself (native): {"flags": {flag: entity}, "values": {value: entity}}
+    system: dict[str, dict] = {"flags": {}, "values": {}}
     for entity in er.async_entries_for_config_entry(registry, entry.entry_id):
         if entity.disabled_by is not None or not entity.unique_id.startswith(prefix):
             continue
@@ -165,6 +167,12 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
             panel[_PANEL_ROLES[key]] = entity.entity_id
         elif key.startswith(_FAULT_PREFIX):
             faults.append(entity.entity_id)
+        elif key.startswith("panel_flag_"):
+            system["flags"][key.removeprefix("panel_flag_")] = entity.entity_id
+        elif key.startswith("panel_power_"):
+            system["values"][key.removeprefix("panel_power_")] = entity.entity_id
+        elif key in ("panel_battery_voltage", "panel_battery_temperature", "panel_battery_resistance"):
+            system["values"][key.removeprefix("panel_")] = entity.entity_id
         elif match := _ZONE.match(key):
             zone = zones.setdefault(int(match[1]), {"zone_id": int(match[1])})
             zone[{"triggered": "state", "esclusione": "bypass", "alarm_memory": "alarm_memory"}[match[2]]] = entity.entity_id
@@ -226,6 +234,7 @@ def entities_for_entry(hass: HomeAssistant, entry) -> dict:
         "shutters": [shutters[k] for k in sorted(shutters)],
         "thermostats": [thermostats[k] for k in sorted(thermostats)],
         "radio": [radio[k] for k in sorted(radio) if "field" in radio[k]],
+        "system": system,
     }
 
 
