@@ -2260,6 +2260,12 @@ class InimAlarmPanel extends HTMLElement {
       row.scrollLeft = this[key] || 0;
       row.addEventListener("scroll", () => { this[key] = row.scrollLeft; }, { passive: true });
     });
+    // so do the settings tables (notifications, visible tabs) when a box is ticked
+    this._ntScroll = this._ntScroll || {};
+    root.querySelectorAll(".ntable").forEach((tbl, i) => {
+      tbl.scrollLeft = this._ntScroll[i] || 0;
+      tbl.addEventListener("scroll", () => { this._ntScroll[i] = tbl.scrollLeft; }, { passive: true });
+    });
     const menu = root.querySelector("ha-menu-button");
     if (menu) { menu.hass = this._hass; menu.narrow = this._narrow; }
     root.querySelector("select.entry")?.addEventListener("change", (e) => {
