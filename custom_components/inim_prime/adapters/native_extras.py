@@ -68,6 +68,48 @@ def parse_system_status(response: bytes) -> tuple[int, float | None]:
     return faults, voltage
 
 
+# The same answer also carries the battery voltage (tenths of a volt, after the
+# supply voltage) and, in the bytes after the fault word, the panel's own flags:
+# {flag: (byte offset in the answer, bit)}.
+SYSTEM_BATTERY_VOLTAGE_OFFSET = 22
+SYSTEM_FLAG_BITS: dict[str, tuple[int, int]] = {
+    "panel_dislodged": (10, 0),
+    "panel_open": (10, 1),
+    "service_jumper": (10, 3),
+    "programming": (10, 4),
+    "tamper_readers": (14, 6),
+    "tamper_keypads": (14, 7),
+    "tamper_expansions": (15, 0),
+}
+
+
+def parse_system_extras(response: bytes) -> tuple[float | None, dict[str, bool] | None]:
+    """(battery voltage, panel flags) from the system status answer."""
+    raw = response[SYSTEM_BATTERY_VOLTAGE_OFFSET:SYSTEM_BATTERY_VOLTAGE_OFFSET + 2]
+    battery = int.from_bytes(raw, "little") / 10 if len(raw) == 2 else None
+    if len(response) <= max(offset for offset, _ in SYSTEM_FLAG_BITS.values()):
+        return battery, None
+    flags = {name: bool(response[offset] >> bit & 1) for name, (offset, bit) in SYSTEM_FLAG_BITS.items()}
+    return battery, flags
+
+
+# Power supply values (what Prime/STUDIO's Power page shows): little-endian
+# 16-bit values after the 4-byte echo; FFFF = not reported by this panel.
+POWER_VALUES_OPERATION = 0x31
+POWER_VALUES_LENGTH = 52
+POWER_BATTERY_TEMPERATURE_OFFSET = 10      # °C
+POWER_BATTERY_RESISTANCE_OFFSET = 12       # mΩ
+
+
+def parse_power_values(response: bytes) -> tuple[int | None, int | None]:
+    """(battery temperature °C, battery internal resistance mΩ), None when not reported."""
+    def word(offset: int) -> int | None:
+        raw = response[offset:offset + 2]
+        value = int.from_bytes(raw, "little") if len(raw) == 2 else 0xFFFF
+        return None if value == 0xFFFF else value
+    return word(POWER_BATTERY_TEMPERATURE_OFFSET), word(POWER_BATTERY_RESISTANCE_OFFSET)
+
+
 # ── Event log ───────────────────────────────────────────────────────────────
 @dataclass(frozen = True)
 class LogInfo:

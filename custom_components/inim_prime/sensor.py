@@ -1,6 +1,7 @@
 from .entities.gsm import GSMSupplyVoltageSensor, GSMOperatorSensor, GSMSignalStrengthSensor, GSMCreditSensor
 from .entities.panel import PanelSupplyVoltageSensor, BypassedZonesCountSensor, ZonesAlarmMemoryCountSensor, \
-    PartitionsAlarmMemoryCountSensor
+    PartitionsAlarmMemoryCountSensor, PanelBatteryVoltageSensor, PanelBatteryTemperatureSensor, \
+    PanelBatteryResistanceSensor
 from .entities.partition import PartitionStateSensor
 from .entities.zone import ZoneStateSensor
 from .entities.scenario import ActiveScenarioSensor
@@ -34,6 +35,12 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
 
     if system_faults_coordinator is not None:
         entities.append(PanelSupplyVoltageSensor(system_faults_coordinator))
+        # native link only. Temperature and internal resistance: added when the
+        # panel first reports them (the system status is read after setup, and
+        # panels without the power supply page never do)
+        if system_faults_coordinator.gateway.supports_line_resistances:
+            entities.append(PanelBatteryVoltageSensor(system_faults_coordinator))
+            _add_power_sensors_when_known(entry, system_faults_coordinator, async_add_entities)
 
     if gsm_coordinator is not None:
         entities.append(GSMSupplyVoltageSensor(gsm_coordinator))
@@ -72,3 +79,38 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
             entities.append(RadioBatterySensor(radio_coordinator, terminal_id, label))
 
     async_add_entities(entities)  # coordinators already refreshed before setup
+
+
+def _add_power_sensors_when_known(entry, coordinator, async_add_entities) -> None:
+    from homeassistant.core import callback
+
+    added = False
+
+    @callback
+    def _check() -> None:
+        nonlocal added
+        faults = coordinator.gateway.system_faults
+        if added or faults is None:
+            return
+        new = []
+        if faults.battery_temperature is not None:
+            new.append(PanelBatteryTemperatureSensor(coordinator))
+        if faults.battery_resistance is not None:
+            new.append(PanelBatteryResistanceSensor(coordinator))
+        if new or faults.battery_voltage is not None:
+            # one look is enough: the panel either has the power supply page or not
+            added = True
+            remove()
+        if new:
+            async_add_entities(new)
+
+    unsubscribe = coordinator.async_add_listener(_check)
+
+    def remove() -> None:
+        nonlocal unsubscribe
+        if unsubscribe is not None:
+            unsubscribe()
+            unsubscribe = None
+
+    entry.async_on_unload(remove)
+    _check()
