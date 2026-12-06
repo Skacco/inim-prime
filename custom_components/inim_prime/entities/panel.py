@@ -3,7 +3,7 @@ import asyncio
 from homeassistant.components.binary_sensor import BinarySensorEntity, BinarySensorDeviceClass
 from homeassistant.components.button import ButtonEntity
 from homeassistant.components.event import EventEntity
-from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity, SensorStateClass
 from homeassistant.const import EntityCategory
 from homeassistant.core import callback
 from homeassistant.helpers.device_registry import DeviceInfo
@@ -375,3 +375,80 @@ class PartitionsAlarmMemoryCountSensor(
     @property
     def native_value(self) -> int:
         return self.coordinator.gateway.count_partition_alarm_memories
+
+
+# Panel flags (native link): tampers of the panel and of its devices, service
+# jumper and programming mode, as Prime/STUDIO's System page shows them.
+PANEL_FLAG_INFO: dict[str, tuple[str, str, BinarySensorDeviceClass | None]] = {
+    "panel_dislodged": ("Antistrappo centrale", "mdi:wall", BinarySensorDeviceClass.TAMPER),
+    "panel_open": ("Antiapertura centrale", "mdi:package-variant", BinarySensorDeviceClass.TAMPER),
+    "tamper_readers": ("Sabotaggio lettori", "mdi:nfc-variant", BinarySensorDeviceClass.TAMPER),
+    "tamper_keypads": ("Sabotaggio tastiere", "mdi:dialpad", BinarySensorDeviceClass.TAMPER),
+    "tamper_expansions": ("Sabotaggio espansioni", "mdi:expansion-card", BinarySensorDeviceClass.TAMPER),
+    "service_jumper": ("Ponticello di servizio", "mdi:wrench", BinarySensorDeviceClass.PROBLEM),
+    "programming": ("Centrale in programmazione", "mdi:cog", BinarySensorDeviceClass.PROBLEM),
+}
+
+
+class PanelFlagBinarySensor(
+    CoordinatorEntity[InimPrimeSystemFaultsUpdateCoordinator],
+    BinarySensorEntity,
+):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    def __init__(self, coordinator: InimPrimeSystemFaultsUpdateCoordinator, flag: str):
+        super().__init__(coordinator)
+        self._flag = flag
+        name, icon, device_class = PANEL_FLAG_INFO[flag]
+        self._attr_name = name
+        self._attr_icon = icon
+        self._attr_device_class = device_class
+        self._attr_unique_id = f"{self.coordinator.serial_number}_panel_flag_{flag}"
+        self._attr_device_info = create_panel_device_info(self.coordinator.serial_number)
+
+    @property
+    def is_on(self) -> bool | None:
+        system_faults = self.coordinator.gateway.system_faults
+        flags = system_faults.flags if system_faults else None
+        return flags.get(self._flag) if flags else None
+
+
+class _PanelBatterySensor(
+    CoordinatorEntity[InimPrimeSystemFaultsUpdateCoordinator],
+    SensorEntity,
+):
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_state_class = SensorStateClass.MEASUREMENT
+    _field = ""
+
+    def __init__(self, coordinator: InimPrimeSystemFaultsUpdateCoordinator):
+        super().__init__(coordinator)
+        self._attr_unique_id = f"{self.coordinator.serial_number}_panel_{self._field}"
+        self._attr_device_info = create_panel_device_info(self.coordinator.serial_number)
+
+    @property
+    def native_value(self):
+        system_faults = self.coordinator.gateway.system_faults
+        return getattr(system_faults, self._field, None) if system_faults else None
+
+
+class PanelBatteryVoltageSensor(_PanelBatterySensor):
+    _attr_name = "Tensione batteria"
+    _attr_device_class = SensorDeviceClass.VOLTAGE
+    _attr_native_unit_of_measurement = "V"
+    _attr_suggested_display_precision = 1
+    _field = "battery_voltage"
+
+
+class PanelBatteryTemperatureSensor(_PanelBatterySensor):
+    _attr_name = "Temperatura batteria"
+    _attr_device_class = SensorDeviceClass.TEMPERATURE
+    _attr_native_unit_of_measurement = "°C"
+    _field = "battery_temperature"
+
+
+class PanelBatteryResistanceSensor(_PanelBatterySensor):
+    _attr_name = "Resistenza interna batteria"
+    _attr_icon = "mdi:battery-heart-variant"
+    _attr_native_unit_of_measurement = "mΩ"
+    _field = "battery_resistance"

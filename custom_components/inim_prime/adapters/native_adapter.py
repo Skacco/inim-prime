@@ -308,6 +308,7 @@ class NativeAdapter:
         "_programmed_scenarios",
         "_scenarios",
         "_system_faults",
+        "_power_supported",
         "_event_types",
         "_commanded_scenario",
         "_commanded_mask",
@@ -357,6 +358,8 @@ class NativeAdapter:
         self._programmed_scenarios: frozenset[int] | None = None
         self._scenarios: dict[int, UnifiedScenario] = {}
         self._system_faults: UnifiedSystemFaults | None = None
+        # None until the first try: panels without the power supply page don't answer
+        self._power_supported: bool | None = None
         self._event_types: list | None = None
         self._commanded_scenario: int | None = None
         self._commanded_mask: frozenset[int] | None = None
@@ -913,11 +916,29 @@ class NativeAdapter:
                 extras.command_payload(NATIVE_SYSTEM_STATUS_OPERATION), NATIVE_SYSTEM_STATUS_LENGTH,
             )
             bits, voltage = extras.parse_system_status(answer)
+            battery_voltage, flags = extras.parse_system_extras(answer)
             faults = frozenset(
                 _SYSTEM_FAULT_MAP[fault] for fault in PrimelanSystemFault
                 if bits >> fault.value & 1 and fault in _SYSTEM_FAULT_MAP
             )
-            self._system_faults = UnifiedSystemFaults(supply_voltage = voltage, faults = faults)
+            temperature = resistance = None
+            if self._power_supported is not False:
+                try:
+                    power = await self._command(
+                        extras.command_payload(extras.POWER_VALUES_OPERATION), extras.POWER_VALUES_LENGTH,
+                    )
+                    temperature, resistance = extras.parse_power_values(power)
+                    self._power_supported = True
+                except Exception as err:  # noqa: BLE001 - optional page
+                    if self._power_supported is None:
+                        _LOGGER.debug("Power supply values not available: %r", err)
+                        self._power_supported = False
+                    else:
+                        raise
+            self._system_faults = UnifiedSystemFaults(
+                supply_voltage = voltage, faults = faults, battery_voltage = battery_voltage, flags = flags,
+                battery_temperature = temperature, battery_resistance = resistance,
+            )
             return self._system_faults
         return await self._call_with_reconnect(_do, kind = "system_faults")
 

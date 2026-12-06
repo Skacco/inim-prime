@@ -37,11 +37,25 @@ UNIFIED_EXPOSED_SYSTEM_FAULTS: FrozenSet[UnifiedSystemFault] = frozenset({
     UnifiedSystemFault.INTERNET_FAULT,
 })
 
+# Panel flags read on the native link only (keys of UnifiedSystemFaults.flags)
+PANEL_FLAGS: tuple[str, ...] = (
+    "panel_dislodged", "panel_open", "tamper_readers", "tamper_keypads",
+    "tamper_expansions", "service_jumper", "programming",
+)
+
+
 @dataclass(frozen = True)
 class UnifiedSystemFaults:
     supply_voltage: float | None
 
     faults: FrozenSet[UnifiedSystemFault]
+
+    # native only (None elsewhere): battery voltage, the panel flags above and,
+    # when the panel reports them, the battery temperature and internal resistance
+    battery_voltage: float | None = None
+    flags: dict | None = None
+    battery_temperature: int | None = None     # °C
+    battery_resistance: int | None = None      # mΩ
 
     def has_fault(self, fault) -> bool:
         return fault in self.faults

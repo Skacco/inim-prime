@@ -1,7 +1,8 @@
 from .runtime_data import InimPrimeConfigEntry
 from .models.system_faults import UNIFIED_EXPOSED_SYSTEM_FAULTS
 
-from .entities.panel import SystemFaultBinarySensor, BackendConnectivityBinarySensor
+from .entities.panel import SystemFaultBinarySensor, BackendConnectivityBinarySensor, PanelFlagBinarySensor, \
+    PANEL_FLAG_INFO
 from .entities.partition import PartitionAlarmMemoryBinarySensor
 from .entities.timer import TimerActiveBinarySensor
 from .entities.zone import ZoneStateBinarySensor, ZoneAlarmMemoryBinarySensor
@@ -34,6 +35,10 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
             entities.append(
                 SystemFaultBinarySensor(system_faults_coordinator, exposedSystemFault)
             )
+        # panel flags: native link only
+        if system_faults_coordinator.gateway.supports_line_resistances:
+            for flag in PANEL_FLAG_INFO:
+                entities.append(PanelFlagBinarySensor(system_faults_coordinator, flag))
 
     timers_coordinator = entry.runtime_data.coordinators.timers
     if timers_coordinator is not None and timers_coordinator.gateway.timers:
