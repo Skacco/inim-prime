@@ -1,7 +1,7 @@
 from .entities.gsm import GSMSupplyVoltageSensor, GSMOperatorSensor, GSMSignalStrengthSensor, GSMCreditSensor
 from .entities.panel import PanelSupplyVoltageSensor, BypassedZonesCountSensor, ZonesAlarmMemoryCountSensor, \
     PartitionsAlarmMemoryCountSensor, PanelBatteryVoltageSensor, PanelBatteryTemperatureSensor, \
-    PanelBatteryResistanceSensor
+    PanelBatteryResistanceSensor, PanelPowerSensor, PANEL_POWER_INFO
 from .entities.partition import PartitionStateSensor
 from .entities.zone import ZoneStateSensor
 from .entities.scenario import ActiveScenarioSensor
@@ -97,6 +97,7 @@ def _add_power_sensors_when_known(entry, coordinator, async_add_entities) -> Non
             new.append(PanelBatteryTemperatureSensor(coordinator))
         if faults.battery_resistance is not None:
             new.append(PanelBatteryResistanceSensor(coordinator))
+        new.extend(PanelPowerSensor(coordinator, key) for key in PANEL_POWER_INFO if key in (faults.power or {}))
         if new or faults.battery_voltage is not None:
             # one look is enough: the panel either has the power supply page or not
             added = True

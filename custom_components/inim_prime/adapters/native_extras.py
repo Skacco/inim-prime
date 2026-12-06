@@ -97,17 +97,40 @@ def parse_system_extras(response: bytes) -> tuple[float | None, dict[str, bool] 
 # 16-bit values after the 4-byte echo; FFFF = not reported by this panel.
 POWER_VALUES_OPERATION = 0x31
 POWER_VALUES_LENGTH = 52
-POWER_BATTERY_TEMPERATURE_OFFSET = 10      # °C
-POWER_BATTERY_RESISTANCE_OFFSET = 12       # mΩ
+# {value: (byte offset, scale)}, matched against Prime/STUDIO's Power page and
+# checked with the mains removed (battery current out) and restored (charging)
+POWER_VALUES: dict[str, tuple[int, float]] = {
+    "charger_temperature": (6, 1),        # °C
+    "diode_temperature": (8, 1),          # °C
+    "battery_temperature": (10, 1),       # °C
+    "battery_resistance": (12, 1),        # mΩ
+    "battery_voltage": (14, 0.1),         # V
+    "battery_current_out": (16, 1),       # mA
+    "battery_charge_current": (18, 1),    # mA
+    "output_current": (20, 1),            # mA
+    "output_voltage": (22, 0.1),          # V
+    "switching_voltage": (24, 0.1),       # V
+    "aux1_voltage": (36, 0.1),            # V
+    "aux2_voltage": (38, 0.1),
+    "aux3_voltage": (40, 0.1),
+    "bus_voltage": (42, 0.1),
+    "aux1_current": (44, 1),              # mA
+    "aux2_current": (46, 1),
+    "aux3_current": (48, 1),
+    "bus_current": (50, 1),
+}
 
 
-def parse_power_values(response: bytes) -> tuple[int | None, int | None]:
-    """(battery temperature °C, battery internal resistance mΩ), None when not reported."""
-    def word(offset: int) -> int | None:
+def parse_power_values(response: bytes) -> dict[str, float | int]:
+    """The power supply values the panel reports (FFFF = not reported: left out)."""
+    values: dict[str, float | int] = {}
+    for name, (offset, scale) in POWER_VALUES.items():
         raw = response[offset:offset + 2]
-        value = int.from_bytes(raw, "little") if len(raw) == 2 else 0xFFFF
-        return None if value == 0xFFFF else value
-    return word(POWER_BATTERY_TEMPERATURE_OFFSET), word(POWER_BATTERY_RESISTANCE_OFFSET)
+        if len(raw) < 2 or raw == b"\xff\xff":
+            continue
+        value = int.from_bytes(raw, "little")
+        values[name] = round(value * scale, 1) if scale != 1 else value
+    return values
 
 
 # ── Event log ───────────────────────────────────────────────────────────────
