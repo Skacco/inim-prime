@@ -1,7 +1,7 @@
 ## Novità 1.5.5
 
-- **Centrale** (Native): nuovi sensori di diagnostica per **antistrappo** e **antiapertura** della centrale, sabotaggio di **lettori**, **tastiere** ed **espansioni**, **ponticello di servizio** e **centrale in programmazione**; **tensione della batteria** e, dove la centrale li fornisce, **temperatura** e **resistenza interna** della batteria.
-- Azione di debug **Leggi stato**: risposta grezza dello stato di sistema o dei valori dell'alimentatore.
+- **Centrale**: nuovi sensori per sabotaggi, ponticello di servizio, programmazione e batteria (tensione, temperatura, resistenza).
+- Azione di debug **Leggi stato**.
 
 ### Novità della 1.5.4
 
