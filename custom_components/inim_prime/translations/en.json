@@ -569,6 +569,16 @@
           "description": "Stops after this many matches."
         }
       }
+    },
+    "debug_read_status": {
+      "name": "Debug: read status",
+      "description": "Native protocol: raw answer of the system status or of the power supply values (read only).",
+      "fields": {
+        "what": {
+          "name": "What",
+          "description": "system: system status; power: power supply values."
+        }
+      }
     }
   },
   "selector": {

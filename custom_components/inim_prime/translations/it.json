@@ -569,6 +569,16 @@
           "description": "Si ferma dopo questo numero di risultati."
         }
       }
+    },
+    "debug_read_status": {
+      "name": "Debug: leggi stato",
+      "description": "Protocollo Native: risposta grezza dello stato di sistema o dei valori dell'alimentatore (sola lettura).",
+      "fields": {
+        "what": {
+          "name": "Cosa",
+          "description": "system: stato di sistema; power: valori dell'alimentatore."
+        }
+      }
     }
   },
   "selector": {
