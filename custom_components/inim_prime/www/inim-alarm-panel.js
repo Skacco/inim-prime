@@ -144,6 +144,8 @@ const EN = {
   "Zone escluse": "Bypassed zones",
   "Includi tutte": "Unbypass all",
   "Guasti": "Faults",
+  "Cancella memorie": "Clear memories",
+  "Memorie guasti": "Fault memories",
   "nessuna zona aperta": "no open zones",
   "nessuna memoria": "no memories",
   "nessuna esclusione": "no bypassed zones",
@@ -986,8 +988,10 @@ class InimAlarmPanel extends HTMLElement {
     if (bypassed.length) boxes.push(box(t("Zone escluse"), "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
       p.panel.reset_bypasses ? `<button class="small" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : ""));
     else empty.push(t("nessuna esclusione"));
-    if (faults.length) boxes.push(box(t("Guasti"), "mdi:alert-outline", faults.length,
-      faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join("")));
+    // the panel keeps a fault on until its memories are cleared (as on the keypad), even once it is over
+    if (faults.length) boxes.push(box(t("Memorie guasti"), "mdi:alert-outline", faults.length,
+      faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join(""),
+      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""));
     else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
     const outputs = (p.outputs || []).length || (p.shutters || []).length || (p.thermostats || []).length
@@ -2139,7 +2143,8 @@ class InimAlarmPanel extends HTMLElement {
           <b>${bad ? `${bad} ${t(bad === 1 ? "problema" : "problemi")}` : t("Nessun problema")}</b>
           <span class="muted">${all.length} ${t("controlli")}</span>
           <ha-icon icon="${open ? "mdi:chevron-up" : "mdi:chevron-down"}" style="color:var(--secondary-text-color)"></ha-icon></div>
-          ${items.length ? `<div class="sgrid">${items.join("")}</div>` : ""}`;
+          ${items.length ? `<div class="sgrid">${items.join("")}</div>` : ""}
+          ${(p.faults || []).some(on) && p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""}`;
       })()}
       ${vals.battery_voltage ? `
       <h2>${t("Batteria")}</h2>
