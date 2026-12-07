@@ -1,6 +1,7 @@
 ## Novità 1.5.7
 
 - **Zone doppie**: la memoria allarme ora si aggiorna correttamente.
+- Stato inserimento delle aree: **Disinserito** al posto di *Disinserita*.
 
 ### Novità della 1.5.6
 
