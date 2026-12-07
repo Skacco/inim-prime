@@ -3240,10 +3240,7 @@ const STYLE = `
   .hero.armblink::before { content: ""; position: absolute; inset: 0; border-radius: inherit; z-index: -1; pointer-events: none;
     background: var(--inim-alarm); opacity: 0; animation: armblink 1.6s ease-in-out var(--ad, 0s) infinite; }
   @keyframes armblink { 0%, 100% { opacity: 0; } 50% { opacity: var(--blk, .32); } }
-  /* compact card: dark, with a border in the state's colour; armed, the border blinks red with a soft inner glow */
-  .inimcard.compact .hero { background: var(--inim-card); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--c) 65%, transparent); border-radius: var(--ha-card-border-radius, 12px); }
-  .inimcard.compact .hero.armblink::before { background: transparent; box-shadow: inset 0 0 0 2px var(--inim-alarm), inset 0 0 22px color-mix(in srgb, var(--inim-alarm) 55%, transparent); }
-  .inimcard.compact .hero.armblink { --blk: 1; }
+  .inimcard.compact .hero.armblink { --blk: .55; }
   @container (max-width: 640px) {
     .hero { padding: 14px; gap: 14px; }
     .ring { width: 56px; height: 56px; border-width: 2px; } .ring ha-icon { --mdc-icon-size: 30px; }
