@@ -1,4 +1,8 @@
-## Novità 1.5.6
+## Novità 1.5.7
+
+- **Zone doppie**: la memoria allarme ora si aggiorna correttamente.
+
+### Novità della 1.5.6
 
 - **Alimentatore**: temperature, tensioni e correnti della pagina Power di Prime/STUDIO (uscite, AUX, bus, carica e scarica della batteria), lette ogni 5 minuti.
 
