@@ -163,10 +163,12 @@ class SystemFaultBinarySensor(
             self,
             coordinator: InimPrimeSystemFaultsUpdateCoordinator,
             fault: UnifiedSystemFault,
+            log_coordinator: InimPrimePanelLogEventsCoordinator | None = None,
     ):
         super().__init__(coordinator)
 
         self._fault = fault
+        self._log = log_coordinator
 
         self._attr_name = SYSTEM_FAULT_NAMES.get(
             self._fault,
@@ -186,6 +188,20 @@ class SystemFaultBinarySensor(
     def is_on(self) -> bool | None:
         system_faults = self.coordinator.gateway.system_faults
         return system_faults.has_fault(self._fault) if system_faults else None
+
+    @property
+    def extra_state_attributes(self) -> dict | None:
+        # The panel keeps a fault on until its memories are cleared; whether it
+        # is still going on comes from the log (its start and "Fine" events).
+        if self._log is None or not self.is_on:
+            return None
+        in_progress = self._log.faults_in_progress.get(self._fault.name)
+        return None if in_progress is None else {"in_corso": in_progress}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if self._log is not None:
+            self.async_on_remove(self._log.async_add_listener(self._handle_coordinator_update))
 
 
 class PanelSupplyVoltageSensor(

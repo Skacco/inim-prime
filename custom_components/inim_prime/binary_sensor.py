@@ -33,7 +33,7 @@ async def async_setup_entry(hass, entry: InimPrimeConfigEntry, async_add_entitie
     if system_faults_coordinator is not None:
         for exposedSystemFault in UNIFIED_EXPOSED_SYSTEM_FAULTS:
             entities.append(
-                SystemFaultBinarySensor(system_faults_coordinator, exposedSystemFault)
+                SystemFaultBinarySensor(system_faults_coordinator, exposedSystemFault, entry.runtime_data.coordinators.panel_log_events)
             )
         # panel flags: native link only
         if system_faults_coordinator.gateway.supports_line_resistances:

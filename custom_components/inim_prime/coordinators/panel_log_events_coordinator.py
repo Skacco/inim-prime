@@ -23,6 +23,7 @@ from ..helpers.panel_log_events import (
     async_fetch_panel_log_events,
 )
 from ..models.log_events import UnifiedLogEvent
+from ..models.system_faults import fold_fault_events
 
 if TYPE_CHECKING:
     # only imported by the type checker -- never executes at runtime,
@@ -37,6 +38,8 @@ class InimPrimePanelLogEventsCoordinator(InimPrimeBaseCoordinator):
     STORAGE_VERSION = 1
     panel_log_events_entity = None
     last_panel_log_events: list[UnifiedLogEvent] = []
+    # faults in progress, from the log's start/end events ({fault name: on})
+    faults_in_progress: dict[str, bool] = {}
 
     def __init__(
             self,
@@ -124,6 +127,9 @@ class InimPrimePanelLogEventsCoordinator(InimPrimeBaseCoordinator):
                         # Update the stored full list of panel events and persist it.
                         # Since there are new events, we are sure `current_panel_log_events` contains valid data.
                         self.last_panel_log_events = current_panel_log_events
+                        self.faults_in_progress = fold_fault_events(
+                            self.faults_in_progress, [e.type for e in current_panel_log_events_filtered],
+                        )
                         await self.async_save_current_panel_log_events(
                             self.last_panel_log_events,
                         )
@@ -135,6 +141,7 @@ class InimPrimePanelLogEventsCoordinator(InimPrimeBaseCoordinator):
     async def async_load_last_panel_log_events(self):
         """Load logs from HA storage."""
         stored_data = await self.last_panel_log_events_store.async_load()
+        self.faults_in_progress = dict((stored_data or {}).get("faults") or {})
         if stored_data and "logs" in stored_data:
             last_panel_log_events = deserialize_panel_log_events(stored_data["logs"])
         else:
@@ -146,13 +153,17 @@ class InimPrimePanelLogEventsCoordinator(InimPrimeBaseCoordinator):
             current_panel_log_events: List[UnifiedLogEvent]
     ):
         if current_panel_log_events:
-            await self.last_panel_log_events_store.async_save(
-                {"logs": serialize_panel_log_events(current_panel_log_events)}
-            )
+            await self.last_panel_log_events_store.async_save({
+                "logs": serialize_panel_log_events(current_panel_log_events),
+                "faults": self.faults_in_progress,
+            })
 
     async def async_startup(self) -> None:
         """Load persisted data before first refresh."""
         self.last_panel_log_events = await self.async_load_last_panel_log_events()
+        # nothing known yet: start from the log kept so far
+        if not self.faults_in_progress and self.last_panel_log_events:
+            self.faults_in_progress = fold_fault_events({}, [e.type for e in self.last_panel_log_events])
         # First run (nothing stored yet): read the current log once, without
         # firing events, so the history list isn't empty until the next event.
         if not self.last_panel_log_events:
@@ -164,6 +175,7 @@ class InimPrimePanelLogEventsCoordinator(InimPrimeBaseCoordinator):
                 )
                 if current:
                     self.last_panel_log_events = current
+                    self.faults_in_progress = fold_fault_events({}, [e.type for e in current])
                     await self.async_save_current_panel_log_events(current)
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Initial panel log read failed: %s", err)

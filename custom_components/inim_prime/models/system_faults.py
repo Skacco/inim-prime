@@ -69,3 +69,31 @@ class UnifiedSystemFaults:
     @property
     def fault_count(self) -> int:
         return len(self.faults)
+
+# The panel's own log texts for the start of a fault; its end is the same text
+# after "Fine ". Only faults with one clear event are listed: the others (zone,
+# sirens, power supply, tamper...) come from several events.
+FAULT_EVENT_TEXTS: dict[UnifiedSystemFault, str] = {
+    UnifiedSystemFault.NO_TELEPHONE_LINE: "MancanzaLineaTel",
+    UnifiedSystemFault.LOW_BATTERY: "Batteria scarica",
+    UnifiedSystemFault.NETWORK_FAULT: "Mancanza rete AC",
+    UnifiedSystemFault.RADIO_JAMMING: "OscuramentoRadio",
+    UnifiedSystemFault.LOW_BATTERY_WIRELESS: "Batt. bassa WLS",
+    UnifiedSystemFault.WIRELESS_DEVICE_DISAPPEARANCE: "ScomparsaZonaWLS",
+    UnifiedSystemFault.SENSOR_DIRTY: "Sens.fumo sporco",
+    UnifiedSystemFault.INTERNET_FAULT: "Con.Ip LAN persa",
+}
+_EVENT_FAULTS = {text.strip().lower(): fault for fault, text in FAULT_EVENT_TEXTS.items()}
+
+
+def fold_fault_events(active: dict[str, bool], event_types: list[str]) -> dict[str, bool]:
+    """Faults in progress after these log events (oldest first): on at the
+    start event, off at its "Fine" one; faults without events keep their value."""
+    active = dict(active)
+    for text in event_types:
+        text = " ".join((text or "").split()).lower()
+        end = text.startswith("fine ")
+        fault = _EVENT_FAULTS.get(text[5:] if end else text)
+        if fault is not None:
+            active[fault.name] = not end
+    return active

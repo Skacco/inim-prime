@@ -146,6 +146,8 @@ const EN = {
   "Guasti": "Faults",
   "Cancella memorie": "Clear memories",
   "Memorie guasti": "Fault memories",
+  "in corso": "ongoing",
+  "finito": "over",
   "nessuna zona aperta": "no open zones",
   "nessuna memoria": "no memories",
   "nessuna esclusione": "no bypassed zones",
@@ -990,7 +992,11 @@ class InimAlarmPanel extends HTMLElement {
     else empty.push(t("nessuna esclusione"));
     // the panel keeps a fault on until its memories are cleared (as on the keypad), even once it is over
     if (faults.length) boxes.push(box(t("Memorie guasti"), "mdi:alert-outline", faults.length,
-      faults.map((f) => `<button class="chip orange" data-more="${esc(f)}"><ha-icon icon="mdi:alert"></ha-icon>${esc(this._name(f))}</button>`).join(""),
+      faults.map((f) => {
+        // in progress (from the panel log) = red; over but still in memory = orange
+        const now = this._s(f)?.attributes?.in_corso;
+        return `<button class="chip ${now ? "red" : "orange"}" data-more="${esc(f)}"><ha-icon icon="${now ? "mdi:alert" : "mdi:history"}"></ha-icon>${esc(this._name(f))}${now === true ? ` · ${t("in corso")}` : now === false ? ` · ${t("finito")}` : ""}</button>`;
+      }).join(""),
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""));
     else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
@@ -2116,8 +2122,10 @@ class InimAlarmPanel extends HTMLElement {
       tamper_keypads: "mdi:dialpad", tamper_expansions: "mdi:expansion-card", service_jumper: "mdi:wrench", programming: "mdi:cog" };
     const item = (id, icon) => {
       const bad = on(id);
-      return `<div class="sflag ${bad ? "bad" : "ok"}" data-more="${esc(id)}">
-        <ha-icon icon="${bad ? "mdi:alert-circle" : icon}"></ha-icon><span>${esc(this._short(id))}</span></div>`;
+      const now = bad ? this._s(id)?.attributes?.in_corso : undefined;
+      const tag = now === true ? ` · ${t("in corso")}` : now === false ? ` · ${t("finito")}` : "";
+      return `<div class="sflag ${bad ? (now === false ? "mem" : "bad") : "ok"}" data-more="${esc(id)}">
+        <ha-icon icon="${bad ? (now === false ? "mdi:history" : "mdi:alert-circle") : icon}"></ha-icon><span>${esc(this._short(id))}${tag}</span></div>`;
     };
     const flagItems = Object.entries(flags).map(([k, id]) => item(id, FLAG_ICONS[k] || "mdi:check-circle-outline"));
     const faultItems = (p.faults || []).map((id) => item(id, "mdi:check-circle-outline"));
@@ -3115,6 +3123,8 @@ const STYLE = `
   .sflag.ok ha-icon { color: var(--inim-ok); }
   .sflag.bad { border-color: var(--inim-alarm); background: color-mix(in srgb, var(--inim-alarm) 12%, var(--inim-card)); }
   .sflag.bad ha-icon { color: var(--inim-alarm); }
+  .sflag.mem { border-color: var(--inim-partial); background: color-mix(in srgb, var(--inim-partial) 12%, var(--inim-card)); }
+  .sflag.mem ha-icon { color: var(--inim-partial); }
   .sflag span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .sbstate { display: inline-flex; align-items: center; gap: 6px; padding: 4px 12px 4px 8px; border-radius: 999px; font-size: 14px; font-weight: 500;
     background: color-mix(in srgb, var(--inim-ok) 16%, transparent); color: var(--inim-ok); margin-bottom: 12px; }
