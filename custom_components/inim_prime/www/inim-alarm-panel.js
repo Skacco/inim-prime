@@ -23,8 +23,8 @@ const ACTIONS = [
   { service: "alarm_arm_vacation", state: "armed_vacation", feature: 32, label: "Vacanza", icon: "mdi:shield-airplane", color: "#26a69a" },
 ];
 const ARMING = {
-  disarmed: "Disinserita", arm_away: "Inserita totale", arm_stay: "Inserita parziale",
-  arm_instant: "Inserita istantanea",
+  disarmed: "Disinserito", arm_away: "Inserito totale", arm_stay: "Inserito parziale",
+  arm_instant: "Inserito istantaneo",
 };
 const AREA_STATE = { ok: "Regolare", alarm: "Allarme", tamper: "Sabotaggio" };
 // panel log: icon, colour and "important" flag from the event text
@@ -114,10 +114,9 @@ const EN = {
   "Apri": "Open",
   "Posizione sconosciuta": "Position unknown",
   "Altre impostazioni": "More settings",
-  "Disinserita": "Disarmed",
-  "Inserita totale": "Armed away",
-  "Inserita parziale": "Armed home",
-  "Inserita istantanea": "Armed instant",
+  "Inserito totale": "Armed away",
+  "Inserito parziale": "Armed home",
+  "Inserito istantaneo": "Armed instant",
   "Regolare": "Normal",
   "Allarme": "Alarm",
   "Sabotaggio": "Tamper",

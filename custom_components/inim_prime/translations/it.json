@@ -590,7 +590,7 @@
   "selector": {
     "partition_mode": {
       "options": {
-        "disarmed": "Disinserita",
+        "disarmed": "Disinserito",
         "total": "Totale",
         "stay": "Parziale",
         "instant": "Istantaneo"
@@ -610,7 +610,7 @@
           "arm_away": "Totale",
           "arm_stay": "Parziale",
           "arm_instant": "Istantaneo",
-          "disarmed": "Disinserita"
+          "disarmed": "Disinserito"
         }
       }
     },

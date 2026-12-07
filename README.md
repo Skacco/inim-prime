@@ -145,14 +145,14 @@ Le opzioni si aprono con un **menù**: *Parametri generali*, *Intervalli di scan
 
 In *Pannello allarme* (con scenari disponibili: Native o PrimeLAN) c'è **una sola schermata con un gruppo per comando**, con gli stessi nomi di Home Assistant e nello stesso ordine (*In casa* / *Fuori casa* / *Notte* / *Vacanza* / *Disattivato*). Ogni gruppo ha:
 - una **tendina**: gli **scenari della centrale per nome**, oppure **Aree personalizzate…** (solo se è attiva anche la modalità Native); vuota (la X) = comando non offerto nel pannello;
-- subito sotto una **sezione chiusa** «↳ Vacanza: aree personalizzate e uscite» con **una riga per area** (*Disinserita* / Totale / Parziale / Istantaneo) più **Attivazione uscite**. Vale **solo** se nella tendina hai scelto *Aree personalizzate…*; altrimenti viene ignorata.
+- subito sotto una **sezione chiusa** «↳ Vacanza: aree personalizzate e uscite» con **una riga per area** (*Disinserito* / Totale / Parziale / Istantaneo) più **Attivazione uscite**. Vale **solo** se nella tendina hai scelto *Aree personalizzate…*; altrimenti viene ignorata.
 
 Vedi subito cosa è impostato per tutti i comandi e fai tutto in una schermata. Premi **«Avanti»** per tornare al menù, dove salvi con **💾 Salva ed esci**. Un'area ha **una sola modalità** per comando (stato doppio impossibile). Nota: Home Assistant non consente di chiamare «Salva» il pulsante di un form, per questo i form usano «Avanti».
 
 Esempio tipico (entrambe le modalità):
 - **Fuori casa** → scenario *Acceso giorno* (mantieni l'avviso finestre aperte per l'uso quotidiano)
 - **Notte** → scenario *Acceso notte*
-- **Vacanza** → *Aree personalizzate…*, poi nella sezione sotto, su ogni area la modalità (es. perimetrali *Totale*, volumetrici interni *Istantaneo*, le altre *Disinserita*) — forza l'inserimento con un mix che gli scenari non replicano
+- **Vacanza** → *Aree personalizzate…*, poi nella sezione sotto, su ogni area la modalità (es. perimetrali *Totale*, volumetrici interni *Istantaneo*, le altre *Disinserito*) — forza l'inserimento con un mix che gli scenari non replicano
 - **Disattivato** → *➜ Tutte le aree disinserite* (consigliato: è il comando più veloce) oppure lo scenario *Spento*
 
 > **Consiglio per il disinserimento.** Con entrambe le modalità attive, per **Disattivato** scegli **«➜ Tutte le aree disinserite»** invece dello scenario *Spento*: il comando passa dal protocollo Native anziché da PrimeLAN ed è sensibilmente più rapido (nelle prove circa 2 secondi contro 4,5–6). Lo scenario *Spento* serve solo se sulla centrale gli hai collegato altre azioni.
@@ -257,7 +257,7 @@ Device unico che contiene tutte le zone. Per ogni zona:
 
 ## Aree
 Device unico con tutte le aree. Per ognuna:
-- **Stato inserimento** (select) — `disarmed` / `arm_instant` / `arm_stay` / `arm_away` (a schermo: Disinserita, Istantaneo, Parziale, Totale).
+- **Stato inserimento** (select) — `disarmed` / `arm_instant` / `arm_stay` / `arm_away` (a schermo: Disinserito, Istantaneo, Parziale, Totale).
 - **Stato** — `ok` / `alarm` / `tamper` (a schermo: Riposo, Allarme, Sabotaggio). L'attributo `partition_id` è il numero dell'area.
 - **Cancella memorie** (pulsante).
 - **Memorie allarme** (diagnostica).
