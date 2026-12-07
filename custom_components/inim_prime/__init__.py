@@ -132,6 +132,8 @@ def _build_gateway(data: InimPrimeConfigData) -> InimPrimeGateway:
                 use_outer_frame = native_conf["use_outer_frame"],
                 port = native_conf["port"],
                 pin = native_conf["pin"],
+                # debug logging of the integration also shows the library's (frames, errors)
+                logger = logging.getLogger(f"{__name__}.native"),
             )
             native_adapter = NativeAdapter(native_client)
 

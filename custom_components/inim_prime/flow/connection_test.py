@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from .. import native_handoff  # noqa: F401
 from inim.prime.native.client import Client as NativeClient
 from inim.prime.primelan.client import InimPrimeClient
@@ -13,6 +15,7 @@ async def _open_native_client(native_conf: NativeConfig, host: str) -> NativeCli
         host = host, password = native_conf.password,
         use_outer_frame = native_conf.use_outer_frame,
         port = native_conf.port, pin = native_conf.pin,
+        logger = logging.getLogger("custom_components.inim_prime.native"),
     )
     try:
         await client.connect()

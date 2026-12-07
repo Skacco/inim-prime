@@ -1,4 +1,9 @@
-## Novità 1.5.7
+## Novità 1.5.8
+
+- **PrimeLAN 4.00**: connessione Native anche con le schede che dichiarano una lunghezza sbagliata nelle risposte.
+- Il debug dell'integrazione mostra anche il log della libreria Native.
+
+### Novità della 1.5.7
 
 - **Zone doppie**: la memoria allarme ora si aggiorna correttamente.
 - Stato inserimento delle aree: **Disinserito** al posto di *Disinserita*.
