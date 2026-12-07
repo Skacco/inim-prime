@@ -151,7 +151,8 @@ async def _on_alarm(hass: HomeAssistant, entry, old: str, new: str) -> None:
         who = await _who(hass, entry.entry_id)
         await _send(hass, entry.entry_id, "armed", "Allarme inserito",
                     f"{_MODES[new]}{f' · da {who}' if who else ''}")
-    elif new == "disarmed" and (old.startswith("armed_") or old in ("triggered", "pending")):
+    # the panel goes through "disarming" (command sent) before "disarmed"
+    elif new == "disarmed" and (old.startswith("armed_") or old in ("triggered", "pending", "disarming")):
         who = await _who(hass, entry.entry_id)
         await _send(hass, entry.entry_id, "disarmed", "Allarme disinserito", f"da {who}" if who else "")
 
