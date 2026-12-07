@@ -1063,9 +1063,11 @@ class InimAlarmPanel extends HTMLElement {
         <button class="act arm" style="--b:var(--inim-armed)" data-armopen>
           <ha-icon icon="mdi:shield-lock-outline"></ha-icon><span>${t("Inserisci")}</span></button>
       </div>`;
-        // under the state: since when and who ("da 30 min · Pamela"), not the open zones
+        // under the state: since when, then who (two lines), not the open zones
         const heroC = hero.replace(buttons, one)
-          .replace(`<div class="summary">${esc(summary)}</div>`, `<div class="summary">${esc(sinceLine || summary)}</div>`);
+          .replace(`<div class="summary">${esc(summary)}</div>`, since || who
+            ? `<div class="summary">${esc(since ? `${t("da")} ${since}` : who)}</div>${since && who ? `<div class="summary">${esc(who)}</div>` : ""}`
+            : `<div class="summary">${esc(summary)}</div>`);
         const dlg = this._armDlg || this._pending || fv ? `
       <dialog class="armdlg">
         <div class="dlg-head"><span>${t("Allarme")}</span>
