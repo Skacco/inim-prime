@@ -147,6 +147,7 @@ const EN = {
   "Cancella memorie": "Clear memories",
   "Memorie guasti": "Fault memories",
   "in corso": "ongoing",
+  "Tocca di nuovo per confermare": "Tap again to confirm",
   "finito": "over",
   "nessuna zona aperta": "no open zones",
   "nessuna memoria": "no memories",
@@ -988,7 +989,7 @@ class InimAlarmPanel extends HTMLElement {
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : ""));
     else empty.push(t("nessuna memoria"));
     if (bypassed.length) boxes.push(box(t("Zone escluse"), "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
-      p.panel.reset_bypasses ? `<button class="small" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : ""));
+      p.panel.reset_bypasses ? `<button class="small" data-icon="mdi:shield-plus-outline" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : ""));
     else empty.push(t("nessuna esclusione"));
     // the panel keeps a fault on until its memories are cleared (as on the keypad), even once it is over
     if (faults.length) boxes.push(box(t("Memorie guasti"), "mdi:alert-outline", faults.length,
@@ -2308,10 +2309,35 @@ class InimAlarmPanel extends HTMLElement {
       const id = el.dataset.more;
       if (id) this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: id }, bubbles: true, composed: true }));
     }));
-    root.querySelectorAll("[data-press]").forEach((el) => el.addEventListener("click", (e) => {
-      e.stopPropagation();
-      this._hass.callService("button", "press", { entity_id: el.dataset.press });
-    }));
+    // clear memories / include all: the first tap asks, a second one within 4 s does it
+    const confirmLook = (el, on) => {
+      if (!el.dataset.label) el.dataset.label = el.textContent.trim();
+      el.classList.toggle("confirm", !!on);
+      el.innerHTML = on ? `<ha-icon icon="mdi:alert-circle-outline"></ha-icon>${t("Tocca di nuovo per confermare")}`
+        : `<ha-icon icon="${el.dataset.icon || "mdi:eraser"}"></ha-icon>${esc(el.dataset.label)}`;
+    };
+    root.querySelectorAll("[data-press]").forEach((el) => {
+      const pending = this._pressAsk && this._pressAsk.id === el.dataset.press && Date.now() < this._pressAsk.until;
+      confirmLook(el, pending);
+      el.addEventListener("click", (e) => {
+        e.stopPropagation();
+        const id = el.dataset.press;
+        if (this._pressAsk && this._pressAsk.id === id && Date.now() < this._pressAsk.until) {
+          this._pressAsk = null;
+          this._hass.callService("button", "press", { entity_id: id });
+          el.classList.remove("confirm");
+          el.innerHTML = `<ha-icon icon="mdi:check"></ha-icon>${t("Fatto")}`;
+          return;
+        }
+        this._pressAsk = { id, until: Date.now() + 4000 };
+        confirmLook(el, true);
+        clearTimeout(this._pressAskT);
+        this._pressAskT = setTimeout(() => {
+          this._pressAsk = null;
+          this.shadowRoot?.querySelectorAll(`[data-press="${id}"]`).forEach((b) => confirmLook(b, false));
+        }, 4000);
+      });
+    });
     // arm/disarm: hold for 1.2 s (a filling bar), so a stray tap on a wall tablet does nothing
     // alarm modes: a tap is enough (the popup is already a second step, and on the tablet
     // nobody presses them by mistake)
@@ -2967,8 +2993,11 @@ const STYLE = `
   .chip.orange { background: color-mix(in srgb, var(--inim-partial) 20%, transparent); }
   .chip.orange ha-icon { color: var(--inim-partial); }
   .chip.grey { background: var(--secondary-background-color); }
-  .small { margin-top: 12px; padding: 6px 12px; border-radius: 16px; border: 1px solid var(--divider-color);
-    background: transparent; color: var(--primary-color); font-size: 13px; }
+  .small { margin-top: 12px; padding: 6px 14px 6px 10px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent);
+    background: color-mix(in srgb, var(--primary-color) 8%, transparent); color: var(--primary-color); font-size: 13px; font-weight: 500;
+    display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
+  .small ha-icon { --mdc-icon-size: 16px; }
+  .small.confirm { background: color-mix(in srgb, var(--inim-alarm) 16%, transparent); border-color: var(--inim-alarm); color: var(--inim-alarm); }
 
   .events { display: flex; flex-direction: column; }
   .evfold { display: grid; place-items: center; width: 28px; height: 28px; border-radius: 50%; cursor: pointer; color: var(--secondary-text-color); margin-left: 4px; }
