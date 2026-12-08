@@ -1,4 +1,8 @@
-## Novità 1.5.8
+## Novità 1.5.9
+
+- **PrimeLAN**: corretta la connessione Native con alcune schede PrimeLAN (es. firmware 4.00), che davano *"Inner frame length mismatch"*.
+
+### Novità della 1.5.8
 
 - **PrimeLAN 4.00**: connessione Native anche con le schede che dichiarano una lunghezza sbagliata nelle risposte.
 - Il debug dell'integrazione mostra anche il log della libreria Native.
