@@ -303,6 +303,7 @@ const EN = {
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
   "Indietro": "Back",
+  "Togli tutti i miei muri": "Remove all my walls",
   "Pulisci pavimento": "Clean the floor",
   "Rimetti immagine": "Picture back",
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
@@ -2196,6 +2197,7 @@ class InimAlarmPanel extends HTMLElement {
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
+          <button class="small" data-wreset ${we.edits.some((v) => v) ? "" : "disabled"}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>${t("Togli tutti i miei muri")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
@@ -2462,6 +2464,13 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-walledit]")?.addEventListener("click", () => this._wallStart());
     const we = root.querySelector(".pl-we");
     if (we && this._wallEdit) this._wallMount(we);
+    // everything drawn or erased by hand goes: back to the walls found in the picture
+    root.querySelector("[data-wreset]")?.addEventListener("click", () => {
+      const w = this._wallEdit;
+      (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, color: w.color, base: w.base });
+      w.edits = new Uint8Array(w.edits.length);
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelector("[data-wundo]")?.addEventListener("click", () => {
       const w = this._wallEdit, u = w?.undo?.pop();
       if (!u) return;
