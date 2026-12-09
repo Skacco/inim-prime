@@ -309,7 +309,7 @@ const EN = {
   "Sinistra": "Left", "Destra": "Right", "Su": "Up", "Giù": "Down",
   "Più piccolo": "Smaller", "Più grande": "Bigger", "Adatta da solo": "Fit automatically",
   "Togli progetto": "Remove project",
-  "Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina.": "Green: the project's walls, with doors (red) and windows (light blue). They should lie on the plan's walls.",
+  "Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro per toglierlo (tratteggiato) o rimetterlo.": "Green: the project's walls, with doors (red) and windows (light blue). They should lie on the plan's walls. Tap a wall to take it away (dashed) or put it back.",
   "Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.": "Got the house drawn in ArchiFacile? Import it: exact walls, doors and windows.",
   "Progetto importato": "Project imported",
   "File ArchiFacile non valido": "Not a valid ArchiFacile file",
@@ -688,7 +688,8 @@ function afFit(model, base) {
 function afWorld(model, fit, w, h) {
   const P = (x, y) => [(fit.x0 + x * fit.kx) / w - 0.5, (fit.y0 + y * fit.ky) / w - h / w / 2];
   const k = (fit.kx + fit.ky) / 2 / w;   // world units per mm
-  const walls = model.walls.map(([x1, y1, x2, y2, t]) => ({ a: P(x1, y1), b: P(x2, y2), t: t * k, len: Math.hypot(x2 - x1, y2 - y1) }));
+  const hidden = new Set(model.hidden || []);   // walls taken away by hand (an open space)
+  const walls = model.walls.map(([x1, y1, x2, y2, t], i) => ({ a: P(x1, y1), b: P(x2, y2), t: t * k, len: Math.hypot(x2 - x1, y2 - y1), hidden: hidden.has(i) }));
   model.holes.forEach(([iw, large, dc, kind]) => {
     const wl = walls[iw];
     if (!wl || !wl.len) return;
@@ -760,7 +761,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -891,6 +892,7 @@ class Walls3D {
     if (world) {
       const lintel = H * 2100 / 2700, sill = H * 900 / 2700;
       for (const wl of world.walls) {
+        if (wl.hidden) continue;
         const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) || 1, ext = wl.t / 2 / L;
         // the ends go on by half the thickness: the corners close
         const a = [wl.a[0] - (wl.b[0] - wl.a[0]) * ext, wl.a[1] - (wl.b[1] - wl.a[1]) * ext];
@@ -2143,7 +2145,7 @@ class InimAlarmPanel extends HTMLElement {
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
           <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
-        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina.")}</div>
+        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro per toglierlo (tratteggiato) o rimetterlo.")}</div>
       </div><div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
@@ -2217,7 +2219,25 @@ class InimAlarmPanel extends HTMLElement {
       let down = false, last = null;
       const paint = (e) => {
         const w = this._wallEdit;
-        if (!w || !c._fit || w.model) return;
+        if (!w || !c._fit) return;
+        if (w.model) {   // the project: a tap on one of its walls takes it away (or puts it back)
+          if (e.type !== "pointerdown") return;
+          const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
+          const mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
+          let best = -1, bd = Infinity;
+          w.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
+            const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
+            const s = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
+            const d = Math.hypot(mx - x1 - dx * s, my - y1 - dy * s) - th / 2;
+            if (d < bd) { bd = d; best = i; }
+          });
+          if (best < 0 || bd > 12 / f.k / fit.kx) return;   // within about 12 px of a wall
+          const hid = new Set(w.model.hidden || []);
+          if (hid.has(best)) hid.delete(best); else hid.add(best);
+          w.model = { ...w.model, hidden: [...hid] };
+          this._wallDraw();
+          return;
+        }
         const r = c.getBoundingClientRect(), f = c._fit;
         const gx = (e.clientX - r.left - f.ox) / f.k, gy = (e.clientY - r.top - f.oy) / f.k;
         const pts = [[gx, gy]];
@@ -2277,12 +2297,16 @@ class InimAlarmPanel extends HTMLElement {
     // the project: its walls (and holes) where they fall on the picture
     const f = we.fit, P = (x, y) => [c._fit.ox + (f.x0 + x * f.kx) * k, c._fit.oy + (f.y0 + y * f.ky) * k];
     g.lineCap = "butt";
-    we.model.walls.forEach(([x1, y1, x2, y2, th]) => {
-      g.strokeStyle = "rgba(46, 160, 67, .85)"; g.lineWidth = Math.max(2, th * f.kx * k);
+    const hid = new Set(we.model.hidden || []);
+    we.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
+      const off = hid.has(i);   // taken away: dashed
+      g.setLineDash(off ? [6, 6] : []);
+      g.strokeStyle = off ? "rgba(120, 120, 120, .8)" : "rgba(46, 160, 67, .85)"; g.lineWidth = Math.max(2, th * f.kx * k * (off ? 0.5 : 1));
       g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
     });
+    g.setLineDash([]);
     we.model.holes.forEach(([iw, large, dc, kind]) => {
-      const v = we.model.walls[iw]; if (!v) return;
+      const v = we.model.walls[iw]; if (!v || hid.has(iw)) return;
       const L = Math.hypot(v[2] - v[0], v[3] - v[1]) || 1, ux = (v[2] - v[0]) / L, uy = (v[3] - v[1]) / L;
       g.strokeStyle = kind === 2001 ? "#29b6f6" : "#e53935"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
       g.beginPath(); g.moveTo(...P(v[0] + ux * (dc - large), v[1] + uy * (dc - large))); g.lineTo(...P(v[0] + ux * dc, v[1] + uy * dc)); g.stroke();
