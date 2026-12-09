@@ -301,6 +301,18 @@ const EN = {
   "Casa 3D": "3D house",
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
+  "Importa ArchiFacile": "Import ArchiFacile",
+  "Progetto ArchiFacile": "ArchiFacile project",
+  "muri": "walls",
+  "stanze": "rooms",
+  "Allinea alla piantina": "Line up with the plan",
+  "Sinistra": "Left", "Destra": "Right", "Su": "Up", "Giù": "Down",
+  "Più piccolo": "Smaller", "Più grande": "Bigger", "Adatta da solo": "Fit automatically",
+  "Togli progetto": "Remove project",
+  "Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina.": "Green: the project's walls, with doors (red) and windows (light blue). They should lie on the plan's walls.",
+  "Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.": "Got the house drawn in ArchiFacile? Import it: exact walls, doors and windows.",
+  "Progetto importato": "Project imported",
+  "File ArchiFacile non valido": "Not a valid ArchiFacile file",
   "Colore dei muri": "Wall colour",
   "Solo muri scuri": "Dark walls only",
   "Tocca un muro sulla piantina: verranno presi i muri di quel colore.": "Tap a wall on the plan: the walls of that colour will be taken.",
@@ -617,7 +629,88 @@ function w3dWalls(base, edits) {
 
 async function w3dAnalyse(plan) {
   const base = await w3dAuto(plan.image, plan.walls || {});
-  return w3dWalls(base, plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : null);
+  const d = w3dWalls(base, plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : null);
+  if (plan.walls?.model?.walls?.length) {   // an imported project: its walls, not the picture's
+    d.world = afWorld(plan.walls.model, plan.walls.fit || afFit(plan.walls.model, base), base.w, base.h);
+  }
+  return d;
+}
+
+// ArchiFacile project (.ArchiFacile: XML, millimetres): walls with thickness, holes (doors 1001,
+// windows 2001, openings -1) placed on a wall, rooms as lists of walls
+function afParse(text) {
+  const doc = new DOMParser().parseFromString(text, "application/xml");
+  const num = (e, a) => Number(e.getAttribute(a));
+  const walls = [...doc.querySelectorAll("murs > mur")].map((e) => [num(e, "x1"), num(e, "y1"), num(e, "x2"), num(e, "y2"), num(e, "epais") || 200]);
+  if (!walls.length) throw new Error("no walls");
+  const holes = [...doc.querySelectorAll("trous > trou")].map((e) => [num(e, "imur"), num(e, "large"), num(e, "dcoin1"), num(e, "sorte")]);
+  const rooms = [...doc.querySelectorAll("pieces > piece")].map((e) => ({
+    name: e.getAttribute("nom") || "", walls: (e.getAttribute("imurs") || "").split(",").filter(Boolean).map(Number), h: num(e, "hauteur") || 2700,
+  }));
+  return { walls, holes, rooms };
+}
+
+// where the project goes on the picture: its outline on the outline of the house drawn there
+// (the largest blob that differs from the paper around it: walls, floors, furniture; a logo or
+// a title on the side is a separate, smaller blob)
+function afFit(model, base) {
+  const { w, h, rgb } = base;
+  const X = model.walls.flatMap((v) => [v[0], v[2]]), Y = model.walls.flatMap((v) => [v[1], v[3]]);
+  const t = Math.max(...model.walls.map((v) => v[4])) / 2;
+  const mx0 = Math.min(...X) - t, mx1 = Math.max(...X) + t, my0 = Math.min(...Y) - t, my1 = Math.max(...Y) + t;
+  // the paper: the middle colour of the picture's edge
+  const edge = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  const med = (c) => { const v = edge.map((i) => rgb[i * 3 + c]).sort((p, q) => p - q); return v[v.length >> 1]; };
+  const bg = [med(0), med(1), med(2)];
+  const fg = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) fg[i] = Math.hypot(rgb[i * 3] - bg[0], rgb[i * 3 + 1] - bg[1], rgb[i * 3 + 2] - bg[2]) > 28 ? 1 : 0;
+  const seen = new Uint8Array(w * h);
+  let best = null;
+  for (let s = 0; s < w * h; s++) {
+    if (!fg[s] || seen[s]) continue;
+    const st = [s]; seen[s] = 1; let n = 0, x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (st.length) {
+      const i = st.pop(), x = i % w, y = (i - x) / w; n++;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) if (j >= 0 && j < w * h && fg[j] && !seen[j]) { seen[j] = 1; st.push(j); }
+    }
+    if (!best || n > best.n) best = { n, x0, x1: x1 + 1, y0, y1: y1 + 1 };
+  }
+  if (!best || (best.x1 - best.x0) * (best.y1 - best.y0) < w * h * 0.1) best = { x0: w * 0.05, x1: w * 0.95, y0: h * 0.05, y1: h * 0.95 };
+  // cells of the picture (320 on the long side) per millimetre, and where the project's corner falls
+  const kx = (best.x1 - best.x0) / (mx1 - mx0), ky = (best.y1 - best.y0) / (my1 - my0);
+  return { kx, ky, x0: best.x0 - mx0 * kx, y0: best.y0 - my0 * ky };
+}
+
+// the project in the 3D world (the picture is 1 wide, centred): walls, holes, rooms as polygons
+function afWorld(model, fit, w, h) {
+  const P = (x, y) => [(fit.x0 + x * fit.kx) / w - 0.5, (fit.y0 + y * fit.ky) / w - h / w / 2];
+  const k = (fit.kx + fit.ky) / 2 / w;   // world units per mm
+  const walls = model.walls.map(([x1, y1, x2, y2, t]) => ({ a: P(x1, y1), b: P(x2, y2), t: t * k, len: Math.hypot(x2 - x1, y2 - y1) }));
+  model.holes.forEach(([iw, large, dc, kind]) => {
+    const wl = walls[iw];
+    if (!wl || !wl.len) return;
+    (wl.holes ||= []).push({ s0: Math.max(0, (dc - large) / wl.len), s1: Math.min(1, dc / wl.len), kind });
+  });
+  // a room: its walls joined end to end into a polygon
+  const key = (p) => `${p[0]},${p[1]}`;
+  const rooms = model.rooms.map((r) => {
+    const segs = r.walls.map((i) => model.walls[i]).filter(Boolean).map((v) => [[v[0], v[1]], [v[2], v[3]]]);
+    if (segs.length < 3) return null;
+    const poly = [segs[0][0], segs[0][1]], used = new Set([0]);
+    for (let n = 0; n < segs.length; n++) {
+      const end = key(poly[poly.length - 1]);
+      const i = segs.findIndex((sg, j) => !used.has(j) && (key(sg[0]) === end || key(sg[1]) === end));
+      if (i < 0) break;
+      used.add(i);
+      poly.push(key(segs[i][0]) === end ? segs[i][1] : segs[i][0]);
+    }
+    return { name: r.name, poly: poly.map(([x, y]) => P(x, y)) };
+  }).filter(Boolean);
+  // walls at half their height (a doll's house): the rooms stay visible from above
+  return { walls, rooms, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
 }
 
 const M4 = {
@@ -642,7 +735,7 @@ const M4 = {
 class Walls3D {
   constructor(onView) {
     this.onView = onView;   // the view changed (to remember it)
-    this.view = { yaw: -0.5, pitch: 0.85, zoom: 1 };
+    this.view = { yaw: -0.45, pitch: 0.95, zoom: 1 };
     this.canvas = document.createElement("canvas");
     this.canvas.className = "w3c";
     const gl = this.gl = this.canvas.getContext("webgl", { antialias: true, alpha: true });
@@ -667,7 +760,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -690,6 +783,27 @@ class Walls3D {
     g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
     g.fillStyle = "rgba(229, 57, 53, .5)";
     const sx = c.width / w, sy = c.height / h;
+    const world = this.data.world;
+    if (world) {   // the project's rooms: the one holding the zone
+      const toPx = ([X, Z]) => [(X + 0.5) * c.width, (Z / this.data.aspect + 0.5) * c.height];
+      const inside = (pt, poly) => {
+        let r = false;
+        for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+          const [xi, zi] = poly[i], [xj, zj] = poly[j];
+          if ((zi > pt[1]) !== (zj > pt[1]) && pt[0] < (xj - xi) * (pt[1] - zi) / (zj - zi) + xi) r = !r;
+        }
+        return r;
+      };
+      for (const [px, py] of hot) {
+        const pt = [px / 100 - 0.5, (py / 100 - 0.5) * this.data.aspect];
+        const room = world.rooms.find((rm) => inside(pt, rm.poly));
+        if (!room) continue;
+        g.beginPath(); room.poly.map(toPx).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
+      }
+      gl.bindTexture(gl.TEXTURE_2D, this.tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+      return;
+    }
     // doors and windows are gaps in the walls: the walls are thickened by R so the gaps close,
     // the room is found, then it grows back by R up to the real walls. R grows until the room
     // closes (a small R keeps narrow rooms and corridors)
@@ -756,12 +870,45 @@ class Walls3D {
   }
 
   _build() {
-    const gl = this.gl, { boxes, aspect, img } = this.data;
-    const H = 0.075;   // wall height, plan width = 1
+    const gl = this.gl, { boxes, aspect, img, world } = this.data;
+    const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
     const v = [];
-    const side = [0.93, 0.93, 0.91], top = [0.28, 0.30, 0.34];
+    const side = [0.93, 0.93, 0.91], top = [0.28, 0.30, 0.34], glass = [0.62, 0.8, 0.95];
     const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) v.push(...q, ...n, ...col); };
-    for (const [x0, y0, x1, y1] of boxes) {
+    // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
+    const piece = (a, b, s0, s1, t, y0, y1, col, colTop) => {
+      const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz * t / 2, nz = ux * t / 2;
+      const p = (s) => [a[0] + dx * s, a[1] + dz * s];
+      const [ax, az] = p(s0), [bx, bz] = p(s1);
+      const A1 = [ax + nx, az + nz], A2 = [ax - nx, az - nz], B1 = [bx + nx, bz + nz], B2 = [bx - nx, bz - nz];
+      const V = (q, y) => [q[0], y, q[1]];
+      quad(V(A1, y1), V(B1, y1), V(B2, y1), V(A2, y1), [0, 1, 0], colTop);
+      quad(V(A1, y0), V(B1, y0), V(B1, y1), V(A1, y1), [-uz, 0, ux], col);
+      quad(V(B2, y0), V(A2, y0), V(A2, y1), V(B2, y1), [uz, 0, -ux], col);
+      quad(V(A2, y0), V(A1, y0), V(A1, y1), V(A2, y1), [-ux, 0, -uz], col);
+      quad(V(B1, y0), V(B2, y0), V(B2, y1), V(B1, y1), [ux, 0, uz], col);
+    };
+    if (world) {
+      const lintel = H * 2100 / 2700, sill = H * 900 / 2700;
+      for (const wl of world.walls) {
+        const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) || 1, ext = wl.t / 2 / L;
+        // the ends go on by half the thickness: the corners close
+        const a = [wl.a[0] - (wl.b[0] - wl.a[0]) * ext, wl.a[1] - (wl.b[1] - wl.a[1]) * ext];
+        const b = [wl.b[0] + (wl.b[0] - wl.a[0]) * ext, wl.b[1] + (wl.b[1] - wl.a[1]) * ext];
+        const sc = (s) => (s + ext) / (1 + 2 * ext);
+        const holes = (wl.holes || []).slice().sort((p, q) => p.s0 - q.s0);
+        let s = 0;
+        for (const ho of holes) {
+          const s0 = sc(ho.s0), s1 = sc(ho.s1);
+          if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top);
+          piece(a, b, s0, s1, wl.t, lintel, H, side, top);
+          if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top); piece(a, b, s0, s1, wl.t * 0.25, sill, lintel, glass, glass); }
+          s = Math.max(s, s1);
+        }
+        if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top);
+      }
+    }
+    for (const [x0, y0, x1, y1] of world ? [] : boxes) {
       const X0 = x0 - 0.5, X1 = x1 - 0.5, Z0 = (y0 - 0.5) * aspect, Z1 = (y1 - 0.5) * aspect;
       quad([X0, H, Z0], [X0, H, Z1], [X1, H, Z1], [X1, H, Z0], [0, 1, 0], top);
       quad([X0, 0, Z1], [X1, 0, Z1], [X1, H, Z1], [X0, H, Z1], [0, 0, 1], side);
@@ -825,7 +972,7 @@ class Walls3D {
   _place(w, h) {
     const a = this.data.aspect, m = this.m;
     this.host.querySelectorAll(".pdot").forEach((el) => {
-      const x = parseFloat(el.style.left) / 100 - 0.5, z = (parseFloat(el.style.top) / 100 - 0.5) * a, y = 0.11;
+      const x = parseFloat(el.style.left) / 100 - 0.5, z = (parseFloat(el.style.top) / 100 - 0.5) * a, y = (this.wallH || 0.075) * 1.3;
       const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
       el.style.transform = `translate(${(cx / cw * 0.5 + 0.5) * w}px, ${(0.5 - cy / cw * 0.5) * h}px) translate(-50%, -50%)`;
       el.style.zIndex = String(Math.round(1000 - cw * 100));
@@ -1983,7 +2130,21 @@ class InimAlarmPanel extends HTMLElement {
       // fixing the walls found in the picture: a brush adds, an eraser removes
       const we = this._wallEdit;
       const tool = (id, icon, label) => `<button class="small ${we.tool === id ? "primary" : ""}" data-wtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`;
-      body = `<div class="card planedit wedit">
+      const imp = `<label class="small"><input type="file" accept=".ArchiFacile,.archifacile,.xml" data-wimport hidden><ha-icon icon="mdi:file-import-outline"></ha-icon>${t("Importa ArchiFacile")}</label>`;
+      const fitb = (id, icon, title) => `<button class="plb" data-wfit="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`;
+      body = we.model ? `<div class="card planedit wedit">
+        <div class="ptools">
+          <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto ArchiFacile")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
+          <span class="grow"></span>
+          <button class="small" data-wact="cancel">${t("Annulla")}</button>
+          <button class="small primary" data-wact="save">${t("Salva")}</button>
+        </div>
+        <div class="ptools wfit"><span class="muted">${t("Allinea alla piantina")}</span>
+          ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
+          ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
+          <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
+        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina.")}</div>
+      </div><div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
@@ -1997,6 +2158,7 @@ class InimAlarmPanel extends HTMLElement {
         : `<label class="wsens"><span>${t("Sensibilità muri")}</span>
           <input type="range" min="50" max="190" step="5" value="${we.sens}" data-wsens><span class="muted">${t(we.sens > W3D_SENS ? "più muri" : we.sens < W3D_SENS ? "meno muri" : "normale")}</span></label>`}
         <div class="muted">${t(we.tool === "pick" ? "Tocca un muro sulla piantina: verranno presi i muri di quel colore." : "Blu: muri trovati. Verde: aggiunti da te. Rosso: tolti. Trascina sulla piantina per correggere.")}</div>
+        <div class="wimp">${imp}<span class="muted">${t("Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.")}</span></div>
       </div><div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -2041,6 +2203,7 @@ class InimAlarmPanel extends HTMLElement {
     const sens = plan.walls?.sens ?? W3D_SENS, color = plan.walls?.color || null, tol = plan.walls?.tol ?? 20;
     const base = await w3dAuto(plan.image, { sens, color, tol });
     this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2,
+      model: plan.walls?.model || null, fit: plan.walls?.fit || null,
       edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
     this._sig = ""; this._maybeRender();
   }
@@ -2054,7 +2217,7 @@ class InimAlarmPanel extends HTMLElement {
       let down = false, last = null;
       const paint = (e) => {
         const w = this._wallEdit;
-        if (!w || !c._fit) return;
+        if (!w || !c._fit || w.model) return;
         const r = c.getBoundingClientRect(), f = c._fit;
         const gx = (e.clientX - r.left - f.ox) / f.k, gy = (e.clientY - r.top - f.oy) / f.k;
         const pts = [[gx, gy]];
@@ -2110,7 +2273,20 @@ class InimAlarmPanel extends HTMLElement {
     const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
     tmp.getContext("2d").putImageData(o, 0, 0);
     g.imageSmoothingEnabled = false;
-    g.drawImage(tmp, c._fit.ox, c._fit.oy, w * k, h * k);
+    if (!we.model) { g.drawImage(tmp, c._fit.ox, c._fit.oy, w * k, h * k); return; }
+    // the project: its walls (and holes) where they fall on the picture
+    const f = we.fit, P = (x, y) => [c._fit.ox + (f.x0 + x * f.kx) * k, c._fit.oy + (f.y0 + y * f.ky) * k];
+    g.lineCap = "butt";
+    we.model.walls.forEach(([x1, y1, x2, y2, th]) => {
+      g.strokeStyle = "rgba(46, 160, 67, .85)"; g.lineWidth = Math.max(2, th * f.kx * k);
+      g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
+    });
+    we.model.holes.forEach(([iw, large, dc, kind]) => {
+      const v = we.model.walls[iw]; if (!v) return;
+      const L = Math.hypot(v[2] - v[0], v[3] - v[1]) || 1, ux = (v[2] - v[0]) / L, uy = (v[3] - v[1]) / L;
+      g.strokeStyle = kind === 2001 ? "#29b6f6" : "#e53935"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
+      g.beginPath(); g.moveTo(...P(v[0] + ux * (dc - large), v[1] + uy * (dc - large))); g.lineTo(...P(v[0] + ux * dc, v[1] + uy * dc)); g.stroke();
+    });
   }
 
   // shrink the picture (max 1800 px, JPEG) so it fits HA's storage
@@ -2151,6 +2327,29 @@ class InimAlarmPanel extends HTMLElement {
       we2.base = await w3dAuto(we2.plan.image, we2);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelector("[data-wimport]")?.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0], we2 = this._wallEdit;
+      if (!file || !we2) return;
+      try {
+        we2.model = afParse(await file.text());
+        we2.fit = afFit(we2.model, we2.base);
+        this._toast(`${t("Progetto importato")}: ${we2.model.walls.length} ${t("muri")}`);
+      } catch (err) { this._toast(t("File ArchiFacile non valido")); }
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelector("[data-wnomodel]")?.addEventListener("click", () => { const we2 = this._wallEdit; we2.model = null; we2.fit = null; this._sig = ""; this._maybeRender(); });
+    root.querySelectorAll("[data-wfit]").forEach((el) => el.addEventListener("click", () => {
+      const we2 = this._wallEdit, f2 = we2.fit, d = el.dataset.wfit;
+      if (d === "auto") we2.fit = afFit(we2.model, we2.base);
+      else if (d === "l") f2.x0 -= 0.5; else if (d === "r") f2.x0 += 0.5; else if (d === "u") f2.y0 -= 0.5; else if (d === "d") f2.y0 += 0.5;
+      else {   // bigger/smaller around the project's centre
+        const X = we2.model.walls.flatMap((v) => [v[0], v[2]]), Y = we2.model.walls.flatMap((v) => [v[1], v[3]]);
+        const mx = (Math.min(...X) + Math.max(...X)) / 2, my = (Math.min(...Y) + Math.max(...Y)) / 2, k = d === "in" ? 1.01 : 1 / 1.01;
+        const cx = f2.x0 + mx * f2.kx, cy = f2.y0 + my * f2.ky;
+        f2.kx *= k; f2.ky *= k; f2.x0 = cx - mx * f2.kx; f2.y0 = cy - my * f2.ky;
+      }
+      this._wallDraw();
+    }));
     root.querySelector("[data-wnocolor]")?.addEventListener("click", async () => {
       const we2 = this._wallEdit; we2.color = null;
       we2.base = await w3dAuto(we2.plan.image, we2);
@@ -2160,7 +2359,8 @@ class InimAlarmPanel extends HTMLElement {
       const we2 = this._wallEdit;
       if (el.dataset.wact === "save") {
         const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl
-          : { ...pl, walls: { sens: we2.sens, ...(we2.color ? { color: we2.color, tol: we2.tol } : {}), edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
+          : { ...pl, walls: { sens: we2.sens, ...(we2.color ? { color: we2.color, tol: we2.tol } : {}),
+            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
           this._plans = plans2;
@@ -3466,6 +3666,11 @@ const STYLE = `
   .wsens { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; font-size: 14px; }
   .wsens input { flex: 1; max-width: 260px; accent-color: var(--primary-color); }
   .wsens .small { margin-top: 0; }
+  .wedit label.small { margin-top: 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .wimp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
+  .wmodel { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
+  .wfit { margin-top: 8px; align-items: center; }
+  .wfit .plb ha-icon { --mdc-icon-size: 18px; }
   .wsw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--divider-color); flex: none; }
   .pl-w3 .w3c { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
   .pl-w3 .pdot { left: 0 !important; top: 0 !important; width: 24px; height: 24px; border-width: 1.5px; }
