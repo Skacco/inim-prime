@@ -145,6 +145,7 @@ def _build_gateway(data: InimPrimeConfigData) -> InimPrimeGateway:
             host = host,
             api_key = primelan_conf["api_key"],
             use_https = primelan_conf["use_https"],
+            logger = logging.getLogger(f"{__name__}.primelan"),
         )
         primelan_adapter = PrimelanAdapter(primelan_client)
 
