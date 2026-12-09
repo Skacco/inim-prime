@@ -1,4 +1,10 @@
-## Novità 1.5.9
+## Novità 1.5.10
+
+- **SmartLiving**: se la centrale non si collega, il motivo viene scritto nel log; il debug ora mostra anche il dialogo con la scheda.
+- **Debug**: un solo interruttore ("Abilita registrazione di debug") per l'integrazione e tutte le librerie, Native, PrimeLAN e SmartLiving.
+- **Alimentatore**: i sensori non spariscono più se la prima lettura dopo un riavvio fallisce.
+
+### Novità della 1.5.9
 
 - **PrimeLAN**: corretta la connessione Native con alcune schede PrimeLAN (es. firmware 4.00), che davano *"Inner frame length mismatch"*.
 
