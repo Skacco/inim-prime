@@ -319,6 +319,7 @@ class NativeAdapter:
         "_power_supported",
         "_power_values",
         "_power_at",
+        "_power_fails",
         "_event_types",
         "_commanded_scenario",
         "_commanded_mask",
@@ -375,6 +376,7 @@ class NativeAdapter:
         # read every 5 minutes: they change slowly
         self._power_values: dict | None = None
         self._power_at: float = 0.0
+        self._power_fails: int = 0
         self._event_types: list | None = None
         self._commanded_scenario: int | None = None
         self._commanded_mask: frozenset[int] | None = None
@@ -982,11 +984,15 @@ class NativeAdapter:
                     self._power_at = time.monotonic()
                     self._power_supported = True
                 except Exception as err:  # noqa: BLE001 - optional page
-                    if self._power_supported is None:
-                        _LOGGER.debug("Power supply values not available: %r", err)
-                        self._power_supported = False
-                    else:
+                    if self._power_supported:
                         raise
+                    # never read yet: a busy panel at startup is not a missing page.
+                    # Try again in a minute; give up only after 3 failures in a row.
+                    self._power_fails += 1
+                    self._power_at = time.monotonic() - POWER_VALUES_INTERVAL + 60
+                    _LOGGER.debug("Power supply values not read (%d/3): %r", self._power_fails, err)
+                    if self._power_fails >= 3:
+                        self._power_supported = False
             power = self._power_values or {}
             self._system_faults = UnifiedSystemFaults(
                 supply_voltage = voltage, faults = faults, battery_voltage = battery_voltage, flags = flags,

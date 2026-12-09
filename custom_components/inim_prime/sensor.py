@@ -98,11 +98,11 @@ def _add_power_sensors_when_known(entry, coordinator, async_add_entities) -> Non
         if faults.battery_resistance is not None:
             new.append(PanelBatteryResistanceSensor(coordinator))
         new.extend(PanelPowerSensor(coordinator, key) for key in PANEL_POWER_INFO if key in (faults.power or {}))
-        if new or faults.battery_voltage is not None:
-            # one look is enough: the panel either has the power supply page or not
+        if new:
+            # keep listening until the power supply page has been read once
+            # (it can fail at startup and be read a minute later)
             added = True
             remove()
-        if new:
             async_add_entities(new)
 
     unsubscribe = coordinator.async_add_listener(_check)
