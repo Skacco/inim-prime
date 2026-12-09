@@ -298,6 +298,8 @@ const EN = {
   "Telefoni": "Phones",
   "Quando avvisare": "When to notify",
   "Invia una prova": "Send a test",
+  "Casa 3D": "3D house",
+  "Il 3D non è supportato da questo browser.": "3D is not supported by this browser.",
   "Nessun telefono ha questa notifica attiva": "No phone has this notification on",
   "Silenzia 1 ora": "Silence 1 hour",
   "Riattiva": "Turn back on",
@@ -503,6 +505,306 @@ function holdButton(el, run, tapped, ms = 700) {
   });
 }
 
+// "Casa 3D": the walls are found in the floor plan picture (dark, thick, not coloured lines)
+// and raised; the picture lies on the floor; the zones stand on it. Plain WebGL, no library.
+const W3D_CACHE = new Map();   // picture -> { boxes, aspect, img }
+
+async function w3dAnalyse(src) {
+  if (W3D_CACHE.has(src)) return W3D_CACHE.get(src);
+  const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
+  const N = 320;   // the picture is shrunk: thin lines (texts, furniture, dimensions) fade into grey and are lost
+  const k = N / Math.max(img.width, img.height);
+  const w = Math.max(8, Math.round(img.width * k)), h = Math.max(8, Math.round(img.height * k));
+  const c = document.createElement("canvas"); c.width = w; c.height = h;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
+  const px = g.getImageData(0, 0, w, h).data;
+  let m = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2];
+    const lum = 0.299 * r + 0.587 * gg + 0.114 * b;
+    m[i] = lum < 105 && Math.max(r, gg, b) - Math.min(r, gg, b) < 70 ? 1 : 0;
+  }
+  // small blobs (letters, symbols, a door handle) are not walls
+  const seen = new Uint8Array(w * h), stack = [];
+  const minSize = Math.max(25, Math.round(w * h / 2500));
+  for (let s = 0; s < w * h; s++) {
+    if (!m[s] || seen[s]) continue;
+    const comp = []; stack.push(s); seen[s] = 1;
+    let x0 = w, x1 = 0, y0 = h, y1 = 0;
+    while (stack.length) {
+      const i = stack.pop(); comp.push(i);
+      const x = i % w, y = (i - x) / w;
+      x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
+      for (const j of [i - 1, i + 1, i - w, i + w]) {
+        if (j < 0 || j >= w * h || seen[j] || !m[j]) continue;
+        if ((j === i - 1 && x === 0) || (j === i + 1 && x === w - 1)) continue;
+        seen[j] = 1; stack.push(j);
+      }
+    }
+    // a wall is long: a blob both small and compact goes
+    if (comp.length < minSize || Math.max(x1 - x0, y1 - y0) < 10) comp.forEach((i) => { m[i] = 0; });
+  }
+  // rectangles: runs on each row, joined with the identical run on the rows below
+  const boxes = [], open = new Map();
+  for (let y = 0; y <= h; y++) {
+    const runs = new Map();
+    if (y < h) for (let x = 0; x < w; x++) {
+      if (!m[y * w + x]) continue;
+      let e = x; while (e + 1 < w && m[y * w + e + 1]) e++;
+      runs.set(`${x},${e}`, [x, e]); x = e;
+    }
+    for (const [key, b] of open) if (!runs.has(key)) { boxes.push(b); open.delete(key); }
+    for (const [key, [x, e]] of runs) if (!open.has(key)) open.set(key, { x0: x, x1: e + 1, y0: y, y1: y + 1 });
+    for (const [key, b] of open) if (runs.has(key)) b.y1 = y + 1;
+  }
+  const res = { boxes: boxes.map((b) => [b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h]), aspect: h / w, img, m, w, h };
+  W3D_CACHE.set(src, res);
+  return res;
+}
+
+const M4 = {
+  persp(fov, a, n, f) { const t = 1 / Math.tan(fov / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; },
+  look(e, c, u) {
+    const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+    const nrm = (v) => { const l = Math.hypot(...v) || 1; return v.map((x) => x / l); };
+    const crs = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+    const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    const z = nrm(sub(e, c)), x = nrm(crs(u, z)), y = crs(z, x);
+    return [x[0], y[0], z[0], 0, x[1], y[1], z[1], 0, x[2], y[2], z[2], 0, -dot(x, e), -dot(y, e), -dot(z, e), 1];
+  },
+  mul(a, b) {
+    const o = new Array(16);
+    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
+      let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + j] * b[i * 4 + k]; o[i * 4 + j] = s;
+    }
+    return o;
+  },
+};
+
+class Walls3D {
+  constructor(onView) {
+    this.onView = onView;   // the view changed (to remember it)
+    this.view = { yaw: -0.5, pitch: 0.85, zoom: 1 };
+    this.canvas = document.createElement("canvas");
+    this.canvas.className = "w3c";
+    const gl = this.gl = this.canvas.getContext("webgl", { antialias: true, alpha: true });
+    if (!gl) return;
+    const sh = (type, src) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); return s; };
+    const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
+    this.pWall = prog(`attribute vec3 p; attribute vec3 n; attribute vec3 c; uniform mat4 m; varying vec3 vc;
+      void main(){ gl_Position = m * vec4(p, 1.0); float l = 0.62 + 0.38 * max(dot(n, normalize(vec3(-0.4, 1.0, 0.55))), 0.0); vc = c * l; }`,
+      `precision mediump float; varying vec3 vc; void main(){ gl_FragColor = vec4(vc, 1.0); }`);
+    this.pFloor = prog(`attribute vec3 p; attribute vec2 uv; uniform mat4 m; varying vec2 vu; void main(){ gl_Position = m * vec4(p, 1.0); vu = uv; }`,
+      `precision mediump float; uniform sampler2D t; varying vec2 vu; void main(){ vec4 c = texture2D(t, vu); gl_FragColor = vec4(mix(c.rgb, vec3(1.0), 0.12), 1.0); }`);
+    this.bWall = gl.createBuffer(); this.bFloor = gl.createBuffer(); this.tex = gl.createTexture();
+    this._bind();
+  }
+
+  get ok() { return Boolean(this.gl); }
+
+  // put the 3D into `host` (redrawn by the panel: the canvas is kept and moved in)
+  // hot: [x %, y %] of the open zones: their room turns red
+  async mount(host, src, hot = []) {
+    if (!this.gl) return;
+    host.prepend(this.canvas);
+    this.host = host;
+    if (this.src !== src) {
+      this.src = src; this.data = null; this.hotKey = null;
+      const d = await w3dAnalyse(src).catch(() => null);
+      if (this.src !== src || !d) return;
+      this.data = d; this._build();
+    }
+    const key = JSON.stringify(hot);
+    if (this.data && key !== this.hotKey) { this.hotKey = key; this._floor(hot); }
+    this.draw();
+  }
+
+  // the floor: the picture, with the rooms of the open zones painted red
+  // (the room: what can be reached from the zone without crossing a wall)
+  _floor(hot) {
+    const gl = this.gl, { img, m, w, h } = this.data;
+    const k = Math.min(1, 2048 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext("2d");
+    g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    g.fillStyle = "rgba(229, 57, 53, .5)";
+    const sx = c.width / w, sy = c.height / h;
+    // doors and windows are gaps in the walls: the walls are thickened by R so the gaps close,
+    // the room is found, then it grows back by R up to the real walls. R grows until the room
+    // closes (a small R keeps narrow rooms and corridors)
+    const dist = new Uint8Array(w * h).fill(255), q = [];
+    for (let i = 0; i < w * h; i++) if (m[i]) { dist[i] = 0; q.push(i); }
+    for (let qi = 0; qi < q.length; qi++) {
+      const i = q[qi], x = i % w;
+      if (dist[i] >= 14) continue;
+      for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) {
+        if (x + dx < 0 || x + dx >= w) continue;
+        const j = i + dy * w + dx;
+        if (j < 0 || j >= w * h || dist[j] !== 255) continue;
+        dist[j] = dist[i] + 1; q.push(j);
+      }
+    }
+    const room = (px, py, R) => {
+      const blocked = (j) => dist[j] <= R;
+      let s = Math.floor(py / 100 * h) * w + Math.floor(px / 100 * w);
+      if (!(s >= 0 && s < w * h)) return null;
+      if (blocked(s)) {   // the dot sits on (or by) a wall: start from the nearest free cell
+        const x = s % w, y = (s - x) / w;
+        let best = -1, bd = 1e9;
+        for (let dy = -16; dy <= 16; dy++) for (let dx = -16; dx <= 16; dx++) {
+          const xx = x + dx, yy = y + dy, j = yy * w + xx;
+          if (xx < 0 || yy < 0 || xx >= w || yy >= h || blocked(j)) continue;
+          if (dx * dx + dy * dy < bd) { bd = dx * dx + dy * dy; best = j; }
+        }
+        if (best < 0) return null;
+        s = best;
+      }
+      const seen = new Uint8Array(w * h), stack = [s], cells = [];
+      seen[s] = 1;
+      while (stack.length) {
+        const i = stack.pop(); cells.push(i);
+        if (cells.length > w * h * 0.25) return null;   // not closed: outside, or a wide opening
+        const x = i % w;
+        for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+          if (j < 0 || j >= w * h || seen[j] || blocked(j)) continue;
+          seen[j] = 1; stack.push(j);
+        }
+      }
+      let edge = cells.slice();   // back to the real walls
+      for (let r = 0; r <= 2 * R; r++) {
+        const next = [];
+        for (const i of edge) {
+          const x = i % w;
+          for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w]) {
+            if (j < 0 || j >= w * h || seen[j] || m[j]) continue;
+            seen[j] = 1; next.push(j); cells.push(j);
+          }
+        }
+        edge = next;
+      }
+      return cells;
+    };
+    for (const [px, py] of hot) {
+      let cells = null;
+      for (const R of [3, 5, 7, 9, 12]) if ((cells = room(px, py, R))) break;
+      if (!cells) continue;
+      for (const i of cells) { const x = i % w; g.fillRect(x * sx, ((i - x) / w) * sy, sx + 0.5, sy + 0.5); }
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+  }
+
+  _build() {
+    const gl = this.gl, { boxes, aspect, img } = this.data;
+    const H = 0.075;   // wall height, plan width = 1
+    const v = [];
+    const side = [0.93, 0.93, 0.91], top = [0.28, 0.30, 0.34];
+    const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) v.push(...q, ...n, ...col); };
+    for (const [x0, y0, x1, y1] of boxes) {
+      const X0 = x0 - 0.5, X1 = x1 - 0.5, Z0 = (y0 - 0.5) * aspect, Z1 = (y1 - 0.5) * aspect;
+      quad([X0, H, Z0], [X0, H, Z1], [X1, H, Z1], [X1, H, Z0], [0, 1, 0], top);
+      quad([X0, 0, Z1], [X1, 0, Z1], [X1, H, Z1], [X0, H, Z1], [0, 0, 1], side);
+      quad([X1, 0, Z0], [X0, 0, Z0], [X0, H, Z0], [X1, H, Z0], [0, 0, -1], side);
+      quad([X1, 0, Z1], [X1, 0, Z0], [X1, H, Z0], [X1, H, Z1], [1, 0, 0], side);
+      quad([X0, 0, Z0], [X0, 0, Z1], [X0, H, Z1], [X0, H, Z0], [-1, 0, 0], side);
+    }
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
+    this.nWall = v.length / 9;
+    const a2 = aspect / 2;
+    const f = [-0.5, 0, -a2, 0, 0, -0.5, 0, a2, 0, 1, 0.5, 0, a2, 1, 1, -0.5, 0, -a2, 0, 0, 0.5, 0, a2, 1, 1, 0.5, 0, -a2, 1, 0];
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bFloor); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(f), gl.STATIC_DRAW);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+  }
+
+  _matrix(w, h) {
+    const { yaw, pitch, zoom } = this.view;
+    const a = this.data?.aspect || 0.7;
+    // a narrow screen (a phone upright) needs to step back to see it all
+    const d = (1.0 + a * 0.35) * Math.max(1, 1.25 / (w / h)) ** 0.6 / zoom;
+    const eye = [Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d];
+    return M4.mul(M4.persp(0.75, w / h, 0.01, 20), M4.look(eye, [0, 0, 0], [0, 1, 0]));
+  }
+
+  draw() {
+    const gl = this.gl, c = this.canvas;
+    if (!gl || !this.host) return;
+    const r = this.host.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!r.width || !r.height) return;
+    const W = Math.round(r.width * dpr), Hh = Math.round(r.height * dpr);
+    if (c.width !== W || c.height !== Hh) { c.width = W; c.height = Hh; }
+    gl.viewport(0, 0, W, Hh);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    if (!this.data) return;
+    const m = this.m = this._matrix(r.width, r.height);
+    gl.enable(gl.DEPTH_TEST);
+    gl.useProgram(this.pFloor);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.pFloor, "m"), false, m);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bFloor);
+    const fp = gl.getAttribLocation(this.pFloor, "p"), fu = gl.getAttribLocation(this.pFloor, "uv");
+    gl.enableVertexAttribArray(fp); gl.vertexAttribPointer(fp, 3, gl.FLOAT, false, 20, 0);
+    gl.enableVertexAttribArray(fu); gl.vertexAttribPointer(fu, 2, gl.FLOAT, false, 20, 12);
+    gl.bindTexture(gl.TEXTURE_2D, this.tex);
+    gl.drawArrays(gl.TRIANGLES, 0, 6);
+    gl.disableVertexAttribArray(fu);
+    gl.useProgram(this.pWall);
+    gl.uniformMatrix4fv(gl.getUniformLocation(this.pWall, "m"), false, m);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall);
+    for (const [name, size, off] of [["p", 3, 0], ["n", 3, 12], ["c", 3, 24]]) {
+      const l = gl.getAttribLocation(this.pWall, name);
+      gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 36, off);
+    }
+    gl.drawArrays(gl.TRIANGLES, 0, this.nWall);
+    this._place(r.width, r.height);
+  }
+
+  // the zones (HTML, so they keep their colours, blinking and tap) follow the floor
+  _place(w, h) {
+    const a = this.data.aspect, m = this.m;
+    this.host.querySelectorAll(".pdot").forEach((el) => {
+      const x = parseFloat(el.style.left) / 100 - 0.5, z = (parseFloat(el.style.top) / 100 - 0.5) * a, y = 0.11;
+      const cx = m[0] * x + m[4] * y + m[8] * z + m[12], cy = m[1] * x + m[5] * y + m[9] * z + m[13], cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+      el.style.transform = `translate(${(cx / cw * 0.5 + 0.5) * w}px, ${(0.5 - cy / cw * 0.5) * h}px) translate(-50%, -50%)`;
+      el.style.zIndex = String(Math.round(1000 - cw * 100));
+    });
+  }
+
+  _bind() {
+    const c = this.canvas, pts = new Map();
+    let x0 = 0, y0 = 0, v0 = null, d0 = 0;
+    const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const frame = () => { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(); }); };
+    c.addEventListener("pointerdown", (e) => {
+      c.setPointerCapture(e.pointerId);
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      x0 = e.clientX; y0 = e.clientY; v0 = { ...this.view };
+      if (pts.size === 2) d0 = dist();
+    });
+    c.addEventListener("pointermove", (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size >= 2) { if (d0) this.view.zoom = Math.max(0.6, Math.min(4, v0.zoom * dist() / d0)); }
+      else {
+        this.view.yaw = v0.yaw - (e.clientX - x0) / 180;
+        this.view.pitch = Math.max(0.25, Math.min(1.53, v0.pitch + (e.clientY - y0) / 220));
+      }
+      frame();
+    });
+    const up = (e) => { pts.delete(e.pointerId); d0 = 0; if (!pts.size) this.onView?.(this.view); else { const p = [...pts.values()][0]; x0 = p.x; y0 = p.y; v0 = { ...this.view }; } };
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+    c.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this.view.zoom = Math.max(0.6, Math.min(4, this.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+      frame(); clearTimeout(this._wt); this._wt = setTimeout(() => this.onView?.(this.view), 400);
+    }, { passive: false });
+    window.addEventListener("resize", frame);
+  }
+}
+
 class InimAlarmPanel extends HTMLElement {
   constructor() {
     super();
@@ -557,7 +859,7 @@ class InimAlarmPanel extends HTMLElement {
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
       if (typeof ui.eventsHidden === "boolean") this._eventsHidden = ui.eventsHidden;
       if (typeof ui.openHidden === "boolean") this._openHidden = ui.openHidden;
-      if (["single", "main", "grid", "3d"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
+      if (["single", "main", "grid", "3d", "casa"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
       if (ui.planView) this._setPlanView(ui.planView);
       this._sig = ""; this._maybeRender();
     }).catch(() => { this._uiReady = true; /* older HA: this browser only */ });
@@ -1583,13 +1885,14 @@ class InimAlarmPanel extends HTMLElement {
     const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
     // layouts: one floor at a time, one big + the others small, or all of them together
     // the 3D view has no drag and drop: in edit mode the floors are shown big + small
-    // one floor: one at a time or 3D (the others need more floors)
-    const layout = edit && this._planLayout === "3d" ? (plans.length < 2 ? "single" : "main")
-      : plans.length < 2 ? (this._planLayout === "3d" ? "3d" : "single") : this._planLayout;
+    // one floor: one at a time or the 3D ones (the others need more floors); no 3D while editing
+    let layout = this._planLayout;
+    if (plans.length < 2 && !["3d", "casa"].includes(layout)) layout = "single";
+    if (edit && ["3d", "casa"].includes(layout)) layout = plans.length < 2 ? "single" : "main";
     const box = (pl, i, cls) => `<div class="plan ${cls} ${edit && cls !== "thumb" ? "editing" : ""} ${edit && layout === "grid" && i === this._planIdx ? "cur" : ""}" data-pi="${i}"${cls === "thumb" ? ` data-plan="${i}"` : ""}>
       <img src="${pl.image}" alt="" draggable="false">${dots(pl, edit && cls !== "thumb")}${cls === "thumb" ? `<span class="pname">${esc(pl.name)}</span>` : ""}</div>`;
-    const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"], ["3d", "mdi:layers-triple-outline", "Vista 3D dei piani"]];
-    const switcher = plans.length ? `<span class="playout">${L.filter(([id]) => plans.length > 1 || id === "single" || id === "3d").map(([id, icon, title]) =>
+    const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"], ["3d", "mdi:layers-triple-outline", "Vista 3D dei piani"], ["casa", "mdi:cube-outline", "Casa 3D"]];
+    const switcher = plans.length ? `<span class="playout">${L.filter(([id]) => plans.length > 1 || ["single", "3d", "casa"].includes(id)).map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     // the pencil: icon only, at the far right (on a phone it sits in the page title line)
     const ctrl = `${switcher}${!edit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
@@ -1617,13 +1920,16 @@ class InimAlarmPanel extends HTMLElement {
           <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
           </div>`).join("")}
       </div></div>`;
+    } else if (layout === "casa") {
+      // the walls raised from the picture (see Walls3D), one floor at a time
+      body = `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
       body = `<div class="planwrap pl-single">${box(plans[this._planIdx], this._planIdx, "big")}</div>`;
     }
     // floor buttons: always for one floor at a time; in edit mode to pick the floor to rename, move or delete
-    const floors = layout === "single" || edit ? plans.map((pl, i) =>
+    const floors = layout === "single" || (layout === "casa" && plans.length > 1) || edit ? plans.map((pl, i) =>
       `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("") : "";
     const arrows = edit && plans.length > 1 ? `<span class="mvb" data-planact="left" title="${t("Sposta prima")}"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
       <span class="mvb" data-planact="right" title="${t("Sposta dopo")}"><ha-icon icon="mdi:chevron-right"></ha-icon></span>` : "";
@@ -1677,6 +1983,16 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
       this._planIdx = Number(el.dataset.plan); this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
+    const w3 = root.querySelector(".pl-w3");
+    if (w3) {
+      this._w3 ||= new Walls3D();
+      const pl = (this._plans || [])[this._planIdx];
+      if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
+      else if (pl) {
+        const open = new Set((this._p?.zones || []).filter((z) => this._s(z.state)?.state === "on" && this._s(z.bypass)?.state !== "on").map((z) => z.state));
+        this._w3.mount(w3, pl.image, Object.entries(pl.zones || {}).filter(([id]) => open.has(id)).map(([, xy]) => xy));
+      }
+    }
     const stage = root.querySelector(".pl-3d .stage");
     if (stage) {
       // one finger (or the mouse): turn; two fingers: pinch to zoom; mouse wheel: zoom
@@ -2952,6 +3268,13 @@ const STYLE = `
     .pl-3d .pdot ha-icon { display: none; }
     .pl-3d .lname { font-size: 11px; padding: 1px 6px; }
   }
+  /* Casa 3D: the canvas fills the room, the zones are placed on it by Walls3D */
+  .pl-w3 { position: relative; height: var(--ph, 600px); min-height: 360px; overflow: hidden; touch-action: none; user-select: none; }
+  .pl-w3 .w3c { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
+  .pl-w3 .pdot { left: 0 !important; top: 0 !important; width: 24px; height: 24px; border-width: 1.5px; }
+  .pl-w3 .pdot:not([style*="translate("]) { visibility: hidden; }
+  .pl-w3 .pdot ha-icon { --mdc-icon-size: 14px; }
+  .pl-w3 .plab { font-size: 11px; }
   .plan.cur { outline: 3px solid var(--primary-color); outline-offset: -3px; }
   @media (max-width: 700px) {
     .pl-main { flex-direction: column; align-items: stretch; }
