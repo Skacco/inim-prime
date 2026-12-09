@@ -318,6 +318,9 @@ const EN = {
   "Stella: anche nella <b>Dashboard</b>": "Star: also on the <b>Dashboard</b>",
   "Manina: si comanda tenendo premuto": "Hand: switched by holding it",
   "Tocca per tornare al pannello": "Tap to go back to the panel",
+  "Schermata iniziale": "Start screen",
+  "La scheda che si apre aprendo il pannello su questo dispositivo.": "The tab shown when the panel opens on this device.",
+  "Ultima scheda usata": "Last tab used",
   "Suono in allarme": "Alarm sound"
   };
 let LANG = "it";
@@ -570,6 +573,17 @@ class InimAlarmPanel extends HTMLElement {
     this._ui = { ...(this._ui || {}), [key]: value };
     this._hass?.connection.sendMessagePromise({ type: "frontend/set_user_data", key: "inim_prime_ui", value: this._ui }).catch(() => {});
   }
+  // the tab the page opens on, chosen per device in the settings: the Dashboard (default),
+  // the last one used, or a given one (e.g. the plan on a wall tablet)
+  _startTab() {
+    let start = "allarme";
+    try {
+      const pref = localStorage.getItem("inim-panel-start") || "allarme";
+      start = pref === "last" ? (localStorage.getItem("inim-panel-last-tab") || "allarme") : pref;
+    } catch (e) { /* no storage */ }
+    return start;
+  }
+
   // ?tab=… in the address (e.g. from a notification) opens that tab, then leaves the address clean.
   // Without it, arriving on the page (e.g. "Allarme" in the sidebar, also when already here)
   // goes back to the Dashboard tab.
@@ -578,8 +592,9 @@ class InimAlarmPanel extends HTMLElement {
     const params = new URLSearchParams(location.search);
     const tab = params.get("tab");
     if (!tab) {
-      if (arrived && this._tab !== "allarme" && location.pathname.startsWith("/inim-prime")) {
-        this._tab = "allarme"; this._sig = ""; this._maybeRender();
+      const start = this._startTab();
+      if (arrived && this._tab !== start && location.pathname.startsWith("/inim-prime")) {
+        this._tab = start; this._sig = ""; this._maybeRender();
       }
       return;
     }
@@ -592,7 +607,7 @@ class InimAlarmPanel extends HTMLElement {
 
   connectedCallback() {
     if (!this._popup) FULL_VIEWS.add(this);
-    if (!this._card && !this._popup) this._tab = "allarme";
+    if (!this._card && !this._popup) this._tab = this._startTab();
     this._tabFromUrl();
     // a navigation (sidebar click) resets the tab; "back" (also closing an HA dialog) does not
     this._onLocation = () => this._tabFromUrl(true);
@@ -1868,6 +1883,15 @@ class InimAlarmPanel extends HTMLElement {
       <h3><ha-icon icon="mdi:tablet-cellphone"></ha-icon><span>${t("Questo dispositivo")}</span></h3>
       <label class="nrow"><input type="checkbox" data-sound="1" ${this._sound ? "checked" : ""}>
         <ha-icon icon="mdi:volume-high"></ha-icon><span><b>${t("Suono in allarme")}</b><br><small>${t("Quando scatta l'allarme questo schermo suona (utile sui tablet a muro).")}</small></span></label>
+      <div class="nrow"><ha-icon icon="mdi:home-import-outline"></ha-icon>
+        <span><b>${t("Schermata iniziale")}</b><br><small>${t("La scheda che si apre aprendo il pannello su questo dispositivo.")}</small></span>
+        <select class="startsel" data-start>${(() => {
+          let pref = "allarme";
+          try { pref = localStorage.getItem("inim-panel-start") || "allarme"; } catch (e) { /* no storage */ }
+          const opts = [["allarme", t("Dashboard")], ["last", t("Ultima scheda usata")],
+            ...this._tabs(p).filter((x) => x.id !== "allarme" && x.id !== "notifiche").map((x) => [x.id, t(x.label)])];
+          return opts.map(([v, l]) => `<option value="${esc(v)}" ${v === pref ? "selected" : ""}>${esc(l)}</option>`).join("");
+        })()}</select></div>
     </div>`;
     if (!this._hass.user?.is_admin) return device;
     return device + this._adminSettings(p);
@@ -2417,6 +2441,9 @@ class InimAlarmPanel extends HTMLElement {
       this._saving = false; this._lastTouch = Date.now();
       this._sig = ""; this._maybeRender();
     });
+    root.querySelector("[data-start]")?.addEventListener("change", (e) => {
+      try { localStorage.setItem("inim-panel-start", e.target.value); } catch (err) { /* no storage */ }
+    });
     root.querySelector("[data-sound]")?.addEventListener("change", () => {
       this._sound = !this._sound;
       try { localStorage.setItem("inim-panel-sound", this._sound ? "1" : "0"); } catch (e) { /* no storage */ }
@@ -2435,6 +2462,8 @@ class InimAlarmPanel extends HTMLElement {
         this._tabsScroll = Math.max(0, Math.min(x, bar.scrollWidth - bar.clientWidth));
       }
       this._tab = el.dataset.tab;
+      // the settings are not a place to come back to
+      if (this._tab !== "notifiche") try { localStorage.setItem("inim-panel-last-tab", this._tab); } catch (e) { /* no storage */ }
       this._sig = ""; this._maybeRender();
     }));
     root.querySelector(".ov-disarm")?.addEventListener("click", () => this._action("alarm_disarm"));
@@ -2940,6 +2969,10 @@ const STYLE = `
   .ngrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
   .nrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .nrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  div.nrow { cursor: default; }
+  div.nrow > span { flex: 1; min-width: 0; }
+  .startsel { flex: none; max-width: 45%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color);
+    background: var(--inim-card); color: var(--primary-text-color); font: inherit; font-size: 14px; }
   .nrow ha-icon { color: var(--secondary-text-color); flex: none; }
   .nrow b { font-weight: 500; }
   .nrow small { color: var(--secondary-text-color); font-size: 12px; }
