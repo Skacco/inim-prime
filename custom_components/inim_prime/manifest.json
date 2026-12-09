@@ -18,10 +18,15 @@
   "documentation": "https://github.com/Skacco/inim-prime",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/Skacco/inim-prime/issues",
+  "loggers": [
+    "inim.prime.native",
+    "inim.prime.primelan",
+    "inim.smartliving"
+  ],
   "requirements": [
     "inim-prime-native==0.2.9",
     "inim-prime-primelan==0.1.5",
-    "inim-smartliving==0.1.0"
+    "inim-smartliving==0.1.1"
   ],
   "version": "1.5.9"
 }
