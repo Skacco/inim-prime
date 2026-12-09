@@ -309,7 +309,7 @@ const EN = {
   "Sinistra": "Left", "Destra": "Right", "Su": "Up", "Giù": "Down",
   "Più piccolo": "Smaller", "Più grande": "Bigger", "Adatta da solo": "Fit automatically",
   "Togli progetto": "Remove project",
-  "Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro.": "Green: the project's walls, with doors (red) and windows (light blue). They should lie on the plan's walls. Tap a wall: it becomes a glass wall (light blue), then goes (dashed), then is a wall again.",
+  "Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).": "Green: the project's walls, with doors (red) and windows (light blue). They should lie on the plan's walls. Tap a wall: it becomes a glass wall (light blue), then goes (dashed), then is a wall again. Tap a corner: puts or removes a column (orange).",
   "Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.": "Got the house drawn in ArchiFacile? Import it: exact walls, doors and windows.",
   "Progetto importato": "Project imported",
   "File ArchiFacile non valido": "Not a valid ArchiFacile file",
@@ -711,8 +711,13 @@ function afWorld(model, fit, w, h) {
     }
     return { name: r.name, poly: poly.map(([x, y]) => P(x, y)) };
   }).filter(Boolean);
+  // columns (a pillar where walls meet), as wide as the thickest wall there
+  const columns = (model.columns || []).map(([x, y]) => {
+    const th = Math.max(200, ...model.walls.filter((v) => (v[0] === x && v[1] === y) || (v[2] === x && v[3] === y)).map((v) => v[4]));
+    return { c: P(x, y), s: th * 1.2 * k };
+  });
   // walls at half their height (a doll's house): the rooms stay visible from above
-  return { walls, rooms, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
+  return { walls, rooms, columns, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
 }
 
 const M4 = {
@@ -762,7 +767,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -917,6 +922,7 @@ class Walls3D {
         if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top);
       }
     }
+    for (const { c: [cx, cz], s: cs } of world?.columns || []) piece([cx - cs / 2, cz], [cx + cs / 2, cz], 0, 1, cs, 0, H, side, top);
     for (const [x0, y0, x1, y1] of world ? [] : boxes) {
       const X0 = x0 - 0.5, X1 = x1 - 0.5, Z0 = (y0 - 0.5) * aspect, Z1 = (y1 - 0.5) * aspect;
       quad([X0, H, Z0], [X0, H, Z1], [X1, H, Z1], [X1, H, Z0], [0, 1, 0], top);
@@ -2152,7 +2158,7 @@ class InimAlarmPanel extends HTMLElement {
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
           <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
-        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro.")}</div>
+        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}</div>
       </div><div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
@@ -2231,6 +2237,18 @@ class InimAlarmPanel extends HTMLElement {
           if (e.type !== "pointerdown") return;
           const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
           const mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
+          // near a point where walls meet: a column there (or not)
+          const near = 12 / f.k / fit.kx;
+          const ends = w.model.walls.flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
+          const jn = ends.filter(([x, y]) => ends.filter(([x2, y2]) => x2 === x && y2 === y).length >= 2)
+            .map(([x, y]) => ({ x, y, d: Math.hypot(mx - x, my - y) })).sort((p, q) => p.d - q.d)[0];
+          if (jn && jn.d < near * 0.8) {
+            const cols = (w.model.columns || []).filter(([x, y]) => !(x === jn.x && y === jn.y));
+            if (cols.length === (w.model.columns || []).length) cols.push([jn.x, jn.y]);
+            w.model = { ...w.model, columns: cols };
+            this._wallDraw();
+            return;
+          }
           let best = -1, bd = Infinity;
           w.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
             const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
@@ -2316,6 +2334,10 @@ class InimAlarmPanel extends HTMLElement {
       g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
     });
     g.setLineDash([]);
+    (we.model.columns || []).forEach(([x, y]) => {
+      const [px, py] = P(x, y), r = Math.max(5, 160 * f.kx * k);
+      g.fillStyle = "#ff9800"; g.fillRect(px - r, py - r, 2 * r, 2 * r);
+    });
     we.model.holes.forEach(([iw, large, dc, kind]) => {
       const v = we.model.walls[iw]; if (!v || hid.has(iw) || gls.has(iw)) return;
       const L = Math.hypot(v[2] - v[0], v[3] - v[1]) || 1, ux = (v[2] - v[0]) / L, uy = (v[3] - v[1]) / L;
