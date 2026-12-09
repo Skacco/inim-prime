@@ -299,6 +299,18 @@ const EN = {
   "Quando avvisare": "When to notify",
   "Invia una prova": "Send a test",
   "Casa 3D": "3D house",
+  "Correggi muri": "Fix the walls",
+  "Aggiungi muro": "Add wall",
+  "Togli muro": "Remove wall",
+  "Automatico": "Automatic",
+  "Pennello": "Brush",
+  "Sensibilità muri": "Wall sensitivity",
+  "più muri": "more walls",
+  "meno muri": "fewer walls",
+  "normale": "normal",
+  "Blu: muri trovati. Verde: aggiunti da te. Rosso: tolti. Trascina sulla piantina per correggere.": "Blue: walls found. Green: added by you. Red: removed. Drag on the plan to fix them.",
+  "Muri salvati": "Walls saved",
+  "Muri non salvati": "Walls not saved",
   "Il 3D non è supportato da questo browser.": "3D is not supported by this browser.",
   "Nessun telefono ha questa notifica attiva": "No phone has this notification on",
   "Silenzia 1 ora": "Silence 1 hour",
@@ -507,10 +519,20 @@ function holdButton(el, run, tapped, ms = 700) {
 
 // "Casa 3D": the walls are found in the floor plan picture (dark, thick, not coloured lines)
 // and raised; the picture lies on the floor; the zones stand on it. Plain WebGL, no library.
-const W3D_CACHE = new Map();   // picture -> { boxes, aspect, img }
+const W3D_CACHE = new Map();   // sensitivity|picture -> { img, w, h, auto }
+const W3D_SENS = 105;           // default: darker than this (and grey, not coloured) is a wall
 
-async function w3dAnalyse(src) {
-  if (W3D_CACHE.has(src)) return W3D_CACHE.get(src);
+// corrections are kept as runs "value:count,..." (0 = automatic, 1 = wall added, 2 = wall removed)
+const rleEnc = (a) => { const o = []; let v = a[0], n = 0; for (const x of a) { if (x === v) n++; else { o.push(`${v}:${n}`); v = x; n = 1; } } o.push(`${v}:${n}`); return o.join(","); };
+const rleDec = (str, len) => {
+  const a = new Uint8Array(len); let i = 0;
+  for (const p of (str || "").split(",")) { if (!p) continue; const [v, n] = p.split(":").map(Number); a.fill(v, i, Math.min(len, i + n)); i += n; }
+  return a;
+};
+
+async function w3dAuto(src, sens = W3D_SENS) {
+  const key = `${sens}|${src}`;
+  if (W3D_CACHE.has(key)) return W3D_CACHE.get(key);
   const img = await new Promise((ok, ko) => { const i = new Image(); i.onload = () => ok(i); i.onerror = ko; i.src = src; });
   const N = 320;   // the picture is shrunk: thin lines (texts, furniture, dimensions) fade into grey and are lost
   const k = N / Math.max(img.width, img.height);
@@ -519,11 +541,11 @@ async function w3dAnalyse(src) {
   const g = c.getContext("2d", { willReadFrequently: true });
   g.fillStyle = "#fff"; g.fillRect(0, 0, w, h); g.drawImage(img, 0, 0, w, h);
   const px = g.getImageData(0, 0, w, h).data;
-  let m = new Uint8Array(w * h);
+  const m = new Uint8Array(w * h);
   for (let i = 0; i < w * h; i++) {
     const r = px[i * 4], gg = px[i * 4 + 1], b = px[i * 4 + 2];
     const lum = 0.299 * r + 0.587 * gg + 0.114 * b;
-    m[i] = lum < 105 && Math.max(r, gg, b) - Math.min(r, gg, b) < 70 ? 1 : 0;
+    m[i] = lum < sens && Math.max(r, gg, b) - Math.min(r, gg, b) < 70 ? 1 : 0;
   }
   // small blobs (letters, symbols, a door handle) are not walls
   const seen = new Uint8Array(w * h), stack = [];
@@ -545,6 +567,16 @@ async function w3dAnalyse(src) {
     // a wall is long: a blob both small and compact goes
     if (comp.length < minSize || Math.max(x1 - x0, y1 - y0) < 10) comp.forEach((i) => { m[i] = 0; });
   }
+  const res = { img, w, h, auto: m };
+  W3D_CACHE.set(key, res);
+  return res;
+}
+
+// the walls of a plan: the automatic ones with the corrections; then cut into boxes
+function w3dWalls(base, edits) {
+  const { w, h, auto } = base;
+  const m = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) m[i] = edits && edits[i] ? (edits[i] === 1 ? 1 : 0) : auto[i];
   // rectangles: runs on each row, joined with the identical run on the rows below
   const boxes = [], open = new Map();
   for (let y = 0; y <= h; y++) {
@@ -558,9 +590,12 @@ async function w3dAnalyse(src) {
     for (const [key, [x, e]] of runs) if (!open.has(key)) open.set(key, { x0: x, x1: e + 1, y0: y, y1: y + 1 });
     for (const [key, b] of open) if (runs.has(key)) b.y1 = y + 1;
   }
-  const res = { boxes: boxes.map((b) => [b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h]), aspect: h / w, img, m, w, h };
-  W3D_CACHE.set(src, res);
-  return res;
+  return { ...base, m, aspect: h / w, boxes: boxes.map((b) => [b.x0 / w, b.y0 / h, b.x1 / w, b.y1 / h]) };
+}
+
+async function w3dAnalyse(plan) {
+  const base = await w3dAuto(plan.image, plan.walls?.sens ?? W3D_SENS);
+  return w3dWalls(base, plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : null);
 }
 
 const M4 = {
@@ -605,13 +640,15 @@ class Walls3D {
 
   // put the 3D into `host` (redrawn by the panel: the canvas is kept and moved in)
   // hot: [x %, y %] of the open zones: their room turns red
-  async mount(host, src, hot = []) {
+  async mount(host, plan, hot = []) {
     if (!this.gl) return;
     host.prepend(this.canvas);
     this.host = host;
+    let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
+    const src = `${plan.walls?.sens ?? ""}|${hs}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
-      const d = await w3dAnalyse(src).catch(() => null);
+      const d = await w3dAnalyse(plan).catch(() => null);
       if (this.src !== src || !d) return;
       this.data = d; this._build();
     }
@@ -1920,9 +1957,26 @@ class InimAlarmPanel extends HTMLElement {
           <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
           </div>`).join("")}
       </div></div>`;
+    } else if (layout === "casa" && this._wallEdit) {
+      // fixing the walls found in the picture: a brush adds, an eraser removes
+      const we = this._wallEdit;
+      const tool = (id, icon, label) => `<button class="small ${we.tool === id ? "primary" : ""}" data-wtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`;
+      body = `<div class="card planedit wedit">
+        <div class="ptools">
+          ${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
+          <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
+          <span class="grow"></span>
+          <button class="small" data-wact="cancel">${t("Annulla")}</button>
+          <button class="small primary" data-wact="save">${t("Salva")}</button>
+        </div>
+        <label class="wsens"><span>${t("Sensibilità muri")}</span>
+          <input type="range" min="50" max="190" step="5" value="${we.sens}" data-wsens><span class="muted">${t(we.sens > W3D_SENS ? "più muri" : we.sens < W3D_SENS ? "meno muri" : "normale")}</span></label>
+        <div class="muted">${t("Blu: muri trovati. Verde: aggiunti da te. Rosso: tolti. Trascina sulla piantina per correggere.")}</div>
+      </div><div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
-      body = `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
+      body = `<div class="planwrap pl-w3">${admin && !edit ? `<div class="b3d"><button class="small" data-walledit><ha-icon icon="mdi:wall"></ha-icon>${t("Correggi muri")}</button></div>` : ""}
+        ${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
@@ -1956,6 +2010,75 @@ class InimAlarmPanel extends HTMLElement {
     return `${tools}${bar}${body}`;
   }
 
+  async _wallStart() {
+    const plan = (this._plans || [])[this._planIdx];
+    if (!plan) return;
+    const sens = plan.walls?.sens ?? W3D_SENS;
+    const base = await w3dAuto(plan.image, sens);
+    this._wallEdit = { idx: this._planIdx, plan, sens, base, tool: "add", size: 2,
+      edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
+    this._sig = ""; this._maybeRender();
+  }
+
+  // the editor's canvas (kept across redraws, like the 3D one): picture + walls, painted with the finger
+  _wallMount(host) {
+    const we = this._wallEdit;
+    if (!this._weCanvas) {
+      const c = this._weCanvas = document.createElement("canvas");
+      c.className = "wec";
+      let down = false, last = null;
+      const paint = (e) => {
+        const w = this._wallEdit;
+        if (!w || !c._fit) return;
+        const r = c.getBoundingClientRect(), f = c._fit;
+        const gx = (e.clientX - r.left - f.ox) / f.k, gy = (e.clientY - r.top - f.oy) / f.k;
+        const pts = [[gx, gy]];
+        if (last) { const n = Math.ceil(Math.hypot(gx - last[0], gy - last[1])); for (let i = 1; i < n; i++) pts.push([last[0] + (gx - last[0]) * i / n, last[1] + (gy - last[1]) * i / n]); }
+        last = [gx, gy];
+        const { w: W, h: H } = w.base, R = w.size, v = w.tool === "add" ? 1 : w.tool === "del" ? 2 : 0;
+        for (const [px, py] of pts) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+          if (dx * dx + dy * dy > R * R + 0.5) continue;
+          const x = Math.floor(px) + dx, y = Math.floor(py) + dy;
+          if (x >= 0 && y >= 0 && x < W && y < H) w.edits[y * W + x] = v;
+        }
+        this._wallDraw();
+      };
+      c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); down = true; last = null; this._dragging = true; paint(e); });
+      c.addEventListener("pointermove", (e) => { if (down) paint(e); });
+      const up = () => { down = false; last = null; this._dragging = false; };
+      c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+    }
+    host.prepend(this._weCanvas);
+    requestAnimationFrame(() => this._wallDraw());
+  }
+
+  _wallDraw() {
+    const we = this._wallEdit, c = this._weCanvas;
+    if (!we || !c?.parentElement) return;
+    const r = c.parentElement.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!r.width || !r.height) return;
+    c.width = Math.round(r.width * dpr); c.height = Math.round(r.height * dpr);
+    const { img, w, h, auto } = we.base;
+    const k = Math.min(r.width / w, r.height / h);
+    c._fit = { k, ox: (r.width - w * k) / 2, oy: (r.height - h * k) / 2 };
+    const g = c.getContext("2d");
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, r.width, r.height);
+    g.globalAlpha = 0.55;
+    g.drawImage(img, c._fit.ox, c._fit.oy, w * k, h * k);
+    g.globalAlpha = 1;
+    const o = new ImageData(w, h);
+    for (let i = 0; i < w * h; i++) {
+      const e = we.edits[i];
+      const col = e === 1 ? [46, 160, 67, 230] : e === 2 ? (auto[i] ? [229, 57, 53, 150] : null) : auto[i] ? [30, 110, 235, 210] : null;
+      if (col) o.data.set(col, i * 4);
+    }
+    const tmp = document.createElement("canvas"); tmp.width = w; tmp.height = h;
+    tmp.getContext("2d").putImageData(o, 0, 0);
+    g.imageSmoothingEnabled = false;
+    g.drawImage(tmp, c._fit.ox, c._fit.oy, w * k, h * k);
+  }
+
   // shrink the picture (max 1800 px, JPEG) so it fits HA's storage
   async _readPlanImage(file) {
     const url = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = ko; r.readAsDataURL(file); });
@@ -1983,6 +2106,29 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
       this._planIdx = Number(el.dataset.plan); this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
+    root.querySelector("[data-walledit]")?.addEventListener("click", () => this._wallStart());
+    const we = root.querySelector(".pl-we");
+    if (we && this._wallEdit) this._wallMount(we);
+    root.querySelectorAll("[data-wtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.tool = el.dataset.wtool; this._sig = ""; this._maybeRender(); }));
+    root.querySelectorAll("[data-wsize]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.size = Number(el.dataset.wsize); this._sig = ""; this._maybeRender(); }));
+    root.querySelector("[data-wsens]")?.addEventListener("change", async (e) => {
+      const we2 = this._wallEdit; we2.sens = Number(e.target.value);
+      we2.base = await w3dAuto(we2.plan.image, we2.sens);
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll("[data-wact]").forEach((el) => el.addEventListener("click", async () => {
+      const we2 = this._wallEdit;
+      if (el.dataset.wact === "save") {
+        const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl
+          : { ...pl, walls: { sens: we2.sens, edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
+        try {
+          await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
+          this._plans = plans2;
+          this._toast(t("Muri salvati"));
+        } catch (err) { this._toast(`${t("Muri non salvati")}: ${err?.message || ""}`); return; }
+      }
+      this._wallEdit = null; this._sig = ""; this._maybeRender();
+    }));
     const w3 = root.querySelector(".pl-w3");
     if (w3) {
       this._w3 ||= new Walls3D();
@@ -1990,7 +2136,7 @@ class InimAlarmPanel extends HTMLElement {
       if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
       else if (pl) {
         const open = new Set((this._p?.zones || []).filter((z) => this._s(z.state)?.state === "on" && this._s(z.bypass)?.state !== "on").map((z) => z.state));
-        this._w3.mount(w3, pl.image, Object.entries(pl.zones || {}).filter(([id]) => open.has(id)).map(([, xy]) => xy));
+        this._w3.mount(w3, pl, Object.entries(pl.zones || {}).filter(([id]) => open.has(id)).map(([, xy]) => xy));
       }
     }
     const stage = root.querySelector(".pl-3d .stage");
@@ -3270,6 +3416,15 @@ const STYLE = `
   }
   /* Casa 3D: the canvas fills the room, the zones are placed on it by Walls3D */
   .pl-w3 { position: relative; height: var(--ph, 600px); min-height: 360px; overflow: hidden; touch-action: none; user-select: none; }
+  .pl-we { position: relative; height: var(--ph, 600px); min-height: 320px; touch-action: none; user-select: none; }
+  .pl-we .wec { position: absolute; inset: 0; width: 100%; height: 100%; cursor: crosshair; }
+  .wedit .ptools { flex-wrap: wrap; gap: 8px; }
+  .wedit .ptools .small { margin-top: 0; display: inline-flex; align-items: center; gap: 6px; }
+  .wedit .ptools ha-icon { --mdc-icon-size: 16px; }
+  .wsize { display: inline-flex; gap: 2px; }
+  .wdot { display: inline-block; width: var(--d); height: var(--d); border-radius: 50%; background: currentColor; }
+  .wsens { display: flex; align-items: center; gap: 10px; margin: 10px 0 4px; font-size: 14px; }
+  .wsens input { flex: 1; max-width: 260px; accent-color: var(--primary-color); }
   .pl-w3 .w3c { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
   .pl-w3 .pdot { left: 0 !important; top: 0 !important; width: 24px; height: 24px; border-width: 1.5px; }
   .pl-w3 .pdot:not([style*="translate("]) { visibility: hidden; }

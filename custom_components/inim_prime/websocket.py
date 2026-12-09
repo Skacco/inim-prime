@@ -319,6 +319,11 @@ _PLAN_SCHEMA = vol.Schema({
     vol.Required("name"): str,
     vol.Required("image"): vol.All(str, vol.Length(max = _PLAN_IMAGE_MAX)),
     vol.Required("zones"): {str: [vol.Coerce(float)]},
+    # Casa 3D: how dark a wall is, and the walls added/removed by hand (runs "value:count,...")
+    vol.Optional("walls"): vol.Schema({
+        vol.Optional("sens"): vol.Coerce(int),
+        vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
+    }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)
 
 
