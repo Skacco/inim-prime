@@ -298,6 +298,17 @@ const EN = {
   "Telefoni": "Phones",
   "Quando avvisare": "When to notify",
   "Invia una prova": "Send a test",
+  "Nessun telefono ha questa notifica attiva": "No phone has this notification on",
+  "Silenzia 1 ora": "Silence 1 hour",
+  "Riattiva": "Turn back on",
+  "Tutte tranne l'allarme scattato, per 1 ora. Utile durante lavori o prove.": "All but the alarm going off, for 1 hour. Handy during works or tests.",
+  "Silenzia notifiche": "Silence notifications",
+  "Notifiche silenziate fino alle": "Notifications silenced until",
+  "Manutenzione": "Maintenance",
+  "Suona come un allarme vero, anche col telefono in silenzioso.": "It rings like a real alarm, also with the phone on silent.",
+  "Arriva come «🧪 PROVA», anche con le notifiche silenziate. «Tutti» = chi l'ha spuntata; un telefono = solo lui.": "Arrives as «🧪 TEST», also while notifications are silenced. «Everyone» = whoever has it ticked; a phone = only that one.",
+  "Tutti quelli abilitati": "Everyone who has it on",
+  "Prova notifiche": "Test notifications",
   "Notifica di prova inviata": "Test notification sent",
   "Notifica non inviata": "Notification not sent",
   "Nessun telefono con l'app Home Assistant.": "No phone with the Home Assistant app.",
@@ -1872,7 +1883,7 @@ class InimAlarmPanel extends HTMLElement {
     if (this._notifyEntry === p.entry_id) return;
     this._notifyEntry = p.entry_id; this._notify = null;
     this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_get", entry_id: p.entry_id })
-      .then((r) => { this._notify = { phones: r.phones || {} }; })
+      .then((r) => { this._notify = { phones: r.phones || {}, muteUntil: r.mute_until || null }; })
       .catch(() => { this._notify = { error: true, phones: {} }; })
       .finally(() => { this._sig = ""; this._maybeRender(); });
   }
@@ -1923,8 +1934,36 @@ class InimAlarmPanel extends HTMLElement {
         }).join("")}
       </div>
       <div class="nlegend">${EV.map(([, icon, title, sub]) => `<div><ha-icon icon="${icon}"></ha-icon><b>${esc(t(title))}</b> · ${esc(t(sub))}</div>`).join("")}</div>
-      <button class="small" data-notifytest ${any ? "" : "disabled"}><ha-icon icon="mdi:send"></ha-icon>${t("Invia una prova")}</button>
-    </div>${this._tabsCard(p)}`;
+    </div>${this._notifyToolsCard(phones, nice, EV, any)}${this._tabsCard(p)}`;
+  }
+
+  // a test of one notification (as the real one) to everyone who has it or to one phone,
+  // and maintenance: notifications silenced for an hour (not the alarm going off)
+  _notifyToolsCard(phones, nice, EV, any) {
+    const n = this._notify;
+    const ev = this._ntEv || "triggered", to = this._ntTo || "";
+    const asking = this._testAsk && Date.now() < this._testAsk;
+    const until = n.muteUntil ? new Date(n.muteUntil) : null;
+    const muted = until && until > new Date();
+    const hhmm = muted ? until.toLocaleTimeString(LOCALE(), { hour: "2-digit", minute: "2-digit" }) : "";
+    return `<div class="card ncard">
+      <h3><ha-icon icon="mdi:send"></ha-icon><span>${t("Prova notifiche")}</span></h3>
+      <div class="ntest">
+        <select data-ntev>${EV.map(([v, , title]) => `<option value="${v}" ${v === ev ? "selected" : ""}>${esc(t(title))}</option>`).join("")}</select>
+        <select data-ntto><option value="">${t("Tutti quelli abilitati")}</option>
+          ${phones.map((sv) => `<option value="notify.${esc(sv)}" ${to === `notify.${sv}` ? "selected" : ""}>${esc(nice(sv))}</option>`).join("")}</select>
+        <button class="small ${asking ? "confirm" : ""}" data-notifytest ${any || to ? "" : "disabled"}>
+          <ha-icon icon="${asking ? "mdi:alert-circle-outline" : "mdi:send"}"></ha-icon>${t(asking ? "Tocca di nuovo per confermare" : "Invia una prova")}</button>
+      </div>
+      <div class="muted nsmall">${t("Arriva come «🧪 PROVA», anche con le notifiche silenziate. «Tutti» = chi l'ha spuntata; un telefono = solo lui.")}${ev === "triggered" ? ` <b>${t("Suona come un allarme vero, anche col telefono in silenzioso.")}</b>` : ""}</div>
+      <h3 class="nsub"><ha-icon icon="mdi:wrench-clock"></ha-icon><span>${t("Manutenzione")}</span></h3>
+      <div class="nmute ${muted ? "on" : ""}">
+        <ha-icon icon="${muted ? "mdi:bell-off" : "mdi:bell-outline"}"></ha-icon>
+        <span><b>${muted ? `${t("Notifiche silenziate fino alle")} ${hhmm}` : t("Silenzia notifiche")}</b><br>
+          <small>${t("Tutte tranne l'allarme scattato, per 1 ora. Utile durante lavori o prove.")}</small></span>
+        <button class="small" data-nmute="${muted ? 0 : 60}"><ha-icon icon="${muted ? "mdi:bell-ring-outline" : "mdi:bell-sleep"}"></ha-icon>${t(muted ? "Riattiva" : "Silenzia 1 ora")}</button>
+      </div>
+    </div>`;
   }
 
   // which tabs each person sees (people with an HA user; the Dashboard always)
@@ -2526,11 +2565,35 @@ class InimAlarmPanel extends HTMLElement {
       this._sig = ""; this._maybeRender();
       this._saveNotify();
     }));
+    root.querySelector("[data-ntev]")?.addEventListener("change", (e) => { this._ntEv = e.target.value; this._testAsk = 0; this._sig = ""; this._maybeRender(); });
+    root.querySelector("[data-ntto]")?.addEventListener("change", (e) => { this._ntTo = e.target.value; this._testAsk = 0; this._sig = ""; this._maybeRender(); });
+    // the first tap asks, a second one within 4 s sends
     root.querySelector("[data-notifytest]")?.addEventListener("click", async () => {
+      if (!(this._testAsk && Date.now() < this._testAsk)) {
+        this._testAsk = Date.now() + 4000;
+        clearTimeout(this._testAskT);
+        this._testAskT = setTimeout(() => { this._testAsk = 0; this._sig = ""; this._maybeRender(); }, 4000);
+        this._sig = ""; this._maybeRender();
+        return;
+      }
+      this._testAsk = 0; this._sig = ""; this._maybeRender();
+      const msg = { type: "inim_prime/notify_test", entry_id: this._p.entry_id, event: this._ntEv || "triggered" };
+      if (this._ntTo) msg.target = this._ntTo;
       try {
-        const r = await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_test", entry_id: this._p.entry_id });
-        this._toast(`${t("Notifica di prova inviata")}: ${r.sent}`);
+        const r = await this._hass.connection.sendMessagePromise(msg);
+        this._toast(r.sent ? `${t("Notifica di prova inviata")}: ${r.sent}` : t("Nessun telefono ha questa notifica attiva"));
       } catch (err) { this._toast(`${t("Notifica non inviata")}: ${err?.message || ""}`); }
+    });
+    root.querySelector("[data-nmute]")?.addEventListener("click", async (e) => {
+      const minutes = Number(e.currentTarget.dataset.nmute);
+      try {
+        const r = await this._hass.connection.sendMessagePromise({ type: "inim_prime/notify_mute", entry_id: this._p.entry_id, minutes });
+        this._notify.muteUntil = r.mute_until;
+        this._sig = ""; this._maybeRender();
+        // back to normal on its own: redraw when the hour is over
+        clearTimeout(this._muteT);
+        if (r.mute_until) this._muteT = setTimeout(() => { this._sig = ""; this._maybeRender(); }, new Date(r.mute_until) - Date.now() + 1000);
+      } catch (err) { this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`); }
     });
     root.querySelectorAll("[data-zonecam]").forEach((el) => el.addEventListener("change", () => this._setZoneCamera(el.dataset.zonecam, el.value)));
     root.querySelectorAll("[data-reorder]").forEach((b) => b.addEventListener("click", () => {
@@ -2969,6 +3032,19 @@ const STYLE = `
   .ngrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
   .nrow { display: flex; align-items: center; gap: 12px; padding: 10px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
   .nrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
+  .ntest { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .ntest select { flex: 1 1 150px; min-width: 0; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--divider-color);
+    background: var(--inim-card); color: var(--primary-text-color); font: inherit; font-size: 14px; }
+  .ntest .small { margin-top: 0; }
+  .nsmall { font-size: 12.5px; margin-top: 8px; line-height: 1.4; }
+  .nsub { margin-top: 18px; }
+  .nmute { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 12px; border: 1px solid var(--divider-color); }
+  .nmute > ha-icon { color: var(--secondary-text-color); flex: none; }
+  .nmute > span { flex: 1; min-width: 0; font-size: 14px; }
+  .nmute small { color: var(--secondary-text-color); }
+  .nmute .small { margin-top: 0; flex: none; }
+  .nmute.on { border-color: var(--inim-partial); background: color-mix(in srgb, var(--inim-partial) 12%, transparent); }
+  .nmute.on > ha-icon, .nmute.on b { color: var(--inim-partial); }
   div.nrow { cursor: default; }
   div.nrow > span { flex: 1; min-width: 0; }
   .startsel { flex: none; max-width: 45%; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--divider-color);

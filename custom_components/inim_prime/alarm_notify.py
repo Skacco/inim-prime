@@ -5,6 +5,7 @@ import asyncio
 import logging
 import os
 import time
+from datetime import datetime, timedelta
 
 import voluptuous as vol
 from homeassistant.components import websocket_api
@@ -50,6 +51,7 @@ def async_register(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_notify_get)
     websocket_api.async_register_command(hass, ws_notify_set)
     websocket_api.async_register_command(hass, ws_notify_test)
+    websocket_api.async_register_command(hass, ws_notify_mute)
     websocket_api.async_register_command(hass, ws_last_alarm)
 
     @callback
@@ -192,10 +194,26 @@ def _phones(conf: dict) -> dict[str, list[str]]:
     return {t: list(conf.get("events", [])) for t in conf.get("targets", [])}
 
 
+def _muted_until(settings: dict, entry_id: str) -> datetime | None:
+    """Notifications silenced (maintenance) until this time, if it is still to come."""
+    until = dt_util.parse_datetime(settings["data"].get(f"{entry_id}:mute_until") or "")
+    return until if until and until > dt_util.utcnow() else None
+
+
 async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, message: str,
-                critical: bool = False, camera: str | None = None, force: bool = False) -> int:
-    conf = (await _settings(hass))["data"].get(entry_id) or {}
-    targets = [t for t, events in _phones(conf).items() if events and (force or event in events)]
+                critical: bool = False, camera: str | None = None, force: bool = False,
+                target: str | None = None, test: bool = False) -> int:
+    settings = await _settings(hass)
+    # maintenance: everything is silenced except the alarm going off (and the tests)
+    if not critical and not test and _muted_until(settings, entry_id):
+        return 0
+    conf = settings["data"].get(entry_id) or {}
+    if target:
+        targets = [target]   # a test to one phone: even if that notification is off for it
+    else:
+        targets = [t for t, events in _phones(conf).items() if events and (force or event in events)]
+    if test:
+        title = f"🧪 PROVA · {title}"
     if not targets:
         return 0
     data: dict = {"url": _PANEL_PATH, "clickAction": _PANEL_PATH, "tag": f"inim_{event}", "group": "inim_prime"}
@@ -225,8 +243,10 @@ async def _send(hass: HomeAssistant, entry_id: str, event: str, title: str, mess
 })
 @websocket_api.async_response
 async def ws_notify_get(hass: HomeAssistant, connection, msg: dict) -> None:
-    conf = (await _settings(hass))["data"].get(msg["entry_id"]) or {}
-    connection.send_result(msg["id"], {"phones": _phones(conf)})
+    settings = await _settings(hass)
+    conf = settings["data"].get(msg["entry_id"]) or {}
+    until = _muted_until(settings, msg["entry_id"])
+    connection.send_result(msg["id"], {"phones": _phones(conf), "mute_until": until.isoformat() if until else None})
 
 
 @websocket_api.websocket_command({
@@ -246,13 +266,50 @@ async def ws_notify_set(hass: HomeAssistant, connection, msg: dict) -> None:
 @websocket_api.websocket_command({
     vol.Required("type"): f"{DOMAIN}/notify_test",
     vol.Required("entry_id"): str,
+    # which notification, as the real one (without: a plain message to every phone with any)
+    vol.Optional("event"): vol.In(EVENTS),
+    # one phone (also if that notification is off for it); without: those that have it on
+    vol.Optional("target"): str,
 })
 @websocket_api.require_admin
 @websocket_api.async_response
 async def ws_notify_test(hass: HomeAssistant, connection, msg: dict) -> None:
-    sent = await _send(hass, msg["entry_id"], "test", "Prova notifica allarme",
-                       "Le notifiche dell'allarme arrivano su questo telefono.", force=True)
+    entry_id, event, target = msg["entry_id"], msg.get("event"), msg.get("target")
+    if event == "triggered":
+        cam = await _camera(hass, entry_id, [])
+        sent = await _send(hass, entry_id, "triggered", "🚨 ALLARME!", "Zona: prova",
+                           critical=True, camera=cam, target=target, test=True)
+    elif event == "armed":
+        sent = await _send(hass, entry_id, "armed", "Allarme inserito", "Fuori casa", target=target, test=True)
+    elif event == "disarmed":
+        sent = await _send(hass, entry_id, "disarmed", "Allarme disinserito", "", target=target, test=True)
+    elif event == "faults":
+        sent = await _send(hass, entry_id, "faults", "⚠️ Guasto centrale", "Guasto di prova", target=target, test=True)
+    else:
+        sent = await _send(hass, entry_id, "test", "Prova notifica allarme",
+                           "Le notifiche dell'allarme arrivano su questo telefono.", force=True, target=target, test=True)
     connection.send_result(msg["id"], {"sent": sent})
+
+
+@websocket_api.websocket_command({
+    vol.Required("type"): f"{DOMAIN}/notify_mute",
+    vol.Required("entry_id"): str,
+    # 0 = notifications back on
+    vol.Required("minutes"): vol.All(int, vol.Range(min=0, max=24 * 60)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_notify_mute(hass: HomeAssistant, connection, msg: dict) -> None:
+    """Maintenance: silence the notifications for a while (not the alarm going off)."""
+    settings = await _settings(hass)
+    key = f"{msg['entry_id']}:mute_until"
+    if msg["minutes"]:
+        settings["data"][key] = (dt_util.utcnow() + timedelta(minutes=msg["minutes"])).isoformat()
+    else:
+        settings["data"].pop(key, None)
+    await settings["store"].async_save(settings["data"])
+    until = _muted_until(settings, msg["entry_id"])
+    connection.send_result(msg["id"], {"mute_until": until.isoformat() if until else None})
 
 
 @websocket_api.websocket_command({
