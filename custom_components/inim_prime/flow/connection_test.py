@@ -45,6 +45,9 @@ async def test_native_connection_and_get_serial(native_conf: NativeConfig, host:
 
 
 async def test_primelan_connection(primelan_conf: PrimelanConfig, host: str) -> None:
-    client = InimPrimeClient(host = host, api_key = primelan_conf.api_key, use_https = primelan_conf.use_https)
+    client = InimPrimeClient(
+        host = host, api_key = primelan_conf.api_key, use_https = primelan_conf.use_https,
+        logger = logging.getLogger("custom_components.inim_prime.primelan"),
+    )
     await client.connect()
     await client.close()
