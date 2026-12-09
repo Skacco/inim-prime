@@ -1762,14 +1762,29 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   // the cameras the panel uses: those enabled in the Telecamere tab (all, until someone chooses)
-  // in the saved order: first the starred ones as arranged with "Riordina", then the others
-  // in the order they were enabled, and the new ones alphabetically at the end
+  // in the saved order (arrows in the Telecamere tab), the ones without one alphabetically at the end
   _cameras(p = this._p) {
     const on = p?.cameras;
     const all = this._allCameras().filter((id) => !Array.isArray(on) || on.includes(id));
     const known = new Set(all);
-    const order = [...(p?.favorites || []), ...(Array.isArray(on) ? on : [])].filter((id) => known.has(id));
+    const order = (Array.isArray(on) ? on : []).filter((id) => known.has(id));
     return [...new Set([...order, ...all])];
+  }
+
+  // move an enabled camera up or down in the saved order
+  async _moveCamera(id, step) {
+    const p = this._p;
+    const list = this._cameras(p);
+    const i = list.indexOf(id), j = i + step;
+    if (i < 0 || j < 0 || j >= list.length) return;
+    [list[i], list[j]] = [list[j], list[i]];
+    p.cameras = list;
+    this._sig = ""; this._maybeRender();
+    try {
+      await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_cameras", entry_id: p.entry_id, cameras: p.cameras });
+    } catch (err) {
+      this._toast(`${t("Scelta non salvata")}: ${err?.message || t("errore")}`);
+    }
   }
 
   async _toggleCamera(id) {
@@ -1935,10 +1950,17 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   _camerasTab(p) {
-    const on = new Set(this._cameras(p));
-    const list = this._allCameras().map((id) => `
-      <label class="camrow"><input type="checkbox" data-camtoggle="${esc(id)}" ${on.has(id) ? "checked" : ""}>
-        <span>${esc(this._name(id))}</span></label>`).join("");
+    const ordered = this._cameras(p);
+    const on = new Set(ordered);
+    // the enabled ones first, in their order (arrows to move them), then the others alphabetically
+    const row = (id, i) => `
+      <div class="camrow"><label><input type="checkbox" data-camtoggle="${esc(id)}" ${on.has(id) ? "checked" : ""}>
+        <span>${esc(this._name(id))}</span></label>
+        ${on.has(id) ? `<span class="cammv">
+          <button data-cammove="${esc(id)}" data-step="-1" ${i === 0 ? "disabled" : ""} title="${t("Su")}"><ha-icon icon="mdi:chevron-up"></ha-icon></button>
+          <button data-cammove="${esc(id)}" data-step="1" ${i === ordered.length - 1 ? "disabled" : ""} title="${t("Giù")}"><ha-icon icon="mdi:chevron-down"></ha-icon></button>
+        </span>` : ""}</div>`;
+    const list = [...ordered.map(row), ...this._allCameras().filter((id) => !on.has(id)).map((id) => row(id, -1))].join("");
     const tiles = [...on].map((id) => this._camTile(p, id, true)).join("");
     // which cameras to use and the camera for each zone: shared settings, admins only
     const admin = this._hass.user?.is_admin;
@@ -2463,6 +2485,9 @@ class InimAlarmPanel extends HTMLElement {
     }));
     this._wirePlan(root);
     root.querySelectorAll("[data-camtoggle]").forEach((el) => el.addEventListener("change", () => this._toggleCamera(el.dataset.camtoggle)));
+    root.querySelectorAll("[data-cammove]").forEach((el) => el.addEventListener("click", (e) => {
+      e.preventDefault(); this._moveCamera(el.dataset.cammove, Number(el.dataset.step));
+    }));
     root.querySelectorAll("[data-tabuser]").forEach((el) => el.addEventListener("change", () => this._setHiddenTabs(el.dataset.tabuser, el.value, el.checked)));
     root.querySelectorAll("[data-nphone]").forEach((el) => el.addEventListener("change", () => {
       const id = el.dataset.nphone;
@@ -2887,7 +2912,13 @@ const STYLE = `
   .ptools .small, .upl { margin-top: 0; }
   .upl { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
   .grow { flex: 1; }
-  .camrow { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--divider-color); cursor: pointer; font-size: 14px; }
+  .camrow { display: flex; align-items: center; gap: 10px; padding: 9px 4px; border-top: 1px solid var(--divider-color); font-size: 14px; }
+  .camrow label { display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; cursor: pointer; }
+  .cammv { display: flex; gap: 2px; flex: none; }
+  .cammv button { width: 30px; height: 30px; border-radius: 8px; border: 1px solid var(--divider-color); background: transparent;
+    color: var(--primary-text-color); display: flex; align-items: center; justify-content: center; cursor: pointer; padding: 0; }
+  .cammv button ha-icon { --mdc-icon-size: 18px; }
+  .cammv button:disabled { opacity: .3; cursor: default; }
   .camrow:first-child { border-top: none; }
   .camrow input { width: 18px; height: 18px; accent-color: var(--primary-color); flex: none; }
   .ncard { display: flex; flex-direction: column; gap: 12px; }
