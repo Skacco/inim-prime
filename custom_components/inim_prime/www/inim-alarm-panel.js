@@ -2161,7 +2161,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="sbstate ${bCls}"><ha-icon icon="${bIcon}"></ha-icon>${t(bState)}</div>
         <div class="svals">
           ${tile("Tensione", "battery_voltage", "V", 1)}
-          <div class="svalue"><span class="sl">${t(out > 0 ? "Erogata" : "Carica")}</span><span class="sv">${current}</span></div>
+          <div class="svalue" ${(out > 0 ? vals.battery_current_out : vals.battery_charge_current) ? `data-more="${esc(out > 0 ? vals.battery_current_out : vals.battery_charge_current)}"` : ""}><span class="sl">${t(out > 0 ? "Erogata" : "Carica")}</span><span class="sv">${current}</span></div>
           ${tile("Temperatura", "battery_temperature", "°C")}
           ${tile("Resistenza interna", "battery_resistance", "mΩ")}
         </div>
