@@ -1762,16 +1762,23 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   // the cameras the panel uses: those enabled in the Telecamere tab (all, until someone chooses)
+  // in the saved order: first the starred ones as arranged with "Riordina", then the others
+  // in the order they were enabled, and the new ones alphabetically at the end
   _cameras(p = this._p) {
     const on = p?.cameras;
-    return this._allCameras().filter((id) => !Array.isArray(on) || on.includes(id));
+    const all = this._allCameras().filter((id) => !Array.isArray(on) || on.includes(id));
+    const known = new Set(all);
+    const order = [...(p?.favorites || []), ...(Array.isArray(on) ? on : [])].filter((id) => known.has(id));
+    return [...new Set([...order, ...all])];
   }
 
   async _toggleCamera(id) {
     const p = this._p;
     const list = new Set(Array.isArray(p.cameras) ? p.cameras : this._allCameras());
     if (list.has(id)) list.delete(id); else list.add(id);
-    p.cameras = this._allCameras().filter((c) => list.has(c));
+    // keep the saved order: a camera turned on goes at the end
+    const kept = (Array.isArray(p.cameras) ? p.cameras : this._allCameras()).filter((c) => list.has(c));
+    p.cameras = [...new Set([...kept, ...this._allCameras().filter((c) => list.has(c))])];
     this._sig = ""; this._maybeRender();
     try {
       await this._hass.connection.sendMessagePromise({ type: "inim_prime/set_cameras", entry_id: p.entry_id, cameras: p.cameras });
