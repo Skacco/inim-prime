@@ -697,6 +697,8 @@ class InimAlarmPanel extends HTMLElement {
     if (Number.isNaN(min)) return "";
     if (min < 1) return t("meno di un minuto");
     if (min < 60) return `${min} min`;
+    // hours and minutes up to 6 h ("1 h 59 min", "3 h 05 min"), then hours only
+    if (min < 360) return min % 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")} min` : `${min / 60} h`;
     if (min < 1440) return `${Math.floor(min / 60)} h`;
     const d = Math.floor(min / 1440);
     return d === 1 ? `1 ${t("giorno")}` : `${d} ${t("giorni")}`;
