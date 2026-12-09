@@ -1583,11 +1583,13 @@ class InimAlarmPanel extends HTMLElement {
     const placed = new Set(plans.flatMap((pl) => Object.keys(pl.zones || {})));
     // layouts: one floor at a time, one big + the others small, or all of them together
     // the 3D view has no drag and drop: in edit mode the floors are shown big + small
-    const layout = plans.length < 2 ? "single" : edit && this._planLayout === "3d" ? "main" : this._planLayout;
+    // one floor: one at a time or 3D (the others need more floors)
+    const layout = edit && this._planLayout === "3d" ? (plans.length < 2 ? "single" : "main")
+      : plans.length < 2 ? (this._planLayout === "3d" ? "3d" : "single") : this._planLayout;
     const box = (pl, i, cls) => `<div class="plan ${cls} ${edit && cls !== "thumb" ? "editing" : ""} ${edit && layout === "grid" && i === this._planIdx ? "cur" : ""}" data-pi="${i}"${cls === "thumb" ? ` data-plan="${i}"` : ""}>
       <img src="${pl.image}" alt="" draggable="false">${dots(pl, edit && cls !== "thumb")}${cls === "thumb" ? `<span class="pname">${esc(pl.name)}</span>` : ""}</div>`;
     const L = [["single", "mdi:square-outline", "Un piano alla volta"], ["main", "mdi:view-quilt-outline", "Un piano grande e gli altri piccoli"], ["grid", "mdi:view-grid-outline", "Tutti i piani insieme"], ["3d", "mdi:layers-triple-outline", "Vista 3D dei piani"]];
-    const switcher = plans.length > 1 ? `<span class="playout">${L.map(([id, icon, title]) =>
+    const switcher = plans.length ? `<span class="playout">${L.filter(([id]) => plans.length > 1 || id === "single" || id === "3d").map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     // the pencil: icon only, at the far right (on a phone it sits in the page title line)
     const ctrl = `${switcher}${!edit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
@@ -1610,7 +1612,7 @@ class InimAlarmPanel extends HTMLElement {
       body = `<div class="planwrap pl-3d">
         ${has ? `<div class="b3d"><button class="small" data-back3d><ha-icon icon="mdi:layers-triple-outline"></ha-icon>${t("Tutti i piani")}</button>
           <button class="small" data-open2d><ha-icon icon="mdi:arrow-expand"></ha-icon>${t("Apri in 2D")}</button></div>` : ""}
-        <div class="stage ${has ? "focused" : ""}" style="--rz:${this._rot3d ?? -28}deg; --zoom:${this._zoom3d ?? 1}">
+        <div class="stage ${has ? "focused" : ""} ${n === 1 ? "one" : ""}" style="--rz:${this._rot3d ?? -28}deg; --zoom:${this._zoom3d ?? 1}">
         ${order.map(({ pl, i }, k) => `<div class="lvl ${has ? (i === foc ? "focus" : "dim") : ""}" data-plan3d="${i}" style="--z:${(k - (n - 1) / 2)}">
           <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
           </div>`).join("")}
@@ -2921,6 +2923,8 @@ const STYLE = `
     user-select: none; touch-action: none; position: relative; }
   .pl-3d .stage { position: relative; width: min(36%, calc(var(--ph, 600px) * .62)); aspect-ratio: 1.45; transform-style: preserve-3d;
     transform: scale(var(--zoom, 1)) rotateX(60deg) rotateZ(var(--rz, -28deg)); transition: transform .08s linear; cursor: grab; }
+  .pl-3d .stage.one { width: min(70%, calc(var(--ph, 600px) * 1.25)); }
+  .pl-3d .stage.one .lvl.focus { transform: none; }
   .pl-3d .lvl { transition: transform .35s ease, opacity .35s ease; }
   .pl-3d .stage.focused .lvl.dim { opacity: .1; pointer-events: none; }
   .pl-3d .stage.focused .lvl.focus { transform: translateZ(0) scale(1.8); }
@@ -2942,6 +2946,7 @@ const STYLE = `
     font-size: 13px; font-weight: 500; white-space: nowrap; padding: 2px 8px; border-radius: 8px; background: rgba(0,0,0,.6); color: #fff; }
   @media (max-width: 700px) {
     .pl-3d .stage { width: 74%; }
+    .pl-3d .stage.one { width: 100%; }
     .pl-3d .lvl { transform: translateZ(calc(var(--z) * 95px)); }
     .pl-3d .pdot { width: 14px; height: 14px; }
     .pl-3d .pdot ha-icon { display: none; }
