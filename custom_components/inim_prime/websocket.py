@@ -327,6 +327,8 @@ _PLAN_SCHEMA = vol.Schema({
         # an ArchiFacile project (walls, holes, rooms in mm) and where it falls on the picture
         vol.Optional("model"): dict,
         vol.Optional("fit"): {str: vol.Coerce(float)},
+        # the floor cleaned by hand (rugs, furniture), runs like the edits
+        vol.Optional("clean"): vol.All(str, vol.Length(max = 300_000)),
         vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
     }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)

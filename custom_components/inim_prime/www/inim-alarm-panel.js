@@ -301,6 +301,10 @@ const EN = {
   "Casa 3D": "3D house",
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
+  "Muri": "Walls",
+  "Pulisci pavimento": "Clean the floor",
+  "Rimetti immagine": "Picture back",
+  "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
   "Progetto ArchiFacile": "ArchiFacile project",
   "muri": "walls",
@@ -601,7 +605,22 @@ async function w3dAuto(src, walls = {}) {
     // a wall is long: a blob both small and compact goes
     if (comp.length < minSize || Math.max(x1 - x0, y1 - y0) < 10) comp.forEach((i) => { m[i] = 0; });
   }
-  const res = { img, w, h, auto: m, rgb };
+  // the floor's colour (to paint over a rug or a cupboard): the middle of the light, grey-ish
+  // colours that are not the paper around the house (the middle colour of the picture's edge)
+  const edge = [];
+  for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
+  for (let y = 0; y < h; y++) edge.push(y * w, y * w + w - 1);
+  const emed = (c) => { const v = edge.map((i) => rgb[i * 3 + c]).sort((p, q) => p - q); return v[v.length >> 1]; };
+  const paper = [emed(0), emed(1), emed(2)];
+  let fl = [];
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 3], gg = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
+    if (r + gg + b > 480 && Math.max(r, gg, b) - Math.min(r, gg, b) < 30
+      && Math.hypot(r - paper[0], gg - paper[1], b - paper[2]) > 10) fl.push(i);
+  }
+  if (fl.length < w * h * 0.03) fl = [...edge];   // no floor apart from the paper: the paper
+  const med = (c) => { const v = fl.map((i) => rgb[i * 3 + c]).sort((p, q) => p - q); return Math.round(v[v.length >> 1] ?? 230); };
+  const res = { img, w, h, auto: m, rgb, floor: [med(0), med(1), med(2)] };
   W3D_CACHE.set(key, res);
   return res;
 }
@@ -630,6 +649,7 @@ function w3dWalls(base, edits) {
 async function w3dAnalyse(plan) {
   const base = await w3dAuto(plan.image, plan.walls || {});
   const d = w3dWalls(base, plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : null);
+  if (plan.walls?.clean) d.clean = rleDec(plan.walls.clean, base.w * base.h);
   if (plan.walls?.model?.walls?.length) {   // an imported project: its walls, not the picture's
     d.world = afWorld(plan.walls.model, plan.walls.fit || afFit(plan.walls.model, base), base.w, base.h);
   }
@@ -767,7 +787,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -788,6 +808,10 @@ class Walls3D {
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
     const g = c.getContext("2d");
     g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    if (this.data.clean) {   // floor cleaned by hand (a rug, a cupboard): the floor's colour
+      g.fillStyle = `rgb(${this.data.floor.join(",")})`;
+      for (let i = 0; i < w * h; i++) if (this.data.clean[i]) { const x = i % w; g.fillRect(x * c.width / w, ((i - x) / w) * c.height / h, c.width / w + 0.6, c.height / h + 0.6); }
+    }
     g.fillStyle = "rgba(229, 57, 53, .5)";
     const sx = c.width / w, sy = c.height / h;
     const world = this.data.world;
@@ -2154,11 +2178,16 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
+        <div class="ptools wfit">
+          ${[["walls", "mdi:wall", "Muri"], ["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]].map(([id, icon, label]) =>
+            `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
+          ${we.mtool !== "walls" ? `<span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>` : ""}
+        </div>
         <div class="ptools wfit"><span class="muted">${t("Allinea alla piantina")}</span>
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
           <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
-        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}</div>
+        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}${we.mtool !== "walls" ? ` ${t("Pulisci pavimento: passa sopra tappeti e mobili da togliere.")}` : ""}</div>
       </div><div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
@@ -2218,7 +2247,8 @@ class InimAlarmPanel extends HTMLElement {
     const sens = plan.walls?.sens ?? W3D_SENS, color = plan.walls?.color || null, tol = plan.walls?.tol ?? 20;
     const base = await w3dAuto(plan.image, { sens, color, tol });
     this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2,
-      model: plan.walls?.model || null, fit: plan.walls?.fit || null,
+      model: plan.walls?.model || null, fit: plan.walls?.fit || null, mtool: "walls",
+      clean: plan.walls?.clean ? rleDec(plan.walls.clean, base.w * base.h) : new Uint8Array(base.w * base.h),
       edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
     this._sig = ""; this._maybeRender();
   }
@@ -2233,6 +2263,21 @@ class InimAlarmPanel extends HTMLElement {
       const paint = (e) => {
         const w = this._wallEdit;
         if (!w || !c._fit) return;
+        if (w.model && w.mtool !== "walls") {   // the floor brush: clean (or give back the picture)
+          const r = c.getBoundingClientRect(), f = c._fit;
+          const gx = (e.clientX - r.left - f.ox) / f.k, gy = (e.clientY - r.top - f.oy) / f.k;
+          const pts = [[gx, gy]];
+          if (last) { const n = Math.ceil(Math.hypot(gx - last[0], gy - last[1])); for (let i = 1; i < n; i++) pts.push([last[0] + (gx - last[0]) * i / n, last[1] + (gy - last[1]) * i / n]); }
+          last = [gx, gy];
+          const { w: W, h: H } = w.base, R = w.size + 1, v = w.mtool === "clean" ? 1 : 0;
+          for (const [px, py] of pts) for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+            if (dx * dx + dy * dy > R * R + 0.5) continue;
+            const x = Math.floor(px) + dx, y = Math.floor(py) + dy;
+            if (x >= 0 && y >= 0 && x < W && y < H) w.clean[y * W + x] = v;
+          }
+          this._wallDraw();
+          return;
+        }
         if (w.model) {   // the project: a tap on one of its walls takes it away (or puts it back)
           if (e.type !== "pointerdown") return;
           const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
@@ -2309,9 +2354,13 @@ class InimAlarmPanel extends HTMLElement {
     const g = c.getContext("2d");
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, r.width, r.height);
-    g.globalAlpha = 0.55;
+    g.globalAlpha = we.model ? 0.8 : 0.55;
     g.drawImage(img, c._fit.ox, c._fit.oy, w * k, h * k);
     g.globalAlpha = 1;
+    if (we.clean?.some((v) => v)) {
+      g.fillStyle = `rgba(${we.base.floor.join(",")}, ${we.model ? 0.8 : 0.55})`;
+      for (let i = 0; i < w * h; i++) if (we.clean[i]) { const x = i % w; g.fillRect(c._fit.ox + x * k, c._fit.oy + ((i - x) / w) * k, k + 0.6, k + 0.6); }
+    }
     const o = new ImageData(w, h);
     for (let i = 0; i < w * h; i++) {
       const e = we.edits[i];
@@ -2376,6 +2425,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-walledit]")?.addEventListener("click", () => this._wallStart());
     const we = root.querySelector(".pl-we");
     if (we && this._wallEdit) this._wallMount(we);
+    root.querySelectorAll("[data-wmtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.mtool = el.dataset.wmtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.tool = el.dataset.wtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wsize]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.size = Number(el.dataset.wsize); this._sig = ""; this._maybeRender(); }));
     root.querySelector("[data-wsens]")?.addEventListener("change", async (e) => {
@@ -2417,7 +2467,7 @@ class InimAlarmPanel extends HTMLElement {
       if (el.dataset.wact === "save") {
         const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl
           : { ...pl, walls: { sens: we2.sens, ...(we2.color ? { color: we2.color, tol: we2.tol } : {}),
-            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
+            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), clean: we2.clean.some((v) => v) ? rleEnc(we2.clean) : "", edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
           this._plans = plans2;
