@@ -2678,6 +2678,10 @@ const STYLE = `
   @keyframes pulse { 50% { box-shadow: 0 0 0 14px color-mix(in srgb, var(--inim-alarm) 25%, transparent); } }
 
   .actions { display: flex; gap: 10px; flex: none; flex-wrap: wrap; }
+  /* leave room under the GSM badge in the top right corner */
+  .hero:has(> .gsm) > .actions { margin-top: 22px; }
+  .inimcard.compact .hero > .actions { margin-top: 0; }
+  @media (max-width: 600px) { .hero:has(> .gsm) > .actions { margin-top: 0; } }
   button { font: inherit; cursor: pointer; }
   .act { --b: var(--inim-armed); box-sizing: border-box; width: 96px; height: 88px; display: flex; flex-direction: column; align-items: center; justify-content: center;
     gap: 6px; padding: 8px 4px; border-radius: 16px; font-size: 14px; font-weight: 500; color: var(--primary-text-color);
