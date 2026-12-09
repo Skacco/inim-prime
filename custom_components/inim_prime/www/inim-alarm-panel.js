@@ -302,6 +302,7 @@ const EN = {
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
+  "Indietro": "Back",
   "Pulisci pavimento": "Clean the floor",
   "Rimetti immagine": "Picture back",
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
@@ -328,7 +329,7 @@ const EN = {
   "più muri": "more walls",
   "meno muri": "fewer walls",
   "normale": "normal",
-  "Blu: muri trovati. Verde: aggiunti da te. Rosso: tolti. Trascina sulla piantina per correggere.": "Blue: walls found. Green: added by you. Red: removed. Drag on the plan to fix them.",
+  "Blu: muri trovati. Verde: aggiunti da te (trascina da un capo all'altro: viene dritto). Rosso: tolti. Indietro annulla l'ultimo tocco.": "Blue: walls found. Green: added by you (drag from one end to the other: it comes out straight). Red: removed. Back undoes the last touch.",
   "Muri salvati": "Walls saved",
   "Muri non salvati": "Walls not saved",
   "Il 3D non è supportato da questo browser.": "3D is not supported by this browser.",
@@ -2175,6 +2176,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ptools">
           <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto ArchiFacile")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
           <span class="grow"></span>
+          <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
@@ -2193,6 +2195,7 @@ class InimAlarmPanel extends HTMLElement {
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
           <span class="grow"></span>
+          <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
@@ -2201,7 +2204,7 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wnocolor>${t("Solo muri scuri")}</button></label>`
         : `<label class="wsens"><span>${t("Sensibilità muri")}</span>
           <input type="range" min="50" max="190" step="5" value="${we.sens}" data-wsens><span class="muted">${t(we.sens > W3D_SENS ? "più muri" : we.sens < W3D_SENS ? "meno muri" : "normale")}</span></label>`}
-        <div class="muted">${t(we.tool === "pick" ? "Tocca un muro sulla piantina: verranno presi i muri di quel colore." : "Blu: muri trovati. Verde: aggiunti da te. Rosso: tolti. Trascina sulla piantina per correggere.")}</div>
+        <div class="muted">${t(we.tool === "pick" ? "Tocca un muro sulla piantina: verranno presi i muri di quel colore." : "Blu: muri trovati. Verde: aggiunti da te (trascina da un capo all'altro: viene dritto). Rosso: tolti. Indietro annulla l'ultimo tocco.")}</div>
         <div class="wimp">${imp}<span class="muted">${t("Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.")}</span></div>
       </div><div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
@@ -2317,6 +2320,25 @@ class InimAlarmPanel extends HTMLElement {
         if (last) { const n = Math.ceil(Math.hypot(gx - last[0], gy - last[1])); for (let i = 1; i < n; i++) pts.push([last[0] + (gx - last[0]) * i / n, last[1] + (gy - last[1]) * i / n]); }
         last = [gx, gy];
         const { w: W, h: H } = w.base, R = w.size, v = w.tool === "add" ? 1 : w.tool === "del" ? 2 : 0;
+        if (w.tool === "add") {   // a wall is straight: from where the finger went down to where it is
+          if (e.type === "pointerdown") { w.lineStart = [gx, gy]; w.lineSnap = w.edits.slice(); }
+          if (!w.lineStart) return;
+          let [x0, y0] = w.lineStart, ex = gx - x0, ey = gy - y0;
+          // nearly horizontal or vertical: exactly so
+          if (Math.abs(ey) < Math.abs(ex) * 0.2) ey = 0; else if (Math.abs(ex) < Math.abs(ey) * 0.2) ex = 0;
+          w.edits.set(w.lineSnap);
+          const n = Math.max(1, Math.ceil(Math.hypot(ex, ey)));
+          for (let i = 0; i <= n; i++) {
+            const px = x0 + ex * i / n, py = y0 + ey * i / n;
+            for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+              if (dx * dx + dy * dy > R * R + 0.5) continue;
+              const x = Math.floor(px) + dx, y = Math.floor(py) + dy;
+              if (x >= 0 && y >= 0 && x < W && y < H) w.edits[y * W + x] = 1;
+            }
+          }
+          this._wallDraw();
+          return;
+        }
         if (w.tool === "pick") {   // tap on a wall: its colour is the walls' colour
           const x = Math.floor(gx), y = Math.floor(gy);
           if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -2333,9 +2355,24 @@ class InimAlarmPanel extends HTMLElement {
         }
         this._wallDraw();
       };
-      c.addEventListener("pointerdown", (e) => { c.setPointerCapture(e.pointerId); down = true; last = null; this._dragging = true; paint(e); });
+      c.addEventListener("pointerdown", (e) => {
+        const w = this._wallEdit;
+        // what it was before this touch, for "Indietro"
+        if (w) {
+          (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, color: w.color, base: w.base });
+          if (w.undo.length > 40) w.undo.shift();
+        }
+        c.setPointerCapture(e.pointerId); down = true; last = null; this._dragging = true; paint(e);
+      });
       c.addEventListener("pointermove", (e) => { if (down) paint(e); });
-      const up = () => { down = false; last = null; this._dragging = false; };
+      const up = () => {
+        down = false; last = null; this._dragging = false;
+        const w = this._wallEdit;
+        if (w) { w.lineStart = null; w.lineSnap = null; }
+        // the "Indietro" button comes alive after the first touch
+        const u = this.shadowRoot.querySelector("[data-wundo]");
+        if (u) u.disabled = !w?.undo?.length;
+      };
       c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
     }
     host.prepend(this._weCanvas);
@@ -2425,6 +2462,12 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-walledit]")?.addEventListener("click", () => this._wallStart());
     const we = root.querySelector(".pl-we");
     if (we && this._wallEdit) this._wallMount(we);
+    root.querySelector("[data-wundo]")?.addEventListener("click", () => {
+      const w = this._wallEdit, u = w?.undo?.pop();
+      if (!u) return;
+      Object.assign(w, u);
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelectorAll("[data-wmtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.mtool = el.dataset.wmtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.tool = el.dataset.wtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wsize]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.size = Number(el.dataset.wsize); this._sig = ""; this._maybeRender(); }));
