@@ -49,6 +49,7 @@ from inim.smartliving import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+_SMARTLIVING_LOG = logging.getLogger("custom_components.inim_prime.smartliving")
 
 
 def _describe_error(err: BaseException) -> str:
@@ -223,17 +224,20 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
                 errors["base"] = "smartliving_port_exposed" if reachable else "smartliving_port_check_failed"
                 placeholders["port"] = str(port)
             else:
-                client = SmartLivingClient(host = host, port = port, password = password or None)
+                client = SmartLivingClient(host = host, port = port, password = password or None, logger = _SMARTLIVING_LOG)
                 try:
                     config = await client.read_configuration()
                 except UnsupportedModelError as err:
                     errors["base"] = "smartliving_unsupported"
+                    _LOGGER.warning("SmartLiving connection test on %s:%s failed: %s", host, port, err)
                     placeholders["error"] = f"\n\n{err}"
                 except SmartLivingConnectionError as err:
                     errors["base"] = "smartliving_cannot_connect"
+                    _LOGGER.warning("SmartLiving connection test on %s:%s failed: %s", host, port, err)
                     placeholders["error"] = f"\n\n{err}"
                 except (SmartLivingError, OSError) as err:
                     errors["base"] = "smartliving_cannot_connect"
+                    _LOGGER.warning("SmartLiving connection test on %s:%s failed: %s", host, port, err)
                     placeholders["error"] = f"\n\n{err}"
                 finally:
                     await client.close()
@@ -536,11 +540,12 @@ class InimPrimeConfigFlow(config_entries.ConfigFlow, domain = DOMAIN):
             if pin and not (pin.isdigit() and 4 <= len(pin) <= 6):
                 errors[DataKey.Native.PIN] = "invalid_pin"
             else:
-                client = SmartLivingClient(host = host, port = port, password = password or None)
+                client = SmartLivingClient(host = host, port = port, password = password or None, logger = _SMARTLIVING_LOG)
                 try:
                     config = await client.read_configuration()
                 except (SmartLivingError, OSError) as err:
                     errors["base"] = "smartliving_cannot_connect"
+                    _LOGGER.warning("SmartLiving connection test on %s:%s failed: %s", host, port, err)
                     placeholders["error"] = f"\n\n{err}"
                 finally:
                     await client.close()
