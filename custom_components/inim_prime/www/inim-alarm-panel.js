@@ -2491,6 +2491,8 @@ class InimAlarmPanel extends HTMLElement {
       return;
     }
     const evScroll = root.querySelector(".side .events")?.scrollTop || 0;
+    // wide screen: the last 7 days under the log, on the right (where there is room); else in the main column
+    const weekSide = allEvents.length > 0 && window.innerWidth >= 1100;
     root.innerHTML = `${css}${head}
       <div class="content ${this._narrow ? "narrow" : ""}">
        ${this._pageTitle(p)}
@@ -2511,7 +2513,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         ${this._houseBox(p, camIds)}
         ${outputs}
-        ${this._weekView(p, panelId)}
+        ${weekSide ? "" : this._weekView(p, panelId)}
         </div>
 
         ${allEvents.length ? `
@@ -2530,7 +2532,7 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
             }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
             </div>`}
-          </div></div></div>` : ""}
+          </div></div>${weekSide ? `<div class="wkside">${this._weekView(p, panelId)}</div>` : ""}</div>` : ""}
        </div>
       </div>${this._overlay(p)}${this._saver(p)}`;
     const evs = root.querySelector(".side .events");
@@ -5502,6 +5504,7 @@ const STYLE = `
     .sidecol.dash .sidebox > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .sidecol.dash .sidebox.short { height: auto; } .sidecol.dash .sidebox.short > .side { position: static; }
     .okmain { display: none !important; }
+    .wkside { margin: 0; } .wkside > h2.fold { margin-top: 0; }
     .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
