@@ -43,6 +43,9 @@ _TAMPER_STATES = ("corto", "taglio", "sabotaggio")
 PANEL_ELEMENT = "inim-alarm-panel"
 PANEL_FILE = Path(__file__).parent / "www" / "inim-alarm-panel.js"
 PANEL_URL = f"/{DOMAIN}/inim-alarm-panel.js"
+LOADER_FILE = Path(__file__).parent / "www" / "inim-alarm-loader.js"
+LOADER_URL = f"/{DOMAIN}/inim-alarm-loader.js"
+VERSION_URL = f"/{DOMAIN}/panel_version"
 
 _STATE = f"{DOMAIN}_sidebar"
 
@@ -84,6 +87,8 @@ async def async_update_sidebar(hass: HomeAssistant, unloading: str | None = None
         # the panel's script also holds the dashboard card (custom:inim-alarm-card):
         # served even with the sidebar panel turned off
         hass.http.register_view(_PanelScriptView())
+        hass.http.register_view(_LoaderView())
+        hass.http.register_view(_VersionView())
         state["static"] = True
     try:
         if want_panel and not state["panel"]:
@@ -187,10 +192,39 @@ class _PanelScriptView(HomeAssistantView):
         return web.FileResponse(PANEL_FILE, headers = {"Cache-Control": "no-cache"})
 
 
+class _LoaderView(HomeAssistantView):
+    """The panel's loader (see www/inim-alarm-loader.js): it loads the script's current version."""
+
+    url = LOADER_URL
+    name = f"{DOMAIN}:panel_loader"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.FileResponse:
+        return web.FileResponse(LOADER_FILE, headers = {"Cache-Control": "no-cache"})
+
+
+class _VersionView(HomeAssistantView):
+    """The script's version now (its file's time): asked at every load, never kept."""
+
+    url = VERSION_URL
+    name = f"{DOMAIN}:panel_version"
+    requires_auth = False
+
+    async def get(self, request: web.Request) -> web.Response:
+        try:
+            from homeassistant.helpers.http import KEY_HASS
+            hass = request.app[KEY_HASS]
+        except (ImportError, KeyError):
+            hass = request.app["hass"]
+        version = await hass.async_add_executor_job(lambda: int(PANEL_FILE.stat().st_mtime))
+        return web.Response(text = str(version), headers = {"Cache-Control": "no-store, max-age=0"})
+
+
 def _register_panel_entry(hass: HomeAssistant, icon: str, update: bool = False) -> None:
     from homeassistant.components import frontend
 
-    version = int(PANEL_FILE.stat().st_mtime)
+    # the loader, which loads the script's current version: no restart after an update
+    version = int(LOADER_FILE.stat().st_mtime)
     frontend.async_register_built_in_panel(
         hass,
         "custom",
@@ -201,7 +235,7 @@ def _register_panel_entry(hass: HomeAssistant, icon: str, update: bool = False) 
         config = {
             "_panel_custom": {
                 "name": PANEL_ELEMENT,
-                "module_url": f"{PANEL_URL}?v={version}",
+                "module_url": f"{LOADER_URL}?v={version}",
                 "embed_iframe": False,
                 "trust_external": False,
             }

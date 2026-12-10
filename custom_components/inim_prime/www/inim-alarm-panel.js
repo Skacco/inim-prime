@@ -334,7 +334,8 @@ const EN = {
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
-  "Altro": "More", "Anteprima 3D": "3D preview",
+  "Altro": "More", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
+  "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
   "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
   "Importa progetto": "Import project", "Quale piano importare?": "Which floor to import?",
   "Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.": "Or import the project made with ArchiFacile or Sweet Home 3D.",
@@ -955,6 +956,29 @@ function imgModel(base, edits) {
   return { model: { walls, holes, rooms: [] }, fit: { kx: 1 / C, ky: 1 / C, x0: 0, y0: 0 } };
 }
 
+// a room's outline (mm): its own polygon, or its walls joined end to end
+function afRoomPoly(model, r) {
+  if (r.poly?.length > 2) return r.poly;
+  const key = (p) => `${p[0]},${p[1]}`;
+  const segs = (r.walls || []).map((i) => model.walls[i]).filter(Boolean).map((v) => [[v[0], v[1]], [v[2], v[3]]]);
+  if (segs.length < 3) return null;
+  const poly = [segs[0][0], segs[0][1]], used = new Set([0]);
+  for (let i = 0; i < segs.length; i++) {
+    const e = key(poly[poly.length - 1]), j = segs.findIndex((sg, q) => !used.has(q) && (key(sg[0]) === e || key(sg[1]) === e));
+    if (j < 0) break;
+    used.add(j); poly.push(key(segs[j][0]) === e ? segs[j][1] : segs[j][0]);
+  }
+  return poly;
+}
+const inPoly = ([x, y], poly) => {
+  let r = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, yi] = poly[i], [xj, yj] = poly[j];
+    if ((yi > y) !== (yj > y) && x < (xj - xi) * (y - yi) / (yj - yi) + xi) r = !r;
+  }
+  return r;
+};
+
 // a floor's project drawn as a plan (SVG), on the picture's own grid and size: walls, doors and
 // windows, glass walls, columns, the rooms with their names
 function w3dSvg(pl, base) {
@@ -1146,14 +1170,14 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${JSON.stringify(plan.walls?.model?.stairs || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}|${JSON.stringify(plan.walls?.colors || "")}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${JSON.stringify(plan.walls?.model?.stairs || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}|${JSON.stringify(plan.walls?.colors || "")}|${this.tall ? 1 : 0}`;
     // the look: the colour outside (the facade) and the floor of each room
     this.style = { facade: plan.walls?.facade, floors: plan.walls?.floors || {}, colors: plan.walls?.colors || {} };
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
       if (this.src !== src || !d) return;
-      this.data = d; this._build();
+      this.data = d; this._build(); this.fanKey = null;
     }
     const key = JSON.stringify(hot);
     if (this.data && key !== this.hotKey) { this.hotKey = key; this._floor(hot); }
@@ -1184,18 +1208,43 @@ class Walls3D {
       q(V(c[0], y0), V(c[1], y0), V(c[1], y1), V(c[0], y1), [-vx, 0, -vz]);
       q(V(c[2], y0), V(c[3], y0), V(c[3], y1), V(c[2], y1), [vx, 0, vz]);
     };
+    const s = Math.max(M * 0.12, 0.003), top = Math.max(H * 0.92, s * 3);
     this.fanList = fans.map((f) => {
-      const [cx, cz] = this._world(f.x, f.y), a0 = f.dir * Math.PI / 180, R = f.r * M;
-      const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75];
+      let [cx, cz] = this._world(f.x, f.y), b0 = f.dir * Math.PI / 180;
+      const a0 = f.dir * Math.PI / 180, R = f.r * M;
+      // on the wall: the nearest wall (within about a metre and a half) holds it, facing the room;
+      // near a second wall, across it, the detector goes in the corner, looking between the two
+      const walls = (this.data.world?.walls || []).filter((wl) => !wl.hidden).map((wl) => {
+        const dx = wl.b[0] - wl.a[0], dz = wl.b[1] - wl.a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L;
+        const t = Math.max(0, Math.min(L, (cx - wl.a[0]) * ux + (cz - wl.a[1]) * uz));
+        const qx = wl.a[0] + ux * t, qz = wl.a[1] + uz * t, d = Math.hypot(cx - qx, cz - qz);
+        let nx = -uz, nz = ux;
+        if ((cx - qx) * nx + (cz - qz) * nz < 0 || (d < wl.t / 2 && Math.cos(a0) * nx + Math.sin(a0) * nz < 0)) { nx = -nx; nz = -nz; }
+        return { ux, uz, nx, nz, qx, qz, d, t: wl.t, a: wl.a };
+      }).filter((w2) => w2.d < M * 1.5).sort((p, q) => p.d - q.d);
+      if (walls.length) {
+        const w1 = walls[0], off = w1.t / 2 + s * 0.46;
+        cx = w1.qx + w1.nx * off; cz = w1.qz + w1.nz * off;
+        const w2 = walls.find((w3) => Math.abs(w3.ux * w1.ux + w3.uz * w1.uz) < 0.3 && w3.d < M * 1.2);
+        if (w2) {   // slide along the first wall up to the second one's face
+          const dist = (cx - w2.a[0]) * w2.nx + (cz - w2.a[1]) * w2.nz, along = w1.ux * w2.nx + w1.uz * w2.nz;
+          if (Math.abs(along) > 0.5) { const move = (w2.t / 2 + s * 0.46 - dist) / along; cx += w1.ux * move; cz += w1.uz * move; }
+          b0 = Math.atan2(w1.nz + w2.nz, w1.nx + w2.nx);
+        } else b0 = Math.atan2(w1.nz, w1.nx);
+      }
+      const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75], A = (f.ang ?? 90) * Math.PI / 180;
+      // what it covers: on the floor, and a see-through "tent" from the lens down to the floor's edge
+      const lens = [cx + Math.cos(b0) * s * 0.5, top - s * 0.95, cz + Math.sin(b0) * s * 0.5];
       for (let i = 0; i < N; i++) {
-        const A = (f.ang ?? 90) * Math.PI / 180;
         const p = a0 - A / 2 + A * i / N, q = a0 - A / 2 + A * (i + 1) / N;
-        for (const [x, z] of [[cx, cz], [cx + Math.cos(p) * R, cz + Math.sin(p) * R], [cx + Math.cos(q) * R, cz + Math.sin(q) * R]]) v.push(x, y, z, 0, 1, 0, ...col);
+        const P1 = [cx + Math.cos(p) * R, cz + Math.sin(p) * R], P2 = [cx + Math.cos(q) * R, cz + Math.sin(q) * R];
+        for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
+        for (const [x, yy, z] of [lens, [P1[0], y, P1[1]], [P2[0], y, P2[1]]]) v.push(x, yy, z, 0, 1, 0, ...col.map((c) => c * 0.9 + 0.1));
       }
       // the detector: a white case with rounded edges on a plate against the wall, a milky lens
       // (a dome) towards the room, a little LED above it; lens and LED turn red when it detects
-      const s = Math.max(M * 0.12, 0.003), top = Math.max(H * 0.92, s * 3), ux = Math.cos(a0), uz = Math.sin(a0);
-      const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, a0, s * w, s * d, top - s * y1, top - s * y0, col);
+      const ux = Math.cos(b0), uz = Math.sin(b0);
+      const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, b0, s * w, s * d, top - s * y1, top - s * y0, col);
       const white = [0.97, 0.97, 0.96], shade = [0.9, 0.9, 0.89];
       at(-0.42, 0.72, 0.08, 0.05, 1.75, [0.82, 0.82, 0.8]);                         // plate on the wall
       at(0, 1, 0.7, 0.2, 1.6, white);                                                // body
@@ -1338,7 +1387,7 @@ class Walls3D {
 
   _build() {
     const gl = this.gl, { boxes, aspect, img, world } = this.data;
-    const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
+    const H = this.wallH = (world ? world.H : 0.075) * (this.tall ? 2 : 1);   // wall height, plan width = 1 (half the real one, unless tall)
     const v = [], vg = [];   // solid; glass (drawn see-through, after)
     const side0 = [0.95, 0.95, 0.93], top0 = [0.97, 0.97, 0.95], glass = [0.55, 0.78, 0.95];
     const facade = (this.style?.facade || W3D_FACADE).map((c) => c / 255), shutter = (this.style?.colors?.shutter || W3D_COLORS.shutter[0][1]).map((c) => c / 255);
@@ -2755,7 +2804,10 @@ class InimAlarmPanel extends HTMLElement {
     const switcher = plans.length ? `<span class="playout">${L.filter(([id]) => plans.length > 1 || ["single", "3d", "casa"].includes(id)).map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     // the pencil: icon only, at the far right (on a phone it sits in the page title line)
-    const ctrl = `${switcher}${!edit && !this._wallEdit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
+    // Casa 3D: the walls as high as real ones, or half height to see into the rooms
+    try { this._wallsTall ??= localStorage.getItem("inim-panel-walls-tall") === "1"; } catch (e) { this._wallsTall ??= false; }
+    const tallBtn = layout === "casa" ? `<button class="plb ${this._wallsTall ? "sel" : ""}" data-wtall title="${t(this._wallsTall ? "Muri bassi" : "Muri alti")}"><ha-icon icon="mdi:arrow-expand-vertical"></ha-icon></button>` : "";
+    const ctrl = `${tallBtn}${switcher}${!edit && !this._wallEdit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
     this._planCtrl = ctrl;   // on a phone the same buttons sit in the page title line
     let body;
     if (layout === "main") {
@@ -2796,7 +2848,7 @@ class InimAlarmPanel extends HTMLElement {
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
           ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["wall", "mdi:vector-line", "Nuovo muro"],
-            ["room", "mdi:home-plus-outline", "Nuova stanza"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
+            ["room", "mdi:home-plus-outline", "Nuova stanza"], ["rooms", "mdi:form-textbox", "Stanze"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
           
@@ -2806,6 +2858,7 @@ class InimAlarmPanel extends HTMLElement {
           open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
+          rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
           unclean: "Passa col dito dove vuoi rivedere la piantina com'era.",
@@ -2947,7 +3000,7 @@ class InimAlarmPanel extends HTMLElement {
           this._wallDraw();
           return;
         }
-        if (w.model && ["open", "wall", "room", "stairs"].includes(w.mtool)) {
+        if (w.model && ["open", "wall", "room", "stairs", "rooms"].includes(w.mtool)) {
           const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
           let mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
           const near = 14 / f.k / fit.kx;   // about 14 px, in mm
@@ -2972,6 +3025,27 @@ class InimAlarmPanel extends HTMLElement {
             }
             w.model = { ...w.model, holes };
             this._wallDraw();
+            return;
+          }
+          // a room tapped: a new name, or (no name) gone with the walls that are only its own
+          if (w.mtool === "rooms") {
+            if (e.type !== "pointerdown") return;
+            const rooms = w.model.rooms || [], ri = rooms.findIndex((r) => { const p = afRoomPoly(w.model, r); return p && inPoly([mx, my], p); });
+            if (ri < 0) return;
+            const room = rooms[ri], name = prompt(t("Nome della stanza (lascia vuoto per cancellarla)"), room.name || "");
+            if (name === null) return;
+            const nm = name.trim();
+            if (!nm) {
+              if (!confirm(`${t("Cancellare la stanza")} ${room.name || ""} ${t("con i suoi muri?")}`)) return;
+              const others = new Set(rooms.filter((_, i) => i !== ri).flatMap((r) => r.walls || []));
+              const hidden = new Set([...(w.model.hidden || []), ...(room.walls || []).filter((i) => !others.has(i))]);
+              w.model = { ...w.model, rooms: rooms.filter((_, i) => i !== ri), hidden: [...hidden] };
+            } else if (nm !== room.name) {
+              const fl = { ...(w.plan.walls?.floors || {}), ...(w.floors || {}) };
+              w.floors = { ...(w.floors || {}), [nm]: fl[room.name] || w3dFloorKind(room.name) };   // the floor stays as it was
+              w.model = { ...w.model, rooms: rooms.map((r, i) => (i === ri ? { ...r, name: nm } : r)) };
+            }
+            this._sig = ""; this._maybeRender();
             return;
           }
           // stairs: a corner dragged makes them bigger or smaller
@@ -3403,6 +3477,7 @@ class InimAlarmPanel extends HTMLElement {
     const w3 = root.querySelector(".pl-w3");
     if (w3) {
       this._w3 ||= new Walls3D();
+      this._w3.tall = Boolean(this._wallsTall);
       const pl = this._wallEdit ? this._wallDraft() : (this._plans || [])[this._planIdx];
       if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
       else if (pl) {
@@ -3452,6 +3527,11 @@ class InimAlarmPanel extends HTMLElement {
         this._sig = ""; this._maybeRender();
       });
     }
+    root.querySelector("[data-wtall]")?.addEventListener("click", () => {
+      this._wallsTall = !this._wallsTall;
+      try { localStorage.setItem("inim-panel-walls-tall", this._wallsTall ? "1" : "0"); } catch (e) { /* not kept */ }
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
       this._planLayout = el.dataset.playout; this._wallEdit = null;
       try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
