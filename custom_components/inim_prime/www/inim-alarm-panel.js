@@ -2983,6 +2983,8 @@ class InimAlarmPanel extends HTMLElement {
       const fl = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) }, rms = we.model?.rooms || [];
       const brushes = !rms.length || rms.some((r) => (fl[r.name] || w3dFloorKind(r.name)) === "piantina");
       if (!brushes && ["clean", "unclean"].includes(we.mtool)) we.mtool = "walls";
+      // the small 3D in the top right corner of the walls tab, shown or hidden by its button (remembered)
+      let p3on = true; try { p3on = localStorage.getItem("inim-panel-wprev") !== "0"; } catch (e) { /* no storage */ }
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
@@ -3035,13 +3037,14 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ptools">
           <span class="wmodel"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica la casa")}: ${esc(we.plan.name || "")}</span>
           <span class="grow"></span>
+          ${tabId === "walls" ? `<button class="small ${p3on ? "primary" : ""}" data-wp3><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Anteprima 3D")}</button>` : ""}
           ${undo}
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
         <div class="wtabs">${tabs.map(([id, icon, label]) => `<button class="wtab ${tabId === id ? "sel" : ""}" data-wtab="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}</div>
         ${content}
-      </div>${tabId === "walls" ? `<div class="planwrap pl-we"></div><div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
+      </div>${tabId === "walls" ? `<div class="wsplit"><div class="planwrap pl-we"></div>${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : ""}</div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(draft, draft.walls.dirs, draft.walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`}`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -3481,6 +3484,10 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-wtab]").forEach((el) => el.addEventListener("click", () => {
       const we2 = this._wallEdit; we2.tab = el.dataset.wtab; we2.preview = we2.tab !== "walls"; this._sig = ""; this._maybeRender();
     }));
+    root.querySelector("[data-wp3]")?.addEventListener("click", () => {
+      try { localStorage.setItem("inim-panel-wprev", localStorage.getItem("inim-panel-wprev") === "0" ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+    });
     root.querySelector("[data-wundo]")?.addEventListener("click", () => {
       const w = this._wallEdit, u = w?.undo?.pop();
       if (!u) return;
@@ -4944,6 +4951,19 @@ const STYLE = `
   .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
   .whotl .nrow { padding: 4px 0; }
   .wprev3 { margin-top: 10px; } .wprev3 .muted { font-size: 13px; }
+  /* wide: the 2D on the left, the 3D preview in a column on the right that stays in view;
+     narrow: the 3D floats in the top right corner of the 2D */
+  .wsplit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) min(40%, 460px); gap: 12px; align-items: start; }
+  .wsplit > .pl-we { min-width: 0; }
+  .wsplit .wprev3 { position: sticky; top: 8px; margin: 0; padding: 4px 6px 6px; box-sizing: border-box;
+    background: var(--card-background-color, #1c1c1c); border-radius: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, .4); }
+  .wsplit .wprev3 .pl-w3.small { height: 320px; min-height: 0; }
+  .wsplit:not(:has(.wprev3)) { grid-template-columns: minmax(0, 1fr); }
+  @media (max-width: 700px) {
+    .wsplit { display: block; }
+    .wsplit .wprev3 { position: absolute; top: 8px; right: 8px; z-index: 3; width: 48%; }
+    .wsplit .wprev3 .pl-w3.small { height: 170px; }
+  }
   .wprev3 .pl-w3.small { display: block; box-sizing: border-box; width: 100%; max-width: 100%; height: 380px; min-height: 260px; margin: 4px 0 0;
     background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
   .wtabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 10px 0 6px; border-bottom: 1px solid var(--divider-color); }
