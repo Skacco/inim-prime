@@ -302,6 +302,9 @@ const EN = {
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
+  "Anteprima 3D": "3D preview",
+  "Torna a modificare": "Back to editing",
+  "Anteprima: le modifiche non sono ancora salvate": "Preview: the changes are not saved yet",
   "Finestre e porte": "Windows and doors",
   "Nuovo muro": "New wall",
   "Nuova stanza": "New room",
@@ -773,7 +776,7 @@ function afWorld(model, fit, w, h) {
     return { c: P(x, y), s: th * 1.2 * k };
   });
   // walls at half their height (a doll's house): the rooms stay visible from above
-  return { walls, rooms, columns, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
+  return { walls, rooms, columns, k, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
 }
 
 const M4 = {
@@ -807,10 +810,10 @@ class Walls3D {
     const prog = (vs, fs) => { const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.linkProgram(p); return p; };
     this.pWall = prog(`attribute vec3 p; attribute vec3 n; attribute vec3 c; uniform mat4 m; varying vec3 vc;
       void main(){ gl_Position = m * vec4(p, 1.0); float l = 0.62 + 0.38 * max(dot(n, normalize(vec3(-0.4, 1.0, 0.55))), 0.0); vc = c * l; }`,
-      `precision mediump float; varying vec3 vc; void main(){ gl_FragColor = vec4(vc, 1.0); }`);
+      `precision mediump float; uniform float al; varying vec3 vc; void main(){ gl_FragColor = vec4(vc, al); }`);
     this.pFloor = prog(`attribute vec3 p; attribute vec2 uv; uniform mat4 m; varying vec2 vu; void main(){ gl_Position = m * vec4(p, 1.0); vu = uv; }`,
       `precision mediump float; uniform sampler2D t; varying vec2 vu; void main(){ vec4 c = texture2D(t, vu); gl_FragColor = vec4(mix(c.rgb, vec3(1.0), 0.12), 1.0); }`);
-    this.bWall = gl.createBuffer(); this.bFloor = gl.createBuffer(); this.tex = gl.createTexture();
+    this.bWall = gl.createBuffer(); this.bGlass = gl.createBuffer(); this.bFloor = gl.createBuffer(); this.tex = gl.createTexture();
     this._bind();
   }
 
@@ -939,10 +942,11 @@ class Walls3D {
   _build() {
     const gl = this.gl, { boxes, aspect, img, world } = this.data;
     const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
-    const v = [];
-    const side0 = [0.93, 0.93, 0.91], top0 = [0.28, 0.30, 0.34], glass = [0.62, 0.8, 0.95];
-    let side = side0, top = top0;
-    const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) v.push(...q, ...n, ...col); };
+    const v = [], vg = [];   // solid; glass (drawn see-through, after)
+    const side0 = [0.93, 0.93, 0.91], top0 = [0.28, 0.30, 0.34], glass = [0.55, 0.78, 0.95];
+    const frame = [0.97, 0.97, 0.95], stone = [0.83, 0.81, 0.77], wood = [0.55, 0.37, 0.22];
+    let side = side0, top = top0, out = v;
+    const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) out.push(...q, ...n, ...col); };
     // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
     const piece = (a, b, s0, s1, t, y0, y1, col, colTop) => {
       const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz * t / 2, nz = ux * t / 2;
@@ -958,6 +962,18 @@ class Walls3D {
     };
     if (world) {
       const lintel = H * 2100 / 2700, sill = H * 900 / 2700;
+      const fw = world.k * 60, fh = world.k * 60 * (H / ((world.k || 1) * 2700));   // a 6 cm frame, along and up
+      // a window: stone sill outside, white frame, a mullion if wide, glass
+      const windowAt = (a, b, s0, s1, t, y0, y1, Lx) => {
+        const d = fw / Lx;
+        piece(a, b, Math.max(0, s0 - d), Math.min(1, s1 + d), t * 1.3, y0 - fh * 0.7, y0, stone, stone);
+        piece(a, b, s0, s0 + d, t * 0.45, y0, y1, frame, frame);
+        piece(a, b, s1 - d, s1, t * 0.45, y0, y1, frame, frame);
+        piece(a, b, s0, s1, t * 0.45, y0, y0 + fh, frame, frame);
+        piece(a, b, s0, s1, t * 0.45, y1 - fh, y1, frame, frame);
+        if ((s1 - s0) * Lx > world.k * 800) piece(a, b, (s0 + s1) / 2 - d / 2, (s0 + s1) / 2 + d / 2, t * 0.4, y0 + fh, y1 - fh, frame, frame);
+        out = vg; piece(a, b, s0 + d, s1 - d, t * 0.06, y0 + fh, y1 - fh, glass, glass); out = v;
+      };
       for (const wl of world.walls) {
         if (wl.hidden) continue;
         const side = wl.color || side0, top = wl.color ? wl.color.map((c) => c * 0.72) : top0;
@@ -966,10 +982,10 @@ class Walls3D {
         const a = [wl.a[0] - (wl.b[0] - wl.a[0]) * ext, wl.a[1] - (wl.b[1] - wl.a[1]) * ext];
         const b = [wl.b[0] + (wl.b[0] - wl.a[0]) * ext, wl.b[1] + (wl.b[1] - wl.a[1]) * ext];
         const sc = (s) => (s + ext) / (1 + 2 * ext);
-        if (wl.glass) {   // a glass wall: a thin frame at the bottom and the top, glass in between
-          piece(a, b, 0, 1, wl.t, 0, H * 0.04, side, top);
-          piece(a, b, 0, 1, wl.t * 0.3, H * 0.04, H * 0.96, glass, glass);
-          piece(a, b, 0, 1, wl.t, H * 0.96, H, side, top);
+        const Lx = L * (1 + 2 * ext);
+        if (wl.glass) {   // a glass wall: white frames, a pane about every metre
+          const n = Math.max(1, Math.round(wl.len / 1000));
+          for (let i = 0; i < n; i++) windowAt(a, b, sc(i / n), sc((i + 1) / n), wl.t, 0, H, Lx);
           continue;
         }
         const holes = (wl.holes || []).slice().sort((p, q) => p.s0 - q.s0);
@@ -978,7 +994,14 @@ class Walls3D {
           const s0 = sc(ho.s0), s1 = sc(ho.s1);
           if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top);
           piece(a, b, s0, s1, wl.t, lintel, H, side, top);
-          if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top); piece(a, b, s0, s1, wl.t * 0.25, sill, lintel, glass, glass); }
+          if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); }
+          else if (ho.kind === 1001) {   // a door: white frame, wooden leaf (closed)
+            const d = fw / Lx;
+            piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, frame, frame);
+            piece(a, b, s1 - d, s1, wl.t * 1.05, 0, lintel, frame, frame);
+            piece(a, b, s0, s1, wl.t * 1.05, lintel - fh, lintel, frame, frame);
+            piece(a, b, s0 + d, s1 - d, wl.t * 0.35, 0, lintel - fh, wood, wood);
+          }
           s = Math.max(s, s1);
         }
         if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top);
@@ -995,6 +1018,8 @@ class Walls3D {
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
     this.nWall = v.length / 9;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bGlass); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(vg), gl.STATIC_DRAW);
+    this.nGlass = vg.length / 9;
     const a2 = aspect / 2;
     const f = [-0.5, 0, -a2, 0, 0, -0.5, 0, a2, 0, 1, 0.5, 0, a2, 1, 1, -0.5, 0, -a2, 0, 0, 0.5, 0, a2, 1, 1, 0.5, 0, -a2, 1, 0];
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bFloor); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(f), gl.STATIC_DRAW);
@@ -1036,12 +1061,20 @@ class Walls3D {
     gl.disableVertexAttribArray(fu);
     gl.useProgram(this.pWall);
     gl.uniformMatrix4fv(gl.getUniformLocation(this.pWall, "m"), false, m);
-    gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall);
-    for (const [name, size, off] of [["p", 3, 0], ["n", 3, 12], ["c", 3, 24]]) {
+    const attrs = () => { for (const [name, size, off] of [["p", 3, 0], ["n", 3, 12], ["c", 3, 24]]) {
       const l = gl.getAttribLocation(this.pWall, name);
       gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, size, gl.FLOAT, false, 36, off);
-    }
+    } };
+    gl.uniform1f(gl.getUniformLocation(this.pWall, "al"), 1);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall); attrs();
     gl.drawArrays(gl.TRIANGLES, 0, this.nWall);
+    if (this.nGlass) {   // glass: see-through, after the rest
+      gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+      gl.uniform1f(gl.getUniformLocation(this.pWall, "al"), 0.4);
+      gl.bindBuffer(gl.ARRAY_BUFFER, this.bGlass); attrs();
+      gl.drawArrays(gl.TRIANGLES, 0, this.nGlass);
+      gl.depthMask(true); gl.disable(gl.BLEND);
+    }
     this._place(r.width, r.height);
   }
 
@@ -2223,6 +2256,15 @@ class InimAlarmPanel extends HTMLElement {
           <div class="plan cell"><img src="${pl.image}" alt="" draggable="false">${dots(pl, false)}<span class="lname">${esc(pl.name)}</span></div>
           </div>`).join("")}
       </div></div>`;
+    } else if (layout === "casa" && this._wallEdit?.preview) {
+      // the 3D with the changes not saved yet
+      body = `<div class="card planedit wedit"><div class="ptools">
+          <span class="wmodel"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima: le modifiche non sono ancora salvate")}</span>
+          <span class="grow"></span>
+          <button class="small" data-wprev="0"><ha-icon icon="mdi:pencil"></ha-icon>${t("Torna a modificare")}</button>
+          <button class="small" data-wact="cancel">${t("Annulla")}</button>
+          <button class="small primary" data-wact="save">${t("Salva")}</button>
+        </div></div><div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
       // fixing the walls found in the picture: a brush adds, an eraser removes
       const we = this._wallEdit;
@@ -2234,6 +2276,7 @@ class InimAlarmPanel extends HTMLElement {
           <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto ArchiFacile")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
+          <button class="small" data-wprev="1"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima 3D")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
@@ -2259,6 +2302,7 @@ class InimAlarmPanel extends HTMLElement {
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
+          <button class="small" data-wprev="1"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima 3D")}</button>
           <button class="small" data-wreset ${we.edits.some((v) => v) ? "" : "disabled"}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>${t("Togli tutti i miei muri")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
@@ -2305,6 +2349,14 @@ class InimAlarmPanel extends HTMLElement {
           || `<span class="muted">${t("Tutte le telecamere sono sulla piantina.")}</span>`}</div>` : ""}
       </div>` : "";
     return `${tools}${bar}${body}`;
+  }
+
+  // the floor plan as it would be saved (for the preview and the save)
+  _wallDraft() {
+    const we = this._wallEdit, pl = (this._plans || [])[we.idx] || we.plan;
+    return { ...pl, walls: { sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
+      ...(we.model ? { model: we.model, fit: we.fit } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
+      hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
 
   async _wallStart() {
@@ -2594,6 +2646,9 @@ class InimAlarmPanel extends HTMLElement {
       w.edits = new Uint8Array(w.edits.length);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-wprev]").forEach((el) => el.addEventListener("click", () => {
+      this._wallEdit.preview = el.dataset.wprev === "1"; this._sig = ""; this._maybeRender();
+    }));
     root.querySelector("[data-wundo]")?.addEventListener("click", () => {
       const w = this._wallEdit, u = w?.undo?.pop();
       if (!u) return;
@@ -2647,9 +2702,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-wact]").forEach((el) => el.addEventListener("click", async () => {
       const we2 = this._wallEdit;
       if (el.dataset.wact === "save") {
-        const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl
-          : { ...pl, walls: { sens: we2.sens, ...(we2.color ? { color: we2.color, tol: we2.tol } : {}),
-            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), clean: we2.clean.some((v) => v) ? rleEnc(we2.clean) : "", hot: [...we2.hot], edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
+        const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl : this._wallDraft());
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
           this._plans = plans2;
@@ -2661,7 +2714,7 @@ class InimAlarmPanel extends HTMLElement {
     const w3 = root.querySelector(".pl-w3");
     if (w3) {
       this._w3 ||= new Walls3D();
-      const pl = (this._plans || [])[this._planIdx];
+      const pl = this._wallEdit?.preview ? this._wallDraft() : (this._plans || [])[this._planIdx];
       if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
       else if (pl) {
         const hotZ = this._hotZones(pl), on = (id) => this._s(id)?.state === "on";
