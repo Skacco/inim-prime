@@ -335,6 +335,8 @@ const EN = {
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
+  "Tipo di sensore": "Sensor type", "con fascio": "with a beam", "Nessun fascio": "No beam",
+  "Volumetrico": "Motion detector", "A tenda": "Curtain", "Esterno": "Outdoor",
   "Progetto": "Project",
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.": "Drag a sensor to move it. Drag the blue circle to turn the beam, or make it longer or shorter.",
   "Sposta i muri verdi sopra quelli della piantina": "Move the green walls onto the plan's walls",
@@ -971,7 +973,8 @@ class Walls3D {
       const [cx, cz] = this._world(f.x, f.y), a0 = f.dir * Math.PI / 180, R = f.r * M;
       const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75];
       for (let i = 0; i < N; i++) {
-        const p = a0 - Math.PI / 4 + (Math.PI / 2) * i / N, q = a0 - Math.PI / 4 + (Math.PI / 2) * (i + 1) / N;
+        const A = (f.ang ?? 90) * Math.PI / 180;
+        const p = a0 - A / 2 + A * i / N, q = a0 - A / 2 + A * (i + 1) / N;
         for (const [x, z] of [[cx, cz], [cx + Math.cos(p) * R, cz + Math.sin(p) * R], [cx + Math.cos(q) * R, cz + Math.sin(q) * R]]) v.push(x, y, z, 0, 1, 0, ...col);
       }
       // the detector: a white case on a little bracket, dark lens towards the room (red when it detects)
@@ -2348,21 +2351,40 @@ class InimAlarmPanel extends HTMLElement {
 
   // Casa 3D: the zones that turn their room red when open (chosen by hand; at first the
   // movement detectors). A zone in alarm (alarm memory) turns it red anyway
-  _isMotion(z) {
+  // the kind of detector, chosen by hand: "vol" (a 90° fan), "tenda" (a curtain: a narrow beam),
+  // "est" (outdoor: a 90° fan that sees further) or "none"; at first guessed from the name
+  _fanKind(z, kinds) {
+    if (kinds?.[z.state]) return kinds[z.state];
+    const n = `${z.state} ${this._zoneName(z)}`;
+    if (/(^|[\s_.])est([\s_.]|$)|estern/i.test(n)) return "est";
+    if (/tenda|curtain/i.test(n)) return "tenda";
     return ["motion", "occupancy", "presence", "moving"].includes(this._s(z.state)?.attributes?.device_class)
-      || /(^|[\s_.])(vol|est)([\s_.]|$)|volumetric|estern/i.test(`${z.state} ${this._zoneName(z)}`);
+      || /(^|[\s_.])vol([\s_.]|$)|volumetric/i.test(n) ? "vol" : "none";
   }
 
   // the fans of the detectors on a plan; the direction chosen by hand, else towards the middle
   // how far each one sees: chosen by hand, else 6 m inside and 10 m outside
-  _fanList(pl, dirs, ranges) {
+  _fanList(pl, dirs, ranges, kinds = pl.walls?.kinds) {
     const on = (id) => this._s(id)?.state === "on";
-    return (this._p?.zones || []).filter((z) => (pl.zones || {})[z.state] && this._isMotion(z)).map((z) => {
-      const [x, y] = pl.zones[z.state];
+    return (this._p?.zones || []).filter((z) => (pl.zones || {})[z.state] && this._fanKind(z, kinds) !== "none").map((z) => {
+      const [x, y] = pl.zones[z.state], kind = this._fanKind(z, kinds);
       const dir = dirs?.[z.state] ?? Math.round(Math.atan2(50 - y, 50 - x) * 180 / Math.PI);
-      const out = /(^|[\s_.])est([\s_.]|$)|estern/i.test(`${z.state} ${this._zoneName(z)}`);
-      return { id: z.state, x, y, dir, r: ranges?.[z.state] ?? (out ? 10 : 6), on: (on(z.state) && !on(z.bypass)) || on(z.alarm_memory) };
+      return { id: z.state, x, y, dir, ang: kind === "tenda" ? 12 : 90, r: ranges?.[z.state] ?? (kind === "est" ? 10 : 6),
+        on: (on(z.state) && !on(z.bypass)) || on(z.alarm_memory) };
     });
+  }
+
+  // the kind of each detector on the floor being edited
+  _kindList(we) {
+    const zs = (this._p?.zones || []).filter((z) => (we.plan.zones || {})[z.state]);
+    if (!zs.length) return "";
+    const kinds = { ...(we.plan.walls?.kinds || {}), ...(we.kinds || {}) };
+    const opts = [["none", "Nessun fascio"], ["vol", "Volumetrico"], ["tenda", "A tenda"], ["est", "Esterno"]];
+    return `<details class="card wedit whot"><summary><ha-icon icon="mdi:motion-sensor"></ha-icon>${t("Tipo di sensore")}
+        <span class="muted">${zs.filter((z) => this._fanKind(z, kinds) !== "none").length} ${t("con fascio")}</span></summary>
+      <div class="whotl">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span>${esc(this._zoneName(z))}</span>
+        <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>
+    </details>`;
   }
 
   _hotZones(pl) {
@@ -2461,6 +2483,7 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div><div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.")}</div></div>
+        ${this._kindList(this._wallEdit)}
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(this._wallDraft(), this._wallDraft().walls.dirs, this._wallDraft().walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
@@ -2525,7 +2548,9 @@ class InimAlarmPanel extends HTMLElement {
       </div>${this._hotList(we)}<div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
-      body = `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
+      body = plans.length > 1 ? `<div class="planwrap pl-main pl-casa" style="--pn:${plans.length - 1}"><div class="pmain pl-w3">${dots(plans[this._planIdx], false)}</div>
+        <div class="thumbs">${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`
+        : `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
@@ -2563,7 +2588,8 @@ class InimAlarmPanel extends HTMLElement {
   _wallDraft() {
     const we = this._wallEdit, pl = (this._plans || [])[we.idx] || we.plan;
     return { ...pl, zones: we.zones || pl.zones, walls: { ...(we.dirs || pl.walls?.dirs ? { dirs: { ...(pl.walls?.dirs || {}), ...(we.dirs || {}) } } : {}),
-      ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
+      ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}),
+      ...(we.kinds || pl.walls?.kinds ? { kinds: { ...(pl.walls?.kinds || {}), ...(we.kinds || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
       ...(we.model ? { model: we.model, fit: we.fit } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
@@ -2874,6 +2900,11 @@ class InimAlarmPanel extends HTMLElement {
       Object.assign(w, u);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-wkind]").forEach((el) => el.addEventListener("change", () => {
+      const we2 = this._wallEdit;
+      (we2.kinds ||= {})[el.dataset.wkind] = el.value;
+      this._sig = ""; this._maybeRender();
+    }));
     root.querySelectorAll("[data-whot]").forEach((el) => el.addEventListener("change", () => {
       const hot = this._wallEdit.hot;
       if (el.checked) hot.add(el.dataset.whot); else hot.delete(el.dataset.whot);
@@ -4299,6 +4330,7 @@ const STYLE = `
   .wmore { margin-top: 6px; } .wmore summary { cursor: pointer; font-size: 13px; }
   .wfit .plb ha-icon { --mdc-icon-size: 18px; }
   .wsw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--divider-color); flex: none; }
+  .pl-casa .pmain.pl-w3 { display: block; align-self: stretch; }
   .pl-w3 .w3c { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
   .pl-w3 .pdot { left: 0 !important; top: 0 !important; width: 24px; height: 24px; border-width: 1.5px; }
   .pl-w3 .pdot:not([style*="translate("]) { visibility: hidden; }
