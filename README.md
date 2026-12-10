@@ -352,7 +352,7 @@ Con la matita si modifica la casa, piano per piano:
 - **Aspetto**: colore della facciata, degli scuri, delle porte, della blindata, del basculante, delle scale e della pompeiana; pavimento di ogni stanza e delle terrazze (parquet, piastrelle, cemento).
 - **Stanze rosse**: quali zone colorano la loro stanza.
 
-Si parte dalla piantina (*Trasforma in progetto*) oppure importando un progetto **ArchiFacile** o **Sweet Home 3D**.
+Si parte dalla piantina (*Trasforma in progetto*), importando un progetto **ArchiFacile** o **Sweet Home 3D** (anche senza immagine: dalla scheda Piantina, *Importa progetto* crea un piano per ogni livello) oppure da un foglio bianco (*Disegna da zero*).
 
 <img width="900" alt="Casa 3D" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-3d.png" />
 <img width="900" alt="Modifica della Casa 3D: recinzione, anteprima e legenda" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-editor.png" />
