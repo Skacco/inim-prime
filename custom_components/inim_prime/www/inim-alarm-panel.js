@@ -302,6 +302,14 @@ const EN = {
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
+  "Finestre e porte": "Windows and doors",
+  "Nuovo muro": "New wall",
+  "Nuova stanza": "New room",
+  "Nome della stanza": "Room name",
+  "Stanza": "Room",
+  "Finestre e porte: tocca un muro per mettere una finestra; tocca una finestra per farla porta, poi passaggio, poi toglierla.": "Windows and doors: tap a wall to put a window; tap a window to make it a door, then a passage, then remove it.",
+  "Nuovo muro: trascina da un capo all'altro.": "New wall: drag from one end to the other.",
+  "Nuova stanza (es. la casetta): trascina da un angolo all'angolo opposto.": "New room (e.g. the shed): drag from one corner to the opposite one.",
   "Stanze rosse": "Red rooms",
   "zone su": "zones of",
   "Le zone spuntate, quando sono aperte, fanno diventare rossa la loro stanza. Una zona in allarme la colora sempre.": "The ticked zones, when open, turn their room red. A zone in alarm always does.",
@@ -2225,15 +2233,21 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
         <div class="ptools wfit">
-          ${[["walls", "mdi:wall", "Muri"], ["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]].map(([id, icon, label]) =>
+          ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["wall", "mdi:vector-line", "Nuovo muro"],
+            ["room", "mdi:home-plus-outline", "Nuova stanza"], ["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
-          ${we.mtool !== "walls" ? `<span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>` : ""}
+          ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>` : ""}
         </div>
         <div class="ptools wfit"><span class="muted">${t("Allinea alla piantina")}</span>
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
           <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
-        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}${we.mtool !== "walls" ? ` ${t("Pulisci pavimento: passa sopra tappeti e mobili da togliere.")}` : ""}</div>
+        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}${{
+          open: ` ${t("Finestre e porte: tocca un muro per mettere una finestra; tocca una finestra per farla porta, poi passaggio, poi toglierla.")}`,
+          wall: ` ${t("Nuovo muro: trascina da un capo all'altro.")}`,
+          room: ` ${t("Nuova stanza (es. la casetta): trascina da un angolo all'angolo opposto.")}`,
+          clean: ` ${t("Pulisci pavimento: passa sopra tappeti e mobili da togliere.")}`,
+        }[we.mtool] || ""}</div>
       </div>${this._hotList(we)}<div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
@@ -2310,7 +2324,7 @@ class InimAlarmPanel extends HTMLElement {
       const paint = (e) => {
         const w = this._wallEdit;
         if (!w || !c._fit) return;
-        if (w.model && w.mtool !== "walls") {   // the floor brush: clean (or give back the picture)
+        if (w.model && ["clean", "unclean"].includes(w.mtool)) {   // the floor brush: clean (or give back the picture)
           const r = c.getBoundingClientRect(), f = c._fit;
           const gx = (e.clientX - r.left - f.ox) / f.k, gy = (e.clientY - r.top - f.oy) / f.k;
           const pts = [[gx, gy]];
@@ -2322,6 +2336,47 @@ class InimAlarmPanel extends HTMLElement {
             const x = Math.floor(px) + dx, y = Math.floor(py) + dy;
             if (x >= 0 && y >= 0 && x < W && y < H) w.clean[y * W + x] = v;
           }
+          this._wallDraw();
+          return;
+        }
+        if (w.model && ["open", "wall", "room"].includes(w.mtool)) {
+          const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
+          let mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
+          const near = 14 / f.k / fit.kx;   // about 14 px, in mm
+          if (w.mtool === "open") {   // a window where you tap a wall; on a window/door: window -> door -> passage -> none
+            if (e.type !== "pointerdown") return;
+            let best = -1, bd = Infinity, bs = 0;
+            w.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
+              const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
+              const s = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
+              const d = Math.hypot(mx - x1 - dx * s, my - y1 - dy * s) - th / 2;
+              if (d < bd) { bd = d; best = i; bs = s * Math.sqrt(L2); }
+            });
+            if (best < 0 || bd > near) return;
+            const [x1, y1, x2, y2] = w.model.walls[best], len = Math.hypot(x2 - x1, y2 - y1);
+            const holes = w.model.holes.slice(), hi = holes.findIndex(([iw, large, dc]) => iw === best && bs >= dc - large - 50 && bs <= dc + 50);
+            if (hi >= 0) {
+              const next = { 2001: 1001, 1001: -1 }[holes[hi][3]];
+              if (next === undefined) holes.splice(hi, 1); else holes[hi] = [holes[hi][0], holes[hi][1], holes[hi][2], next];
+            } else {
+              const large = Math.min(1000, len * 0.6);
+              holes.push([best, large, Math.max(large, Math.min(len, bs + large / 2)), 2001]);
+            }
+            w.model = { ...w.model, holes };
+            this._wallDraw();
+            return;
+          }
+          // a new wall or room: dragged; the ends catch the corners nearby and lie straight
+          const ends = w.model.walls.flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
+          const snap = ([x, y]) => { const p = ends.map((q) => [q, Math.hypot(q[0] - x, q[1] - y)]).sort((a, b) => a[1] - b[1])[0]; return p && p[1] < near ? p[0].slice() : [Math.round(x), Math.round(y)]; };
+          if (e.type === "pointerdown") w.dragStart = snap([mx, my]);
+          if (!w.dragStart) return;
+          let end = snap([mx, my]);
+          if (w.mtool === "wall") {
+            const [sx, sy] = w.dragStart;
+            if (Math.abs(end[1] - sy) < Math.abs(end[0] - sx) * 0.2) end[1] = sy; else if (Math.abs(end[0] - sx) < Math.abs(end[1] - sy) * 0.2) end[0] = sx;
+          }
+          w.draft = { kind: w.mtool, a: w.dragStart, b: end };
           this._wallDraw();
           return;
         }
@@ -2412,7 +2467,21 @@ class InimAlarmPanel extends HTMLElement {
       const up = () => {
         down = false; last = null; this._dragging = false;
         const w = this._wallEdit;
-        if (w) { w.lineStart = null; w.lineSnap = null; }
+        if (w) { w.lineStart = null; w.lineSnap = null; w.dragStart = null; }
+        if (w?.draft) {   // the new wall or room goes into the project
+          const { kind, a: [x1, y1], b: [x2, y2] } = w.draft;
+          w.draft = null;
+          const walls = w.model.walls.slice(), rooms = w.model.rooms.slice();
+          if (kind === "wall" && Math.hypot(x2 - x1, y2 - y1) > 300) walls.push([x1, y1, x2, y2, 150]);
+          if (kind === "room" && Math.abs(x2 - x1) > 500 && Math.abs(y2 - y1) > 500) {
+            const name = prompt(t("Nome della stanza"), t("Stanza")) || t("Stanza");
+            const i = walls.length;
+            walls.push([x1, y1, x2, y1, 150], [x2, y1, x2, y2, 150], [x2, y2, x1, y2, 150], [x1, y2, x1, y1, 150]);
+            rooms.push({ name, walls: [i, i + 1, i + 2, i + 3], h: rooms[0]?.h || 2700 });
+          }
+          w.model = { ...w.model, walls, rooms };
+          this._sig = ""; this._maybeRender();
+        }
         // the "Indietro" button comes alive after the first touch
         const u = this.shadowRoot.querySelector("[data-wundo]");
         if (u) u.disabled = !w?.undo?.length;
@@ -2464,6 +2533,14 @@ class InimAlarmPanel extends HTMLElement {
       g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
     });
     g.setLineDash([]);
+    if (we.draft) {
+      const [x1, y1] = we.draft.a, [x2, y2] = we.draft.b;
+      g.strokeStyle = "#ff9800"; g.lineWidth = Math.max(3, 150 * f.kx * k); g.setLineDash([8, 6]);
+      g.beginPath();
+      if (we.draft.kind === "wall") { g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); }
+      else { const [a, b] = [P(x1, y1), P(x2, y2)]; g.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
+      g.stroke(); g.setLineDash([]);
+    }
     (we.model.columns || []).forEach(([x, y]) => {
       const [px, py] = P(x, y), r = Math.max(5, 160 * f.kx * k);
       g.fillStyle = "#ff9800"; g.fillRect(px - r, py - r, 2 * r, 2 * r);
