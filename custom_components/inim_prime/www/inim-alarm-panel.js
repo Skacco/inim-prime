@@ -3027,11 +3027,14 @@ class InimAlarmPanel extends HTMLElement {
     const byId = Object.fromEntries((p.zones || []).map((z) => [z.state, z])), pl = plans[this._planIdx];
     const dotsOf = (q) => Object.entries(q.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("");
     const floors = plans.length > 1 ? `<div class="dfloors">${plans.map((q, i) => `<button class="${i === this._planIdx ? "sel" : ""}" data-dfloor="${i}">${esc(q.name || "")}</button>`).join("")}</div>` : "";
-    const side = camIds.length
-      ? `<div class="dcams">${camIds.map((id) => this._camTile(p, id, false)).join("")}</div>`
-      : plans.length > 1 ? `<div class="dthumbs">${plans.map((q, i) => i === this._planIdx ? "" : `<div class="plan thumb" data-plan="${i}"><img src="${this._img2d(q)}" alt="" draggable="false">
+    // the other floors small (their 2D drawing, a tap brings one up): in a column beside the 3D when
+    // the cameras are there too, else two by two
+    const others = plans.length - 1, cams = camIds.length;
+    const thumbs = others ? `<div class="dthumbs ${cams ? "col" : ""}" style="--n:${others}">${plans.map((q, i) => i === this._planIdx ? "" : `<div class="plan thumb" data-plan="${i}"><img src="${this._img2d(q)}" alt="" draggable="false">
         ${dotsOf(q)}<span class="pname">${esc(q.name || "")}</span></div>`).join("")}</div>` : "";
-    return `${head}<div class="dhouse ${side ? "two" : ""}"><div class="dmain"><div class="planwrap pl-w3 dash">${dotsOf(pl)}</div>${floors}</div>${side}</div>`;
+    const camsHtml = cams ? `<div class="dcams">${camIds.map((id) => this._camTile(p, id, false)).join("")}</div>` : "";
+    const cls = thumbs && camsHtml ? "three" : thumbs || camsHtml ? "two" : "";
+    return `${head}<div class="dhouse ${cls}"><div class="dmain"><div class="planwrap pl-w3 dash">${dotsOf(pl)}</div>${thumbs ? "" : floors}</div>${thumbs}${camsHtml}</div>`;
   }
 
   _planTab(p) {
@@ -5257,6 +5260,8 @@ const STYLE = `
   .dfloors { position: absolute; top: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 2; max-width: calc(100% - 16px); }
   .dfloors button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 12px; font-size: 12px; color: #1c2533; background: rgba(255, 255, 255, .75); }
   .dfloors button.sel { background: var(--primary-color); color: #fff; }
+  .dhouse.three { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .45fr) minmax(0, 1fr); gap: 10px; }
+  .dthumbs.col { grid-template-columns: 1fr; grid-auto-rows: calc((320px - (var(--n, 3) - 1) * 10px) / var(--n, 3)); }
   .dcams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
   .dname { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 12px; font-size: 12px; background: rgba(0, 0, 0, .45); color: #fff; pointer-events: none; }
   .dthumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 165px; gap: 10px; }
@@ -5264,7 +5269,7 @@ const STYLE = `
   .dthumbs .plan img { max-height: 100%; max-width: 100%; }
   .dthumbs .pdot { width: 12px; height: 12px; border-width: 1px; pointer-events: none; }
   .dthumbs .pdot ha-icon, .dthumbs .plab { display: none; }
-  @media (max-width: 700px) { .dhouse.two { grid-template-columns: 1fr; } .dthumbs { grid-auto-rows: 120px; } }
+  @media (max-width: 700px) { .dhouse.two, .dhouse.three { grid-template-columns: 1fr; } .dthumbs, .dthumbs.col { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 110px; } }
   .housecard { display: block; padding: 0; overflow: hidden; }
   .housecard .pl-w3 { min-height: 0; border-radius: var(--ha-card-border-radius, 12px); }
   .housecard .pl-casa { padding: 8px; box-sizing: border-box; }
