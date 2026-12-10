@@ -335,6 +335,7 @@ const EN = {
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
+  "Piccolo": "Small", "Medio": "Medium", "Grande": "Large",
   "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet": "Parquet", "Piastrelle": "Tiles", "Cemento": "Concrete", "Disegno originale": "Original drawing",
   "Tipo di sensore": "Sensor type", "con fascio": "with a beam", "Nessun fascio": "No beam",
   "Volumetrico": "Motion detector", "A tenda": "Curtain", "Esterno": "Outdoor",
@@ -2600,6 +2601,10 @@ class InimAlarmPanel extends HTMLElement {
       const tool = (id, icon, label) => `<button class="small ${we.tool === id ? "primary" : ""}" data-wtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`;
       const imp = `<label class="small"><input type="file" accept=".ArchiFacile,.archifacile,.xml" data-wimport hidden><ha-icon icon="mdi:file-import-outline"></ha-icon>${t("Importa ArchiFacile")}</label>`;
       const fitb = (id, icon, title) => `<button class="plb" data-wfit="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`;
+      // the floor brushes paint over the drawing: only where a room shows it (or there are no rooms)
+      const fl = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) }, rms = we.model?.rooms || [];
+      const brushes = !rms.length || rms.some((r) => (fl[r.name] || w3dFloorKind(r.name)) === "piantina");
+      if (!brushes && ["clean", "unclean"].includes(we.mtool)) we.mtool = "walls";
       body = we.model ? `<div class="card planedit wedit">
         <div class="ptools">
           <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
@@ -2611,9 +2616,9 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="ptools wfit">
           ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["wall", "mdi:vector-line", "Nuovo muro"],
-            ["room", "mdi:home-plus-outline", "Nuova stanza"], ["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]].map(([id, icon, label]) =>
+            ["room", "mdi:home-plus-outline", "Nuova stanza"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
-          ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>` : ""}
+          ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
@@ -2632,7 +2637,7 @@ class InimAlarmPanel extends HTMLElement {
       </div>${this._hotList(we)}<div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
-          <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
+          <span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
           <button class="small" data-wprev="1"><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Vista 3D")}</button>
