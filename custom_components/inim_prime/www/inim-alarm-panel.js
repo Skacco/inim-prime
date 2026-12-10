@@ -339,8 +339,9 @@ const EN = {
   "Piano": "Floor", "Va su": "It goes to", "quando salvi": "when you save",
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
   "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
-  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence", "Cancelletto": "Gate",
-  "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Tocca un tratto: cancelletto (marrone) dove hai toccato; toccalo ancora: il tratto sparisce. Il colore si sceglie in Aspetto.": "Drag from one end of the fence (posts and mesh) to the other, one stretch at a time: the ends catch the walls and the other stretches. Drag a dot to make it longer or move one end, drag the stretch to move all of it. Tap a stretch: a gate (brown) where you tapped; tap it again: the stretch goes. The colour is chosen in Look.",
+  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence", "Cancelletto": "Gate", "Cancello carraio": "Driveway gate", "Tocca un tratto per": "Tap a stretch to", "Cambiare tipo": "Change type", "Toglierlo": "Remove it",
+  "Rete verde": "Green mesh", "Rete con pali in legno": "Mesh on wooden posts", "Ferro": "Iron", "Staccionata in legno": "Wooden rail fence",
+  "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.": "Drag from one end of the fence to the other, one stretch at a time: the ends catch the walls and the other stretches. Drag a dot to make it longer or move one end, drag the stretch to move all of it. Tapping a stretch: with Change type it goes green mesh, mesh on wooden posts, iron, wooden rail fence; with Gate or Driveway gate you put one where you tap (tap the gate to remove it); with Remove it the stretch goes.",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
@@ -1027,9 +1028,9 @@ function w3dSvg(pl, base) {
     if (kind === 2001 || kind === 2002 || kind === 2003 || kind === 3001) o.push(ln("#5aa9d6", t * 1.15), ln("#bfe3f5", t * 0.8));
     else o.push(ln("#ffffff", t * 1.1));
   });
-  (model.fences || []).forEach(([x1, y1, x2, y2]) => {
-    const [a, b] = [P(x1, y1), P(x2, y2)], lw = n(Math.max(w, h) * 0.003);
-    o.push(`<line x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="#7cb342" stroke-width="${lw}" stroke-dasharray="${lw * 3} ${lw * 1.5}"/>`);
+  (model.fences || []).forEach((fv) => {
+    const [x1, y1, x2, y2] = fv, [a, b] = [P(x1, y1), P(x2, y2)], lw = n(Math.max(w, h) * 0.003);
+    o.push(`<line x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="${W3D_FENCES[fv[5] || 0][1]}" stroke-width="${lw}" stroke-dasharray="${lw * 3} ${lw * 1.5}"/>`);
   });
   for (const [key, fill, line] of [["terraces", "#e3d3c0", "#8d6e63"], ["pergolas", "none", "#607d8b"]]) {
     (model[key] || []).forEach(([x1, y1, x2, y2, wall]) => {
@@ -1100,6 +1101,11 @@ const W3D_FLOORS = {
   cemento: "Cemento", piantina: "Disegno originale",
 };
 // what each hole is: [name, colour in the 2D editor]
+// fences: [x1, y1, x2, y2, gates, type]; gates [[mm from the start, 0 pedestrian | 1 for the car]]
+// (an older fence has one number there: a pedestrian gate). Types: what a tap turns it into next
+const W3D_FENCES = [["Rete verde", "#7cb342"], ["Rete con pali in legno", "#a1887f"], ["Ferro", "#455a64"], ["Staccionata in legno", "#8d6e63"]];
+const W3D_GATE_W = [1000, 3600];
+const fenceGates = (f) => (f[4] == null ? [] : typeof f[4] === "number" ? [[f[4], 0]] : f[4]);
 const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#fdd835"], 2003: ["Finestra piccola", "#f06292"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], 1003: ["Basculante", "#3949ab"], [-1]: ["Passaggio", "#bdbdbd"] };
 // colours to choose: shutters, doors, the armoured door
 const W3D_COLORS = {
@@ -1567,28 +1573,40 @@ class Walls3D {
           for (let j = 0; j <= np; j++) post(p[0] + (q[0] - p[0]) * j / np, p[1] + (q[1] - p[1]) * j / np, tr, hr, metal);
         }
       }
-      // a fence: a post about every two metres, wires across, a rail on top
-      const fcol = (this.style?.colors?.fence || W3D_COLORS.fence[0][1]).map((c) => c / 255);
+      // a fence, by type: green mesh on green posts, green mesh on wooden posts, iron bars, a wooden
+      // rail fence; its gates (a small one, one for the car) cut into it
+      const green = [0.22, 0.43, 0.24], woodF = [0.55, 0.38, 0.24], iron = [0.2, 0.21, 0.23];
       for (const fn of world.fences || []) {
-        const { a, b } = fn, hf = world.k * 1300 * (this.tall ? 1 : 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const { a, b } = fn, ty = fn.mm[5] || 0, hf = world.k * (ty === 3 ? 1100 : 1300) * (this.tall ? 1 : 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
         const pw = world.k * 60, wr = world.k * 18, Lmm = Math.hypot(fn.mm[2] - fn.mm[0], fn.mm[3] - fn.mm[1]) || 1;
-        // the stretches of mesh: all of it, or the two sides of the gate
-        const g0 = fn.mm[4] != null ? (fn.mm[4] - 500) / Lmm : null, g1 = fn.mm[4] != null ? (fn.mm[4] + 500) / Lmm : null;
-        const runs = g0 == null ? [[0, 1]] : [[0, g0], [g1, 1]];
-        const at = (s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+        const gates = fenceGates(fn.mm).map(([p, k]) => [(p - W3D_GATE_W[k] / 2) / Lmm, (p + W3D_GATE_W[k] / 2) / Lmm, k]).sort((p, q) => p[0] - q[0]);
+        const runs = []; let s0 = 0;
+        for (const [g0, g1] of gates) { runs.push([s0, g0]); s0 = g1; }
+        runs.push([s0, 1]);
+        const at = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
+        const postC = ty === 1 || ty === 3 ? woodF : ty === 2 ? iron : green, meshC = ty === 2 ? iron : ty === 3 ? woodF : green;
         for (const [r0, r1] of runs) {
           if (r1 - r0 < 1e-3) continue;
           const np = Math.max(1, Math.round(L * (r1 - r0) / (world.k * 2000)));
-          for (let j = 0; j <= np; j++) post(...at(r0 + (r1 - r0) * j / np), pw, hf, fcol);
-          piece(a, b, r0, r1, pw * 0.7, hf - pw * 0.6, hf, fcol, fcol);
-          for (let r = 1; r <= 5; r++) { const y = hf * r / 6; piece(a, b, r0, r1, wr, y - wr / 2, y + wr / 2, fcol, fcol); }
+          for (let j = 0; j <= np; j++) post(...at(r0 + (r1 - r0) * j / np), ty === 1 || ty === 3 ? pw * 1.6 : pw, ty === 3 ? hf * 1.05 : hf, postC);
+          if (ty === 3) {   // three thick boards
+            for (const y of [0.3, 0.6, 0.9]) piece(a, b, r0, r1, pw * 0.5, hf * y - pw * 1.2, hf * y, woodF, woodF);
+          } else if (ty === 2) {   // iron: a rail top and bottom, a bar every 12 cm
+            piece(a, b, r0, r1, pw * 0.6, hf - pw * 0.7, hf, iron, iron); piece(a, b, r0, r1, pw * 0.6, hf * 0.1, hf * 0.1 + pw * 0.7, iron, iron);
+            const nb = Math.max(2, Math.round(Lmm * (r1 - r0) / 120));
+            for (let j = 1; j < nb; j++) post(...at(r0 + (r1 - r0) * j / nb), wr * 1.3, hf, iron);
+          } else {   // mesh: wires across, a rail on top
+            piece(a, b, r0, r1, pw * 0.7, hf - pw * 0.6, hf, meshC, meshC);
+            for (let r = 1; r <= 5; r++) { const y = hf * r / 6; piece(a, b, r0, r1, wr, y - wr / 2, y + wr / 2, meshC, meshC); }
+          }
         }
-        if (g0 != null) {   // the gate: a frame with bars, a little lower than the fence, between two stronger posts
-          const gc = fcol.map((c) => c * 0.75), gh = hf * 0.92;
-          post(...at(g0), pw * 1.6, hf * 1.05, gc); post(...at(g1), pw * 1.6, hf * 1.05, gc);
+        for (const [g0, g1, k] of gates) {   // a gate: a frame with bars between two stronger posts; for the car: two wide leaves
+          const gc = ty === 2 ? iron : ty === 3 ? woodF.map((c) => c * 0.8) : postC.map((c) => c * 0.8), gh = hf * 0.95;
+          post(...at(g0), pw * 2, hf * 1.08, gc); post(...at(g1), pw * 2, hf * 1.08, gc);
           piece(a, b, g0, g1, pw * 0.6, gh - pw * 0.6, gh, gc, gc); piece(a, b, g0, g1, pw * 0.6, hf * 0.08, hf * 0.08 + pw * 0.6, gc, gc);
-          const nb = 8;
-          for (let j = 1; j < nb; j++) { const sj = g0 + (g1 - g0) * j / nb; post(...at(sj), wr * 1.4, gh, gc); }
+          if (k) { const m = (g0 + g1) / 2; post(...at(m), pw * 0.9, gh, gc); }   // where the two leaves meet
+          const nb = Math.max(4, Math.round((g1 - g0) * Lmm / 120));
+          for (let j = 1; j < nb; j++) post(...at(g0 + (g1 - g0) * j / nb), wr * 1.4, gh, gc);
         }
       }
       // a pergola: a post in each corner, beams around the top, slats across
@@ -2933,7 +2951,7 @@ class InimAlarmPanel extends HTMLElement {
     const cols = { ...(we.plan.walls?.colors || {}), ...(we.colors || {}) };
     const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
     return `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
-      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("garage", "Basculante")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}${row("fence", "Recinzione")}
+      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("garage", "Basculante")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}
       ${model.terraces?.length ? `<div class="wlook"><span>${t("Terrazze")}</span><select data-wfloor="__terrace">${Object.entries(W3D_FLOORS).filter(([k]) => k !== "piantina").map(([k, l]) =>
         `<option value="${k}" ${(floors.__terrace || "parquet_noce") === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>` : ""}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
@@ -3045,13 +3063,15 @@ class InimAlarmPanel extends HTMLElement {
       const lg = (c, l, st = "") => `<span class="wlg"><i style="background:${c};${st}"></i>${t(l)}</span>`;
       const legend = we.model ? `<div class="wlegend">${lg("rgb(46,160,67)", "Muro")}${lg("rgb(178,235,242)", "Vetrata")}${lg("transparent", "Muro tolto", "border:2px dashed #888")}
         ${Object.values(W3D_HOLE).map(([l, c]) => lg(c, l)).join("")}${lg("rgba(255,152,0,.35)", "Scala", "border:2px solid #ff9800")}${lg("rgba(60,60,60,.6)", "Scala a scendere", "border:2px solid #ff9800")}
-        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}${lg("transparent", "Recinzione", "border:2px dashed #7cb342")}${lg("#8d6e63", "Cancelletto", "border-radius:2px")}</div>` : "";
+        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}${W3D_FENCES.map(([l, c]) => lg("transparent", l, `border:2px dashed ${c}`)).join("")}${lg("#a1887f", "Cancelletto", "border-radius:2px")}${lg("#4e342e", "Cancello carraio", "border-radius:2px")}</div>` : "";
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
           ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["terrace", "mdi:balcony", "Terrazza"], ["pergola", "mdi:home-roof", "Pompeiana"], ["fence", "mdi:fence", "Recinzione"], ["wall", "mdi:vector-line", "Nuovo muro"],
             ["room", "mdi:home-plus-outline", "Nuova stanza"], ["rooms", "mdi:form-textbox", "Stanze"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
+          ${we.mtool === "fence" ? `<span class="wsize"><span class="muted">${t("Tocca un tratto per")}</span>${[["type", "Cambiare tipo"], ["gate", "Cancelletto"], ["car", "Cancello carraio"], ["del", "Toglierlo"]].map(([m, l]) =>
+            `<button class="small ${(we.fmode || "type") === m ? "primary" : ""}" data-wfmode="${m}">${t(l)}</button>`).join("")}</span>` : ""}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
           
         </div>
@@ -3061,7 +3081,7 @@ class InimAlarmPanel extends HTMLElement {
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
-          fence: "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Tocca un tratto: cancelletto (marrone) dove hai toccato; toccalo ancora: il tratto sparisce. Il colore si sceglie in Aspetto.",
+          fence: "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.",
           pergola: "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.",
           rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
@@ -3315,7 +3335,7 @@ class InimAlarmPanel extends HTMLElement {
               if (d.mode === "a") [f[0], f[1]] = sn([mx, my]);
               else if (d.mode === "b") [f[2], f[3]] = sn([mx, my]);
               else { f[0] = Math.round(f[0] + dx); f[1] = Math.round(f[1] + dy); f[2] = Math.round(f[2] + dx); f[3] = Math.round(f[3] + dy); }
-              if (f[4] != null) f[4] = Math.max(500, Math.min(Math.hypot(f[2] - f[0], f[3] - f[1]) - 500, f[4]));   // the gate stays on it
+              if (f[4] != null) { const L2 = Math.hypot(f[2] - f[0], f[3] - f[1]); f[4] = fenceGates(f).map(([p, k]) => [Math.max(W3D_GATE_W[k] / 2, Math.min(L2 - W3D_GATE_W[k] / 2, p)), k]); }   // the gates stay on it
               w.model = { ...w.model, fences: all.map((v, j) => (j === d.i ? f : v)) };
               this._wallDraw(); return;
             }
@@ -3429,11 +3449,23 @@ class InimAlarmPanel extends HTMLElement {
           const d = w.fenceDrag; w.fenceDrag = null;
           if (!d.moved && d.mode === "mid") {
             const all = w.model.fences || [], f = all[d.i].slice(), [x1, y1, x2, y2] = f, L = Math.hypot(x2 - x1, y2 - y1) || 1;
-            if (f[4] == null && L > 1200) {
-              const u = ((d.start[0] - x1) * (x2 - x1) + (d.start[1] - y1) * (y2 - y1)) / L;
-              f[4] = Math.round(Math.max(500, Math.min(L - 500, u)));
+            const mode = w.fmode || "type", u = ((d.start[0] - x1) * (x2 - x1) + (d.start[1] - y1) * (y2 - y1)) / L;
+            if (mode === "del") w.model = { ...w.model, fences: all.filter((_, j) => j !== d.i) };
+            else {
+              if (mode === "type") f[5] = ((f[5] || 0) + 1) % W3D_FENCES.length;
+              else {   // a gate: tapped on one, it goes; elsewhere, a new one there (if it fits)
+                const kind = mode === "car" ? 1 : 0, gw = W3D_GATE_W[kind];
+                let gates = fenceGates(f).map((g2) => g2.slice());
+                const on = gates.findIndex(([p, k]) => Math.abs(u - p) < W3D_GATE_W[k] / 2);
+                if (on >= 0) gates.splice(on, 1);
+                else if (L > gw + 200) {
+                  const p = Math.round(Math.max(gw / 2, Math.min(L - gw / 2, u)));
+                  if (!gates.some(([q, k]) => Math.abs(p - q) < (gw + W3D_GATE_W[k]) / 2)) gates.push([p, kind]);
+                }
+                f[4] = gates.length ? gates : null;
+              }
               w.model = { ...w.model, fences: all.map((v, j) => (j === d.i ? f : v)) };
-            } else w.model = { ...w.model, fences: all.filter((_, j) => j !== d.i) };
+            }
           }
           this._wallDraw(); this._sig = ""; this._maybeRender();
         }
@@ -3531,12 +3563,14 @@ class InimAlarmPanel extends HTMLElement {
         if (we.mtool === tool) { g.fillStyle = "#fff"; for (const [px, py] of [a, [b[0], a[1]], b, [a[0], b[1]]]) { g.fillRect(px - 5, py - 5, 10, 10); g.strokeRect(px - 5, py - 5, 10, 10); } }
       });
     }
-    (we.model?.fences || []).forEach(([x1, y1, x2, y2, gate]) => {   // a fence: a green dashed line, its ends, its gate (brown)
-      const [a, b] = [P(x1, y1), P(x2, y2)];
-      g.strokeStyle = "#7cb342"; g.lineWidth = 3; g.setLineDash([10, 5]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]);
-      if (gate != null) {
-        const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
-        g.strokeStyle = "#8d6e63"; g.lineWidth = 7; g.beginPath(); g.moveTo(...P(x1 + ux * (gate - 500), y1 + uy * (gate - 500))); g.lineTo(...P(x1 + ux * (gate + 500), y1 + uy * (gate + 500))); g.stroke();
+    (we.model?.fences || []).forEach((fv) => {   // a fence: a line in its type's colour, its ends, its gates
+      const [x1, y1, x2, y2] = fv, ty = fv[5] || 0, [a, b] = [P(x1, y1), P(x2, y2)];
+      g.strokeStyle = W3D_FENCES[ty][1]; g.lineWidth = ty === 2 ? 4 : 3; g.setLineDash(ty === 2 ? [] : [10, 5]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]);
+      const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+      for (const [p, k] of fenceGates(fv)) {   // a gate: brown; for the car: darker and wider
+        const hw = W3D_GATE_W[k] / 2;
+        g.strokeStyle = k ? "#4e342e" : "#a1887f"; g.lineWidth = k ? 9 : 7;
+        g.beginPath(); g.moveTo(...P(x1 + ux * (p - hw), y1 + uy * (p - hw))); g.lineTo(...P(x1 + ux * (p + hw), y1 + uy * (p + hw))); g.stroke();
       }
       const edit = we.mtool === "fence";
       g.fillStyle = edit ? "#fff" : "#33691e"; g.strokeStyle = "#33691e"; g.lineWidth = 2;
@@ -3672,6 +3706,7 @@ class InimAlarmPanel extends HTMLElement {
     }));
     root.querySelectorAll("[data-wmtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.mtool = el.dataset.wmtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.tool = el.dataset.wtool; this._sig = ""; this._maybeRender(); }));
+    root.querySelectorAll("[data-wfmode]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.fmode = el.dataset.wfmode; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wsize]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.size = Number(el.dataset.wsize); this._sig = ""; this._maybeRender(); }));
     root.querySelector("[data-wsens]")?.addEventListener("change", async (e) => {
       const we2 = this._wallEdit;
