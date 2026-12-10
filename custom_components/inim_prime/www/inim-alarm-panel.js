@@ -3783,11 +3783,12 @@ class InimAlarmPanel extends HTMLElement {
         this._sig = ""; this._maybeRender();
       });
     }
-    root.querySelector("[data-wtall]")?.addEventListener("click", () => {
+    // (the button is there twice: in the bar above the plan and in the page header on narrow screens)
+    root.querySelectorAll("[data-wtall]").forEach((el) => el.addEventListener("click", () => {
       this._wallsTall = !this._wallsTall;
       try { localStorage.setItem("inim-panel-walls-tall", this._wallsTall ? "1" : "0"); } catch (e) { /* not kept */ }
       this._sig = ""; this._maybeRender();
-    });
+    }));
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
       this._planLayout = el.dataset.playout; this._wallEdit = null;
       try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
