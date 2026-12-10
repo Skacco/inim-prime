@@ -329,7 +329,7 @@ const EN = {
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
   "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.": "Tap a wall: it becomes glass, then goes, then is a wall again. Tap a corner to add or remove a column.",
-  "Tocca un muro per aggiungere una finestra. Tocca una finestra per farla porta, poi passaggio, poi toglierla.": "Tap a wall to add a window. Tap a window to make it a door, then an opening, then remove it.",
+  "Tocca un muro per aggiungere una finestra. Toccala ancora: portafinestra (viola), porta (rossa), passaggio, poi sparisce.": "Tap a wall to add a window. Tap it again: French window (purple), door (red), opening, then it goes.",
   "Trascina col dito da un capo all'altro del muro.": "Drag from one end of the wall to the other.",
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
@@ -1147,6 +1147,7 @@ class Walls3D {
           if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top);
           piece(a, b, s0, s1, wl.t, lintel, H, side, top);
           if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); }
+          else if (ho.kind === 3001) windowAt(a, b, s0, s1, wl.t, fh * 0.7, lintel, Lx);   // a French window: glass down to the floor
           else if (ho.kind === 1001) {   // a door: white frame, wooden leaf (closed)
             const d = fw / Lx;
             piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, frame, frame);
@@ -2509,7 +2510,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
-          open: "Tocca un muro per aggiungere una finestra. Tocca una finestra per farla porta, poi passaggio, poi toglierla.",
+          open: "Tocca un muro per aggiungere una finestra. Toccala ancora: portafinestra (viola), porta (rossa), passaggio, poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
@@ -2636,7 +2637,7 @@ class InimAlarmPanel extends HTMLElement {
           const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
           let mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
           const near = 14 / f.k / fit.kx;   // about 14 px, in mm
-          if (w.mtool === "open") {   // a window where you tap a wall; on a window/door: window -> door -> passage -> none
+          if (w.mtool === "open") {   // a window where you tap a wall; on a window/door: window -> French window -> door -> passage -> none
             if (e.type !== "pointerdown") return;
             let best = -1, bd = Infinity, bs = 0;
             w.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
@@ -2649,7 +2650,7 @@ class InimAlarmPanel extends HTMLElement {
             const [x1, y1, x2, y2] = w.model.walls[best], len = Math.hypot(x2 - x1, y2 - y1);
             const holes = w.model.holes.slice(), hi = holes.findIndex(([iw, large, dc]) => iw === best && bs >= dc - large - 50 && bs <= dc + 50);
             if (hi >= 0) {
-              const next = { 2001: 1001, 1001: -1 }[holes[hi][3]];
+              const next = { 2001: 3001, 3001: 1001, 1001: -1 }[holes[hi][3]];
               if (next === undefined) holes.splice(hi, 1); else holes[hi] = [holes[hi][0], holes[hi][1], holes[hi][2], next];
             } else {
               const large = Math.min(1000, len * 0.6);
@@ -2841,7 +2842,7 @@ class InimAlarmPanel extends HTMLElement {
     we.model.holes.forEach(([iw, large, dc, kind]) => {
       const v = we.model.walls[iw]; if (!v || hid.has(iw) || gls.has(iw)) return;
       const L = Math.hypot(v[2] - v[0], v[3] - v[1]) || 1, ux = (v[2] - v[0]) / L, uy = (v[3] - v[1]) / L;
-      g.strokeStyle = kind === 2001 ? "#29b6f6" : "#e53935"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
+      g.strokeStyle = kind === 2001 ? "#29b6f6" : kind === 3001 ? "#7e57c2" : "#e53935"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
       g.beginPath(); g.moveTo(...P(v[0] + ux * (dc - large), v[1] + uy * (dc - large))); g.lineTo(...P(v[0] + ux * dc, v[1] + uy * dc)); g.stroke();
     });
   }
