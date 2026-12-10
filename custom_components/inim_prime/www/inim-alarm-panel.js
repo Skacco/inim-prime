@@ -2328,8 +2328,12 @@ class InimAlarmPanel extends HTMLElement {
     }).join("");
 
     const prevOpen = this._prevOpen;
-    const chips = (list, cls, icon) => list.map((z) =>
-      `<button class="chip ${cls} ${cls === "red" && prevOpen && !prevOpen.has(z.state) ? "new" : ""}" data-more="${esc(z.state)}"><ha-icon icon="${icon || nameIcon(this._zoneName(z), true)}"></ha-icon>${esc(this._zoneName(z))}</button>`).join("");
+    // an open zone that is also bypassed: still listed (it is open) but grey, marked "esclusa", after the others
+    const chips = (list, cls, icon) => list.map((z) => {
+      const byp = cls === "red" && this._s(z.bypass)?.state === "on";
+      const c = byp ? "grey" : cls;
+      return `<button class="chip ${c} ${c === "red" && prevOpen && !prevOpen.has(z.state) ? "new" : ""}" data-more="${esc(z.state)}"><ha-icon icon="${icon || nameIcon(this._zoneName(z), true)}"></ha-icon>${esc(this._zoneName(z))}${byp ? ` <span class="cx">· ${t("esclusa")}</span>` : ""}</button>`;
+    }).join("");
     this._prevOpen = new Set(open.map((z) => z.state));
     const changed = this._prevState !== null && this._prevState !== ap?.state;
     this._prevState = ap?.state;
@@ -2364,7 +2368,7 @@ class InimAlarmPanel extends HTMLElement {
     };
     const boxes = [];
     const empty = [];
-    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", null), "", "open"));
+    if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips([...open.filter((z) => this._s(z.bypass)?.state !== "on"), ...open.filter((z) => this._s(z.bypass)?.state === "on")], "red", null), "", "open"));
     else empty.push(t("nessuna zona aperta"));
     if (memories.length) boxes.push(box(t("Memorie di allarme"), "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : "", "mem"));
@@ -5546,6 +5550,7 @@ const STYLE = `
   .chip.orange { background: color-mix(in srgb, var(--inim-partial) 20%, transparent); }
   .chip.orange ha-icon { color: var(--inim-partial); }
   .chip.grey { background: var(--secondary-background-color); }
+  .chip .cx { opacity: .7; font-weight: 400; }
   .small { margin-top: 12px; padding: 6px 14px 6px 10px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--primary-color) 35%, transparent);
     background: color-mix(in srgb, var(--primary-color) 8%, transparent); color: var(--primary-color); font-size: 13px; font-weight: 500;
     display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; cursor: pointer; transition: background .15s, color .15s, border-color .15s; }
