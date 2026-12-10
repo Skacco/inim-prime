@@ -302,6 +302,9 @@ const EN = {
   "Correggi muri": "Fix the walls",
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
+  "Stanze rosse": "Red rooms",
+  "zone su": "zones of",
+  "Le zone spuntate, quando sono aperte, fanno diventare rossa la loro stanza. Una zona in allarme la colora sempre.": "The ticked zones, when open, turn their room red. A zone in alarm always does.",
   "Indietro": "Back",
   "Togli tutti i miei muri": "Remove all my walls",
   "Pulisci pavimento": "Clean the floor",
@@ -809,7 +812,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -2118,6 +2121,26 @@ class InimAlarmPanel extends HTMLElement {
       .catch(() => { this._plans = []; this._sig = ""; this._maybeRender(); });
   }
 
+  // Casa 3D: the zones that turn their room red when open (chosen by hand; at first the
+  // movement detectors). A zone in alarm (alarm memory) turns it red anyway
+  _hotZones(pl) {
+    if (Array.isArray(pl.walls?.hot)) return new Set(pl.walls.hot);
+    const motion = ["motion", "occupancy", "presence", "moving"];
+    return new Set((this._p?.zones || []).filter((z) => motion.includes(this._s(z.state)?.attributes?.device_class)
+      || /(^|[\s_.])vol([\s_.]|$)|volumetric/i.test(`${z.state} ${this._zoneName(z)}`)).map((z) => z.state));
+  }
+
+  _hotList(we) {
+    const zs = (this._p?.zones || []).filter((z) => (we.plan.zones || {})[z.state]);
+    if (!zs.length) return "";
+    return `<details class="card wedit whot"><summary><ha-icon icon="mdi:format-color-fill"></ha-icon>${t("Stanze rosse")}
+        <span class="muted">${zs.filter((z) => we.hot.has(z.state)).length} ${t("zone su")} ${zs.length}</span></summary>
+      <div class="muted">${t("Le zone spuntate, quando sono aperte, fanno diventare rossa la loro stanza. Una zona in allarme la colora sempre.")}</div>
+      <div class="whotl">${zs.map((z) => `<label class="nrow"><input type="checkbox" data-whot="${esc(z.state)}" ${we.hot.has(z.state) ? "checked" : ""}>
+        <ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span>${esc(this._zoneName(z))}</span></label>`).join("")}</div>
+    </details>`;
+  }
+
   _zoneDot(z, x, y, edit) {
     const on = (id) => this._s(id)?.state === "on";
     const cls = on(z.bypass) ? "byp" : on(z.state) ? "open" : on(z.alarm_memory) ? "mem" : "ok";
@@ -2162,7 +2185,7 @@ class InimAlarmPanel extends HTMLElement {
     const switcher = plans.length ? `<span class="playout">${L.filter(([id]) => plans.length > 1 || ["single", "3d", "casa"].includes(id)).map(([id, icon, title]) =>
       `<button class="plb ${layout === id ? "sel" : ""}" data-playout="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`).join("")}</span>` : "";
     // the pencil: icon only, at the far right (on a phone it sits in the page title line)
-    const ctrl = `${switcher}${!edit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
+    const ctrl = `${switcher}${!edit && !this._wallEdit && admin && plans.length ? `<button class="pedit" data-planact="edit" title="${t("Modifica")}"><ha-icon icon="mdi:pencil"></ha-icon></button>` : ""}`;
     this._planCtrl = ctrl;   // on a phone the same buttons sit in the page title line
     let body;
     if (layout === "main") {
@@ -2211,7 +2234,7 @@ class InimAlarmPanel extends HTMLElement {
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
           <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
         <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}${we.mtool !== "walls" ? ` ${t("Pulisci pavimento: passa sopra tappeti e mobili da togliere.")}` : ""}</div>
-      </div><div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
+      </div>${this._hotList(we)}<div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
@@ -2228,11 +2251,10 @@ class InimAlarmPanel extends HTMLElement {
           <input type="range" min="50" max="190" step="5" value="${we.sens}" data-wsens><span class="muted">${t(we.sens > W3D_SENS ? "più muri" : we.sens < W3D_SENS ? "meno muri" : "normale")}</span></label>`}
         <div class="muted">${t(we.tool === "pick" ? "Tocca un muro sulla piantina: verranno presi i muri di quel colore." : "Blu: muri trovati. Verde: aggiunti da te (trascina da un capo all'altro: viene dritto). Rosso: tolti. Indietro annulla l'ultimo tocco.")}</div>
         <div class="wimp">${imp}<span class="muted">${t("Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.")}</span></div>
-      </div><div class="planwrap pl-we"></div>`;
+      </div>${this._hotList(we)}<div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
-      body = `<div class="planwrap pl-w3">${admin && !edit ? `<div class="b3d"><button class="small" data-walledit><ha-icon icon="mdi:wall"></ha-icon>${t("Correggi muri")}</button></div>` : ""}
-        ${dots(plans[this._planIdx], false)}</div>`;
+      body = `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "grid") {
       body = `<div class="planwrap pl-grid">${plans.map((pl, i) => box(pl, i, "cell")).join("")}</div>`;
     } else {
@@ -2272,7 +2294,7 @@ class InimAlarmPanel extends HTMLElement {
     const sens = plan.walls?.sens ?? W3D_SENS, color = plan.walls?.color || null, tol = plan.walls?.tol ?? 20;
     const base = await w3dAuto(plan.image, { sens, color, tol });
     this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2,
-      model: plan.walls?.model || null, fit: plan.walls?.fit || null, mtool: "walls",
+      model: plan.walls?.model || null, fit: plan.walls?.fit || null, mtool: "walls", hot: this._hotZones(plan),
       clean: plan.walls?.clean ? rleDec(plan.walls.clean, base.w * base.h) : new Uint8Array(base.w * base.h),
       edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
     this._sig = ""; this._maybeRender();
@@ -2481,7 +2503,6 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
       this._planIdx = Number(el.dataset.plan); this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
-    root.querySelector("[data-walledit]")?.addEventListener("click", () => this._wallStart());
     const we = root.querySelector(".pl-we");
     if (we && this._wallEdit) this._wallMount(we);
     // everything drawn or erased by hand goes: back to the walls found in the picture
@@ -2497,6 +2518,13 @@ class InimAlarmPanel extends HTMLElement {
       Object.assign(w, u);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-whot]").forEach((el) => el.addEventListener("change", () => {
+      const hot = this._wallEdit.hot;
+      if (el.checked) hot.add(el.dataset.whot); else hot.delete(el.dataset.whot);
+      const sm = el.closest("details")?.querySelector("summary .muted");
+      const n = [...root.querySelectorAll("[data-whot]")].filter((x) => x.checked).length;
+      if (sm) sm.textContent = sm.textContent.replace(/^\d+/, String(n));
+    }));
     root.querySelectorAll("[data-wmtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.mtool = el.dataset.wmtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wtool]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.tool = el.dataset.wtool; this._sig = ""; this._maybeRender(); }));
     root.querySelectorAll("[data-wsize]").forEach((el) => el.addEventListener("click", () => { this._wallEdit.size = Number(el.dataset.wsize); this._sig = ""; this._maybeRender(); }));
@@ -2539,7 +2567,7 @@ class InimAlarmPanel extends HTMLElement {
       if (el.dataset.wact === "save") {
         const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl
           : { ...pl, walls: { sens: we2.sens, ...(we2.color ? { color: we2.color, tol: we2.tol } : {}),
-            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), clean: we2.clean.some((v) => v) ? rleEnc(we2.clean) : "", edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
+            ...(we2.model ? { model: we2.model, fit: we2.fit } : {}), clean: we2.clean.some((v) => v) ? rleEnc(we2.clean) : "", hot: [...we2.hot], edits: we2.edits.some((v) => v) ? rleEnc(we2.edits) : "" } });
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
           this._plans = plans2;
@@ -2554,7 +2582,9 @@ class InimAlarmPanel extends HTMLElement {
       const pl = (this._plans || [])[this._planIdx];
       if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
       else if (pl) {
-        const open = new Set((this._p?.zones || []).filter((z) => this._s(z.state)?.state === "on" && this._s(z.bypass)?.state !== "on").map((z) => z.state));
+        const hotZ = this._hotZones(pl), on = (id) => this._s(id)?.state === "on";
+        const open = new Set((this._p?.zones || []).filter((z) => on(z.alarm_memory)
+          || (hotZ.has(z.state) && on(z.state) && !on(z.bypass))).map((z) => z.state));
         this._w3.mount(w3, pl, Object.entries(pl.zones || {}).filter(([id]) => open.has(id)).map(([, xy]) => xy));
       }
     }
@@ -2598,7 +2628,7 @@ class InimAlarmPanel extends HTMLElement {
       });
     }
     root.querySelectorAll("[data-playout]").forEach((el) => el.addEventListener("click", () => {
-      this._planLayout = el.dataset.playout;
+      this._planLayout = el.dataset.playout; this._wallEdit = null;
       try { localStorage.setItem("inim-panel-plan-layout", this._planLayout); } catch (e) { /* no storage */ }
       this._saveUi("planLayout", this._planLayout);
       this._sig = ""; this._maybeRender();
@@ -2610,6 +2640,8 @@ class InimAlarmPanel extends HTMLElement {
     }));
     root.querySelectorAll("[data-planact]").forEach((el) => el.addEventListener("click", async () => {
       const act = el.dataset.planact, plan = this._planDraft?.[this._planIdx];
+      // in Casa 3D the pencil fixes the 3D (walls, project, red rooms); elsewhere the plan
+      if (act === "edit" && this._planLayout === "casa") { this._wallStart(); return; }
       if (act === "edit") { this._planEdit = true; this._planDraft = JSON.parse(JSON.stringify(this._plans || [])); }
       else if (act === "cancel") { this._planEdit = false; this._planDraft = null; }
       else if (act === "rename" && plan) { const n = prompt(t("Nome del piano"), plan.name); if (n) plan.name = n.trim() || plan.name; }
@@ -3846,6 +3878,11 @@ const STYLE = `
   .wsens input { flex: 1; max-width: 260px; accent-color: var(--primary-color); }
   .wsens .small { margin-top: 0; }
   .wedit label.small { margin-top: 0; display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+  .whot { margin-top: 10px; }
+  .whot summary { cursor: pointer; display: flex; align-items: center; gap: 8px; font-weight: 500; }
+  .whot summary .muted { font-weight: 400; margin-left: auto; }
+  .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
+  .whotl .nrow { padding: 4px 0; }
   .wimp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .wmodel { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
   .wfit { margin-top: 8px; align-items: center; }

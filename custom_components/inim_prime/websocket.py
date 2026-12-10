@@ -329,6 +329,8 @@ _PLAN_SCHEMA = vol.Schema({
         vol.Optional("fit"): {str: vol.Coerce(float)},
         # the floor cleaned by hand (rugs, furniture), runs like the edits
         vol.Optional("clean"): vol.All(str, vol.Length(max = 300_000)),
+        # the zones that turn their room red when open
+        vol.Optional("hot"): [str],
         vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
     }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)
