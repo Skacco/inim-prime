@@ -1192,11 +1192,18 @@ class Walls3D {
         const p = a0 - A / 2 + A * i / N, q = a0 - A / 2 + A * (i + 1) / N;
         for (const [x, z] of [[cx, cz], [cx + Math.cos(p) * R, cz + Math.sin(p) * R], [cx + Math.cos(q) * R, cz + Math.sin(q) * R]]) v.push(x, y, z, 0, 1, 0, ...col);
       }
-      // the detector: a white case on a little bracket, dark lens towards the room (red when it detects)
-      const s = Math.max(M * 0.25, 0.008), top = Math.max(H * 0.9, s * 3);
-      box(cx, cz, a0, s * 0.4, s * 0.4, top - s * 2.2, top - s * 1.1, [0.85, 0.85, 0.85]);
-      box(cx, cz, a0, s, s * 0.8, top - s * 1.2, top, [0.97, 0.97, 0.96]);
-      box(cx + Math.cos(a0) * s * 0.45, cz + Math.sin(a0) * s * 0.45, a0, s * 0.62, s * 0.18, top - s * 0.95, top - s * 0.3, f.on ? [0.85, 0.15, 0.12] : [0.15, 0.17, 0.2]);
+      // the detector: a white case with rounded edges on a plate against the wall, a milky lens
+      // (a dome) towards the room, a little LED above it; lens and LED turn red when it detects
+      const s = Math.max(M * 0.3, 0.009), top = Math.max(H * 0.92, s * 3), ux = Math.cos(a0), uz = Math.sin(a0);
+      const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, a0, s * w, s * d, top - s * y1, top - s * y0, col);
+      const white = [0.97, 0.97, 0.96], shade = [0.9, 0.9, 0.89];
+      at(-0.42, 0.72, 0.08, 0.05, 1.75, [0.82, 0.82, 0.8]);                         // plate on the wall
+      at(0, 1, 0.7, 0.2, 1.6, white);                                                // body
+      at(0, 0.86, 0.56, 0.08, 0.2, shade); at(0, 0.86, 0.56, 1.6, 1.72, shade);       // rounded top and bottom
+      at(0.38, 0.9, 0.08, 0.3, 1.5, white);                                          // the front, a bit narrower
+      at(0.45, 0.64, 0.08, 0.6, 1.3, f.on ? [0.92, 0.5, 0.46] : [0.74, 0.78, 0.82]); // the lens
+      at(0.51, 0.48, 0.06, 0.7, 1.2, f.on ? [0.85, 0.3, 0.26] : [0.6, 0.65, 0.7]);   // its dome
+      at(0.46, 0.09, 0.06, 0.36, 0.46, f.on ? [1, 0.18, 0.12] : [0.4, 0.1, 0.08]);   // the LED
       return { id: f.id, tip: [cx + Math.cos(a0) * R, cz + Math.sin(a0) * R], c: [cx, cz] };
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bFan); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
