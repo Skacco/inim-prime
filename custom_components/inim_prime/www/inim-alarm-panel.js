@@ -2004,7 +2004,7 @@ class InimAlarmPanel extends HTMLElement {
 
   // the floor plan fills the room down to the bottom of the screen, without page scroll
   _fitPlan() {
-    const wrap = this.shadowRoot.querySelector(".planwrap");
+    const wrap = this.shadowRoot.querySelector(".planwrap:not(.dash)");   // (the dashboard's house has its own height)
     if (!wrap) return;
     // same window width, layout and floors: keep the size worked out before. Measured again on
     // every redraw it shrank and grew while scrolling (on a phone the address bar hiding and
@@ -3016,8 +3016,11 @@ class InimAlarmPanel extends HTMLElement {
     const dots = Object.entries(pl.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("");
     const head = `<h2 class="fold" data-fold="house"><span>${t("Casa")}</span><ha-icon icon="${this._houseHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
     if (this._houseHidden) return head;
-    return `${head}<div class="dhouse"><div class="planwrap pl-w3">${dots}</div>
-      ${plans.length > 1 ? `<div class="dfloors">${plans.map((q, i) => `<button class="${i === this._planIdx ? "sel" : ""}" data-dfloor="${i}">${esc(q.name || "")}</button>`).join("")}</div>` : ""}</div>`;
+    // the other floors beside it, small (their 2D drawing): a tap brings one up
+    const thumbs = plans.map((q, i) => i === this._planIdx ? "" : `<div class="plan thumb" data-plan="${i}"><img src="${this._img2d(q)}" alt="" draggable="false">
+      ${Object.entries(q.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("")}<span class="pname">${esc(q.name || "")}</span></div>`).join("");
+    return `${head}<div class="dhouse ${plans.length > 1 ? "two" : ""}"><div class="dmain"><div class="planwrap pl-w3 dash">${dots}</div><span class="dname">${esc(pl.name || "")}</span></div>
+      ${plans.length > 1 ? `<div class="dthumbs">${thumbs}</div>` : ""}</div>`;
   }
 
   _planTab(p) {
@@ -5235,12 +5238,18 @@ const STYLE = `
   .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
   .wsw2.sel { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color); }
   .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
-  .dhouse { position: relative; margin-bottom: 8px; }
+  /* the dashboard's house: the floor in 3D, the other floors small beside it */
+  .dhouse { margin-bottom: 8px; }
+  .dhouse.two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
+  .dmain { position: relative; }
   .dhouse .pl-w3 { height: 340px; min-height: 0; }
-  .dfloors { position: absolute; top: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 2; max-width: calc(100% - 16px); }
-  .dfloors button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 12px; font-size: 12px; color: #1c2533;
-    background: rgba(255, 255, 255, .7); }
-  .dfloors button.sel { background: var(--primary-color); color: #fff; }
+  .dname { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 12px; font-size: 12px; background: rgba(0, 0, 0, .45); color: #fff; pointer-events: none; }
+  .dthumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 165px; gap: 10px; }
+  .dthumbs .plan { margin: 0; height: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+  .dthumbs .plan img { max-height: 100%; max-width: 100%; }
+  .dthumbs .pdot { width: 12px; height: 12px; border-width: 1px; pointer-events: none; }
+  .dthumbs .pdot ha-icon, .dthumbs .plab { display: none; }
+  @media (max-width: 700px) { .dhouse.two { grid-template-columns: 1fr; } .dthumbs { grid-auto-rows: 120px; } }
   .housecard { display: block; padding: 0; overflow: hidden; }
   .housecard .pl-w3 { min-height: 0; border-radius: var(--ha-card-border-radius, 12px); }
   .housecard .pl-casa { padding: 8px; box-sizing: border-box; }
