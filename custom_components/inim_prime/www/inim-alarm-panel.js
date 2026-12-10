@@ -334,7 +334,7 @@ const EN = {
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
-  "Altro": "More",
+  "Altro": "More", "Anteprima 3D": "3D preview",
   "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
   "Importa progetto": "Import project", "Quale piano importare?": "Which floor to import?",
   "Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.": "Or import the project made with ArchiFacile or Sweet Home 3D.",
@@ -1194,7 +1194,7 @@ class Walls3D {
       }
       // the detector: a white case with rounded edges on a plate against the wall, a milky lens
       // (a dome) towards the room, a little LED above it; lens and LED turn red when it detects
-      const s = Math.max(M * 0.3, 0.009), top = Math.max(H * 0.92, s * 3), ux = Math.cos(a0), uz = Math.sin(a0);
+      const s = Math.max(M * 0.12, 0.003), top = Math.max(H * 0.92, s * 3), ux = Math.cos(a0), uz = Math.sin(a0);
       const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, a0, s * w, s * d, top - s * y1, top - s * y0, col);
       const white = [0.97, 0.97, 0.96], shade = [0.9, 0.9, 0.89];
       at(-0.42, 0.72, 0.08, 0.05, 1.75, [0.82, 0.82, 0.8]);                         // plate on the wall
@@ -1238,15 +1238,19 @@ class Walls3D {
         g.fillStyle = pats[kind] ||= w3dFloorPattern(g, kind, pxmm);
         g.beginPath(); rm.poly.map(toPx).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
       }
-      // stairs going down: a dark opening in the floor, each step darker
+      // stairs going down: the steps in the floor, a little darker as they go down (the railing is in _build)
+      const sc = this.style?.colors?.stairs || W3D_COLORS.stairs[0][1];
       for (const st of world.stairs.filter((x) => x.down)) {
         const [a, b] = [toPx(st.a), toPx(st.b)];
         for (let i = 0; i < st.n; i++) {
-          const q0 = i / st.n, q1 = (i + 1) / st.n, v = Math.round(200 - 150 * q1);
-          g.fillStyle = `rgb(${v},${v - 4},${v - 10})`;
+          const q0 = i / st.n, q1 = (i + 1) / st.n, k2 = 1 - 0.35 * q1;
+          g.fillStyle = `rgb(${sc.map((v) => Math.round(v * k2)).join(",")})`;
           if (st.horiz) g.fillRect(Math.min(a[0] + (b[0] - a[0]) * q0, a[0] + (b[0] - a[0]) * q1), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]) / st.n + 0.5, Math.abs(b[1] - a[1]));
           else g.fillRect(Math.min(a[0], b[0]), Math.min(a[1] + (b[1] - a[1]) * q0, a[1] + (b[1] - a[1]) * q1), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]) / st.n + 0.5);
         }
+        g.strokeStyle = "rgba(0,0,0,.25)"; g.lineWidth = Math.max(1, c.width / 900); g.beginPath();
+        for (let i = 1; i < st.n; i++) { const q = i / st.n; if (st.horiz) { const x = a[0] + (b[0] - a[0]) * q; g.moveTo(x, a[1]); g.lineTo(x, b[1]); } else { const y = a[1] + (b[1] - a[1]) * q; g.moveTo(a[0], y); g.lineTo(b[0], y); } }
+        g.stroke();
       }
       g.fillStyle = "rgba(229, 57, 53, .5)";
       const inside = (pt, poly) => {
@@ -1416,6 +1420,17 @@ class Walls3D {
           s = Math.max(s, s1);
         }
         if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top, sideB);
+      }
+    }
+    for (const st of (world?.stairs || []).filter((x) => x.down)) {   // going down: a metal railing on three sides of the opening
+      const { a, b, horiz } = st, rail = [0.32, 0.33, 0.35], hr = world.k * 1000 * 0.5, tr = world.k * 40;
+      const c4 = [[a[0], a[1]], [b[0], a[1]], [b[0], b[1]], [a[0], b[1]]];
+      // the side where the steps start stays open: the start is a, the long sides and the far end get a rail
+      const sides = horiz ? [[c4[0], c4[1]], [c4[3], c4[2]], [c4[1], c4[2]]] : [[c4[0], c4[3]], [c4[1], c4[2]], [c4[3], c4[2]]];
+      for (const [p, q] of sides) {
+        piece(p, q, 0, 1, tr, hr - tr, hr, rail, rail);
+        const L = Math.hypot(q[0] - p[0], q[1] - p[1]), np = Math.max(1, Math.round(L / (world.k * 900)));
+        for (let i = 0; i <= np; i++) { const f = i / np, cx = p[0] + (q[0] - p[0]) * f, cz = p[1] + (q[1] - p[1]) * f; piece([cx - tr / 2, cz], [cx + tr / 2, cz], 0, 1, tr, 0, hr, rail, rail); }
       }
     }
     for (const st of (world?.stairs || []).filter((x) => !x.down)) {   // steps, each a little higher, up to the top of the walls
@@ -2780,11 +2795,11 @@ class InimAlarmPanel extends HTMLElement {
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
-          ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["wall", "mdi:vector-line", "Nuovo muro"],
-            ["room", "mdi:home-plus-outline", "Nuova stanza"], ["stairs", "mdi:stairs", "Scale"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
+          ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["wall", "mdi:vector-line", "Nuovo muro"],
+            ["room", "mdi:home-plus-outline", "Nuova stanza"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
-          <span class="grow"></span>${undo}
+          
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
@@ -2804,7 +2819,7 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ptools wfit">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
           <span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>
-          <span class="grow"></span>${undo}
+          <span class="grow"></span>
           <button class="small" data-wreset ${we.edits.some((v) => v) ? "" : "disabled"}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>${t("Togli tutti i miei muri")}</button>
         </div>
         ${we.color ? `<label class="wsens"><span class="wsw" style="background:rgb(${we.color.join(",")})"></span><span>${t("Colore dei muri")}</span>
@@ -2826,12 +2841,13 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ptools">
           <span class="wmodel"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica la casa")}: ${esc(we.plan.name || "")}</span>
           <span class="grow"></span>
+          ${undo}
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
         <div class="wtabs">${tabs.map(([id, icon, label]) => `<button class="wtab ${tabId === id ? "sel" : ""}" data-wtab="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}</div>
         ${content}
-      </div>${tabId === "walls" ? `<div class="planwrap pl-we"></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
+      </div>${tabId === "walls" ? `<div class="planwrap pl-we"></div><div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(draft, draft.walls.dirs, draft.walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`}`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -2870,6 +2886,15 @@ class InimAlarmPanel extends HTMLElement {
           || `<span class="muted">${t("Tutte le telecamere sono sulla piantina.")}</span>`}</div>` : ""}
       </div>` : "";
     return `${tools}${bar}${body}`;
+  }
+
+  // "Indietro": everything the editor can change, as it is before a change
+  _wSnap(w = this._wallEdit) {
+    if (!w) return;
+    const cp = (o) => (o ? { ...o } : o);
+    (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, fit: cp(w.fit), color: w.color, base: w.base,
+      zones: cp(w.zones), dirs: cp(w.dirs), ranges: cp(w.ranges), kinds: cp(w.kinds), colors: cp(w.colors), facade: w.facade, floors: cp(w.floors), hot: new Set(w.hot) });
+    if (w.undo.length > 60) w.undo.shift();
   }
 
   // the floor plan as it would be saved (for the preview and the save)
@@ -2988,10 +3013,12 @@ class InimAlarmPanel extends HTMLElement {
             return;
           }
           let best = -1, bd = Infinity;
+          const hid0 = new Set(w.model.hidden || []);
           w.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
             const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1;
             const s = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
-            const d = Math.hypot(mx - x1 - dx * s, my - y1 - dy * s) - th / 2;
+            // a wall taken away counts a bit farther: a wall drawn over it is the one tapped
+            const d = Math.hypot(mx - x1 - dx * s, my - y1 - dy * s) - th / 2 + (hid0.has(i) ? near * 0.7 : 0);
             if (d < bd) { bd = d; best = i; }
           });
           if (best < 0 || bd > 12 / f.k / fit.kx) return;   // within about 12 px of a wall
@@ -3049,8 +3076,7 @@ class InimAlarmPanel extends HTMLElement {
         const w = this._wallEdit;
         // what it was before this touch, for "Indietro"
         if (w) {
-          (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, color: w.color, base: w.base });
-          if (w.undo.length > 40) w.undo.shift();
+          this._wSnap(w);
         }
         c.setPointerCapture(e.pointerId); down = true; last = null; this._dragging = true; paint(e);
       });
@@ -3074,9 +3100,10 @@ class InimAlarmPanel extends HTMLElement {
           w.model = { ...w.model, walls, rooms };
           this._sig = ""; this._maybeRender();
         }
-        // the "Indietro" button comes alive after the first touch
+        // the "Indietro" button comes alive after the first touch; the 3D below follows
         const u = this.shadowRoot.querySelector("[data-wundo]");
         if (u) u.disabled = !w?.undo?.length;
+        if (w && this.shadowRoot.querySelector(".wprev3")) { this._sig = ""; this._maybeRender(); }
       };
       c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
     }
@@ -3196,7 +3223,7 @@ class InimAlarmPanel extends HTMLElement {
     // everything drawn or erased by hand goes: back to the walls found in the picture
     root.querySelector("[data-wreset]")?.addEventListener("click", () => {
       const w = this._wallEdit;
-      (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, color: w.color, base: w.base });
+      this._wSnap(w);
       w.edits = new Uint8Array(w.edits.length);
       this._sig = ""; this._maybeRender();
     });
@@ -3214,23 +3241,27 @@ class InimAlarmPanel extends HTMLElement {
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-wcolor]").forEach((el) => el.addEventListener("click", () => {
+      this._wSnap();
       (this._wallEdit.colors ||= {})[el.dataset.wcolor] = el.dataset.c.split(",").map(Number);
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-wfacade]").forEach((el) => el.addEventListener("click", () => {
+      this._wSnap();
       this._wallEdit.facade = el.dataset.wfacade.split(",").map(Number);
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-wfloor]").forEach((el) => el.addEventListener("change", () => {
+      this._wSnap();
       (this._wallEdit.floors ||= {})[el.dataset.wfloor] = el.value;
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-wkind]").forEach((el) => el.addEventListener("change", () => {
-      const we2 = this._wallEdit;
+      const we2 = this._wallEdit; this._wSnap(we2);
       (we2.kinds ||= {})[el.dataset.wkind] = el.value;
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-whot]").forEach((el) => el.addEventListener("change", () => {
+      this._wSnap();
       const hot = this._wallEdit.hot;
       if (el.checked) hot.add(el.dataset.whot); else hot.delete(el.dataset.whot);
       const sm = el.closest("details")?.querySelector("summary .muted");
@@ -3249,6 +3280,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelector("[data-wimport]")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0], we2 = this._wallEdit;
       if (!file || !we2) return;
+      this._wSnap(we2);
       try {
         we2.model = /\.sh3d$/i.test(file.name) ? await shParse(await file.arrayBuffer(), (names) => {
           const v = prompt(`${t("Quale piano importare?")}\n${names.map((n, i) => `${i + 1}. ${n}`).join("\n")}`, "1");
@@ -3263,13 +3295,14 @@ class InimAlarmPanel extends HTMLElement {
       const we2 = this._wallEdit;
       const r = imgModel(we2.base, we2.edits);
       if (!r.model.walls.length) { this._toast(t("Nessun muro trovato")); return; }
-      (we2.undo ||= []).push({ model: null, fit: null });
+      this._wSnap(we2);
       we2.model = r.model; we2.fit = r.fit; we2.mtool = "open";
       this._toast(`${t("Progetto pronto")}: ${r.model.walls.length} ${t("muri")}`);
       this._sig = ""; this._maybeRender();
     });
-    root.querySelector("[data-wnomodel]")?.addEventListener("click", () => { const we2 = this._wallEdit; we2.model = null; we2.fit = null; this._sig = ""; this._maybeRender(); });
+    root.querySelector("[data-wnomodel]")?.addEventListener("click", () => { const we2 = this._wallEdit; this._wSnap(we2); we2.model = null; we2.fit = null; this._sig = ""; this._maybeRender(); });
     root.querySelectorAll("[data-wfit]").forEach((el) => el.addEventListener("click", () => {
+      this._wSnap();
       const we2 = this._wallEdit, f2 = we2.fit, d = el.dataset.wfit;
       if (d === "auto") we2.fit = afFit(we2.model, we2.base);
       else if (d === "l") f2.x0 -= 0.5; else if (d === "r") f2.x0 += 0.5; else if (d === "u") f2.y0 -= 0.5; else if (d === "d") f2.y0 += 0.5;
@@ -3302,6 +3335,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-fanrot]").forEach((el) => el.addEventListener("pointerdown", (e) => {
       e.preventDefault(); e.stopPropagation();
       const id = el.dataset.fanrot, we2 = this._wallEdit, pl = this._wallDraft(), [zx, zy] = pl.zones[id];
+      this._wSnap(we2);
       el.setPointerCapture(e.pointerId); this._dragging = true;
       const move = (ev) => {
         const p = this._w3?.toPlan(ev.clientX, ev.clientY, true);
@@ -3325,6 +3359,7 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-p3drag]").forEach((el) => el.addEventListener("pointerdown", (e) => {
       e.preventDefault(); e.stopPropagation();
       const id = el.dataset.p3drag, we2 = this._wallEdit;
+      this._wSnap(we2);
       el.setPointerCapture(e.pointerId); this._dragging = true;
       const move = (ev) => {
         const p = this._w3?.toPlan(ev.clientX, ev.clientY);
@@ -3346,7 +3381,7 @@ class InimAlarmPanel extends HTMLElement {
     const w3 = root.querySelector(".pl-w3");
     if (w3) {
       this._w3 ||= new Walls3D();
-      const pl = this._wallEdit?.preview ? this._wallDraft() : (this._plans || [])[this._planIdx];
+      const pl = this._wallEdit ? this._wallDraft() : (this._plans || [])[this._planIdx];
       if (!this._w3.ok) w3.innerHTML = `<div class="muted">${t("Il 3D non è supportato da questo browser.")}</div>`;
       else if (pl) {
         const hotZ = this._hotZones(pl), on = (id) => this._s(id)?.state === "on";
@@ -4651,6 +4686,9 @@ const STYLE = `
   .whot summary .muted { font-weight: 400; margin-left: auto; }
   .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
   .whotl .nrow { padding: 4px 0; }
+  .wprev3 { margin-top: 10px; } .wprev3 .muted { font-size: 13px; }
+  .wprev3 .pl-w3.small { display: block; box-sizing: border-box; width: 100%; max-width: 100%; height: 380px; min-height: 260px; margin: 4px 0 0;
+    background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
   .wtabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 10px 0 6px; border-bottom: 1px solid var(--divider-color); }
   .wtab { display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0; background: none; color: var(--secondary-text-color);
     font: inherit; font-size: 14px; cursor: pointer; border-bottom: 2px solid transparent; margin-bottom: -1px; }
