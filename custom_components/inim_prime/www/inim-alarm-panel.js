@@ -339,8 +339,8 @@ const EN = {
   "Piano": "Floor", "Va su": "It goes to", "quando salvi": "when you save",
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
   "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
-  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence",
-  "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Tocca un tratto per toglierlo. Il colore si sceglie in Aspetto.": "Drag from one end of the fence (posts and mesh) to the other, one stretch at a time: the ends catch the walls and the other stretches. Tap a stretch to remove it. The colour is chosen in Look.",
+  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence", "Cancelletto": "Gate",
+  "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Tocca un tratto: cancelletto (marrone) dove hai toccato; toccalo ancora: il tratto sparisce. Il colore si sceglie in Aspetto.": "Drag from one end of the fence (posts and mesh) to the other, one stretch at a time: the ends catch the walls and the other stretches. Drag a dot to make it longer or move one end, drag the stretch to move all of it. Tap a stretch: a gate (brown) where you tapped; tap it again: the stretch goes. The colour is chosen in Look.",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
@@ -1571,10 +1571,25 @@ class Walls3D {
       const fcol = (this.style?.colors?.fence || W3D_COLORS.fence[0][1]).map((c) => c / 255);
       for (const fn of world.fences || []) {
         const { a, b } = fn, hf = world.k * 1300 * (this.tall ? 1 : 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-        const np = Math.max(1, Math.round(L / (world.k * 2000))), pw = world.k * 60, wr = world.k * 18;
-        for (let j = 0; j <= np; j++) post(a[0] + (b[0] - a[0]) * j / np, a[1] + (b[1] - a[1]) * j / np, pw, hf, fcol);
-        piece(a, b, 0, 1, pw * 0.7, hf - pw * 0.6, hf, fcol, fcol);
-        for (let r = 1; r <= 5; r++) { const y = hf * r / 6; piece(a, b, 0, 1, wr, y - wr / 2, y + wr / 2, fcol, fcol); }
+        const pw = world.k * 60, wr = world.k * 18, Lmm = Math.hypot(fn.mm[2] - fn.mm[0], fn.mm[3] - fn.mm[1]) || 1;
+        // the stretches of mesh: all of it, or the two sides of the gate
+        const g0 = fn.mm[4] != null ? (fn.mm[4] - 500) / Lmm : null, g1 = fn.mm[4] != null ? (fn.mm[4] + 500) / Lmm : null;
+        const runs = g0 == null ? [[0, 1]] : [[0, g0], [g1, 1]];
+        const at = (s) => [a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s];
+        for (const [r0, r1] of runs) {
+          if (r1 - r0 < 1e-3) continue;
+          const np = Math.max(1, Math.round(L * (r1 - r0) / (world.k * 2000)));
+          for (let j = 0; j <= np; j++) post(...at(r0 + (r1 - r0) * j / np), pw, hf, fcol);
+          piece(a, b, r0, r1, pw * 0.7, hf - pw * 0.6, hf, fcol, fcol);
+          for (let r = 1; r <= 5; r++) { const y = hf * r / 6; piece(a, b, r0, r1, wr, y - wr / 2, y + wr / 2, fcol, fcol); }
+        }
+        if (g0 != null) {   // the gate: a frame with bars, a little lower than the fence, between two stronger posts
+          const gc = fcol.map((c) => c * 0.75), gh = hf * 0.92;
+          post(...at(g0), pw * 1.6, hf * 1.05, gc); post(...at(g1), pw * 1.6, hf * 1.05, gc);
+          piece(a, b, g0, g1, pw * 0.6, gh - pw * 0.6, gh, gc, gc); piece(a, b, g0, g1, pw * 0.6, hf * 0.08, hf * 0.08 + pw * 0.6, gc, gc);
+          const nb = 8;
+          for (let j = 1; j < nb; j++) { const sj = g0 + (g1 - g0) * j / nb; post(...at(sj), wr * 1.4, gh, gc); }
+        }
       }
       // a pergola: a post in each corner, beams around the top, slats across
       for (const pg of world.pergolas || []) {
@@ -3030,7 +3045,7 @@ class InimAlarmPanel extends HTMLElement {
       const lg = (c, l, st = "") => `<span class="wlg"><i style="background:${c};${st}"></i>${t(l)}</span>`;
       const legend = we.model ? `<div class="wlegend">${lg("rgb(46,160,67)", "Muro")}${lg("rgb(178,235,242)", "Vetrata")}${lg("transparent", "Muro tolto", "border:2px dashed #888")}
         ${Object.values(W3D_HOLE).map(([l, c]) => lg(c, l)).join("")}${lg("rgba(255,152,0,.35)", "Scala", "border:2px solid #ff9800")}${lg("rgba(60,60,60,.6)", "Scala a scendere", "border:2px solid #ff9800")}
-        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}${lg("transparent", "Recinzione", "border:2px dashed #7cb342")}</div>` : "";
+        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}${lg("transparent", "Recinzione", "border:2px dashed #7cb342")}${lg("#8d6e63", "Cancelletto", "border-radius:2px")}</div>` : "";
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
@@ -3046,7 +3061,7 @@ class InimAlarmPanel extends HTMLElement {
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
-          fence: "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Tocca un tratto per toglierlo. Il colore si sceglie in Aspetto.",
+          fence: "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Tocca un tratto: cancelletto (marrone) dove hai toccato; toccalo ancora: il tratto sparisce. Il colore si sceglie in Aspetto.",
           pergola: "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.",
           rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
@@ -3271,13 +3286,39 @@ class InimAlarmPanel extends HTMLElement {
               w.dragStart = null; this._wallDraw(); return;
             }
           }
-          // a fence: a tap on a stretch takes it away
-          if (w.mtool === "fence" && e.type === "pointerdown") {
-            const all = w.model.fences || [], hit = all.findIndex(([x1, y1, x2, y2]) => {
-              const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
-              return Math.hypot(mx - x1 - dx * u, my - y1 - dy * u) < near * 0.8;
-            });
-            if (hit >= 0) { w.model = { ...w.model, fences: all.filter((_, i) => i !== hit) }; w.dragStart = null; this._wallDraw(); return; }
+          // a fence: an end dragged moves it (longer, shorter, elsewhere); a stretch dragged moves it all;
+          // a stretch tapped: a gate where it was tapped, tapped again: the stretch goes (see up())
+          if (w.mtool === "fence") {
+            const all = w.model.fences || [];
+            if (e.type === "pointerdown") {
+              let hit = null;
+              all.forEach((f, i) => {
+                if (hit) return;
+                if (Math.hypot(mx - f[0], my - f[1]) < near * 1.2) hit = { i, mode: "a" };
+                else if (Math.hypot(mx - f[2], my - f[3]) < near * 1.2) hit = { i, mode: "b" };
+              });
+              if (!hit) {
+                const i = all.findIndex(([x1, y1, x2, y2]) => {
+                  const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
+                  return Math.hypot(mx - x1 - dx * u, my - y1 - dy * u) < near * 0.8;
+                });
+                if (i >= 0) hit = { i, mode: "mid" };
+              }
+              if (hit) { w.fenceDrag = { ...hit, start: [mx, my], orig: all[hit.i].slice(), moved: false }; w.dragStart = null; return; }
+            } else if (w.fenceDrag) {
+              const d = w.fenceDrag, f = d.orig.slice(), dx = mx - d.start[0], dy = my - d.start[1];
+              if (Math.hypot(dx, dy) > near * 0.3) d.moved = true;
+              if (!d.moved) return;
+              // an end catches the corners and the other fences' ends nearby
+              const others = [...w.model.walls, ...all.filter((_, j) => j !== d.i)].flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
+              const sn = ([x, y]) => { const p = others.map((q) => [q, Math.hypot(q[0] - x, q[1] - y)]).sort((p1, p2) => p1[1] - p2[1])[0]; return p && p[1] < near ? p[0].slice() : [Math.round(x), Math.round(y)]; };
+              if (d.mode === "a") [f[0], f[1]] = sn([mx, my]);
+              else if (d.mode === "b") [f[2], f[3]] = sn([mx, my]);
+              else { f[0] = Math.round(f[0] + dx); f[1] = Math.round(f[1] + dy); f[2] = Math.round(f[2] + dx); f[3] = Math.round(f[3] + dy); }
+              if (f[4] != null) f[4] = Math.max(500, Math.min(Math.hypot(f[2] - f[0], f[3] - f[1]) - 500, f[4]));   // the gate stays on it
+              w.model = { ...w.model, fences: all.map((v, j) => (j === d.i ? f : v)) };
+              this._wallDraw(); return;
+            }
           }
           // a new wall, room or stairs: dragged; the ends catch the corners nearby and lie straight
           const ends = [...w.model.walls, ...(w.model.fences || [])].flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
@@ -3384,6 +3425,18 @@ class InimAlarmPanel extends HTMLElement {
         down = false; last = null; this._dragging = false;
         const w = this._wallEdit;
         if (w) { w.lineStart = null; w.lineSnap = null; w.dragStart = null; w.stairDrag = null; }
+        if (w?.fenceDrag) {   // a fence tapped (not dragged): a gate where it was tapped; tapped again: it goes
+          const d = w.fenceDrag; w.fenceDrag = null;
+          if (!d.moved && d.mode === "mid") {
+            const all = w.model.fences || [], f = all[d.i].slice(), [x1, y1, x2, y2] = f, L = Math.hypot(x2 - x1, y2 - y1) || 1;
+            if (f[4] == null && L > 1200) {
+              const u = ((d.start[0] - x1) * (x2 - x1) + (d.start[1] - y1) * (y2 - y1)) / L;
+              f[4] = Math.round(Math.max(500, Math.min(L - 500, u)));
+              w.model = { ...w.model, fences: all.map((v, j) => (j === d.i ? f : v)) };
+            } else w.model = { ...w.model, fences: all.filter((_, j) => j !== d.i) };
+          }
+          this._wallDraw(); this._sig = ""; this._maybeRender();
+        }
         if (w?.draft) {   // the new wall or room goes into the project
           const { kind, a: [x1, y1], b: [x2, y2] } = w.draft;
           w.draft = null;
@@ -3478,10 +3531,16 @@ class InimAlarmPanel extends HTMLElement {
         if (we.mtool === tool) { g.fillStyle = "#fff"; for (const [px, py] of [a, [b[0], a[1]], b, [a[0], b[1]]]) { g.fillRect(px - 5, py - 5, 10, 10); g.strokeRect(px - 5, py - 5, 10, 10); } }
       });
     }
-    (we.model?.fences || []).forEach(([x1, y1, x2, y2]) => {   // a fence: a green dashed line, a dot for each post
+    (we.model?.fences || []).forEach(([x1, y1, x2, y2, gate]) => {   // a fence: a green dashed line, its ends, its gate (brown)
       const [a, b] = [P(x1, y1), P(x2, y2)];
       g.strokeStyle = "#7cb342"; g.lineWidth = 3; g.setLineDash([10, 5]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]);
-      g.fillStyle = "#33691e"; for (const [px, py] of [a, b]) { g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill(); }
+      if (gate != null) {
+        const L = Math.hypot(x2 - x1, y2 - y1) || 1, ux = (x2 - x1) / L, uy = (y2 - y1) / L;
+        g.strokeStyle = "#8d6e63"; g.lineWidth = 7; g.beginPath(); g.moveTo(...P(x1 + ux * (gate - 500), y1 + uy * (gate - 500))); g.lineTo(...P(x1 + ux * (gate + 500), y1 + uy * (gate + 500))); g.stroke();
+      }
+      const edit = we.mtool === "fence";
+      g.fillStyle = edit ? "#fff" : "#33691e"; g.strokeStyle = "#33691e"; g.lineWidth = 2;
+      for (const [px, py] of [a, b]) { g.beginPath(); g.arc(px, py, edit ? 6 : 4, 0, Math.PI * 2); g.fill(); if (edit) g.stroke(); }
     });
     if (we.draft) {
       const [x1, y1] = we.draft.a, [x2, y2] = we.draft.b;
