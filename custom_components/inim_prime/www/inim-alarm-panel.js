@@ -2501,11 +2501,12 @@ class InimAlarmPanel extends HTMLElement {
         ${failBox}${flowDlg}
         ${keypad}
 
-        ${areas ? `<h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
-          ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}` : ""}
-
-        ${okline}
-        ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
+        <div class="grid2 az">
+          ${areas ? `<div class="azcol"><h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
+          ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}</div>` : ""}
+          ${okline ? `<div class="azcol">${okline}</div>` : ""}
+          ${boxes.join("")}
+        </div>
         ${this._houseBox(p, camIds)}
         ${outputs}
         ${this._weekView(p, panelId)}
@@ -5477,6 +5478,10 @@ const STYLE = `
 
   .area-state { margin-top: 2px; font-size: 13px; color: var(--secondary-text-color); }
 
+  /* the areas and the zones side by side (half and half) */
+  .grid2.az { align-items: flex-start; }
+  .grid2 > .azcol { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+  .azcol > h2.fold { margin-top: 0; }
   .grid2 { display: flex; flex-wrap: wrap; gap: 16px; }
   .grid2 > .card { flex: 1 1 300px; min-width: 0; }
   .narrow .grid2 { grid-template-columns: 1fr; }
