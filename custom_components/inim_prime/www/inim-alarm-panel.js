@@ -335,7 +335,7 @@ const EN = {
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
-  "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet": "Parquet", "Piastrelle": "Tiles", "Cemento": "Concrete",
+  "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet": "Parquet", "Piastrelle": "Tiles", "Cemento": "Concrete", "Disegno originale": "Original drawing",
   "Tipo di sensore": "Sensor type", "con fascio": "with a beam", "Nessun fascio": "No beam",
   "Volumetrico": "Motion detector", "A tenda": "Curtain", "Esterno": "Outdoor",
   "Progetto": "Project",
@@ -2474,7 +2474,7 @@ class InimAlarmPanel extends HTMLElement {
     if (!model?.walls?.length) return "";
     const fac = we.facade || we.plan.walls?.facade || W3D_FACADE, floors = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) };
     const names = [...new Set((model.rooms || []).map((r) => r.name).filter(Boolean))];
-    const lab = { parquet: "Parquet", piastrelle: "Piastrelle", cemento: "Cemento", piantina: "Piantina" };
+    const lab = { parquet: "Parquet", piastrelle: "Piastrelle", cemento: "Cemento", piantina: "Disegno originale" };
     return `<details class="card wedit whot"><summary><ha-icon icon="mdi:palette-outline"></ha-icon>${t("Facciata e pavimenti")}</summary>
       <div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
