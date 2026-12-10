@@ -1,4 +1,16 @@
-## Novità 1.5.10
+## Novità 1.6.0b1 (beta)
+
+- **Pannello Allarme**: nuova voce **Allarme** nella barra laterale, una pagina fatta apposta per l'allarme che segue il tema di Home Assistant e va bene su computer, telefono e tablet a parete. Schede **Dashboard**, **Zone**, **Piantina**, **Uscite**, **Termostati**, **Telecamere**, **Radio**, **Terminali** e **Impostazioni**. Si nasconde o si rinomina in *Parametri generali*. [Dettagli nel README](https://github.com/Skacco/inim-prime#pannello-allarme).
+- **Dashboard**: stato con chi ha inserito e da quanto, pulsanti da tenere premuti (con tastierino se c'è il PIN), aree, zone aperte, memorie, esclusioni e guasti, la Casa 3D con le telecamere, i preferiti (uscite, tapparelle, termostati, telecamere), il registro eventi e gli ultimi 7 giorni.
+- **Allarme in corso**: schermata rossa a tutto schermo con la zona, la telecamera dal vivo e la foto scattata nel momento dell'allarme; compare anche sopra le plance con una card Inim.
+- **Piantina**: un'immagine per piano con zone e telecamere colorate in tempo reale; impaginazioni un piano, uno grande e gli altri piccoli, tutti affiancati, piani impilati in 3D e **Casa 3D**.
+- **Casa 3D**: la casa in 3D, da girare e ingrandire, con le stanze che diventano rosse e i rilevatori con il loro fascio. Si modifica piano per piano: muri, finestre e porte di vari tipi, basculante, scale, terrazze, pompeiane, recinzioni con cancelli, colori e pavimenti. Si parte dalla piantina o da un progetto **ArchiFacile** o **Sweet Home 3D**. [Dettagli nel README](https://github.com/Skacco/inim-prime#casa-3d).
+- **Notifiche** per ogni telefono con l'app di Home Assistant: allarme scattato (notifica critica con zona e foto), inserito, disinserito con chi l'ha fatto, guasti e sabotaggi.
+- **Nuove card** per le plance: `inim-alarm-card`, `inim-output-card`, `inim-cover-card` e `inim-house-card` (la Casa 3D), anche in versione compatta. [Esempi nel README](https://github.com/Skacco/inim-prime#card-per-le-tue-plance).
+
+È una beta: per installarla in HACS attiva *Mostra versioni beta* nell'integrazione.
+
+### Novità della 1.5.10
 
 - **SmartLiving**: se la centrale non si collega, il motivo viene scritto nel log; il debug ora mostra anche il dialogo con la scheda.
 - **Debug**: un solo interruttore ("Abilita registrazione di debug") per l'integrazione e tutte le librerie, Native, PrimeLAN e SmartLiving.
