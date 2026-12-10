@@ -2201,6 +2201,12 @@ class InimAlarmPanel extends HTMLElement {
       this._wire();
       return;
     }
+    if (this._houseCard) {   // the Casa 3D card: only the house
+      root.innerHTML = `${css}<ha-card class="housecard">${this._planTab(p)}</ha-card>`;
+      this._fitLog();
+      this._wire();
+      return;
+    }
     if (this._card || !this._tabs(p).some((t) => t.id === this._tab)) this._tab = "allarme";
     if (this._tab !== "allarme") {
       const body = { zone: () => this._zonesTab(p), uscite: () => this._outputsTab(p, true), clima: () => this._climateTab(p), camere: () => this._camerasTab(p), piantina: () => this._planTab(p), notifiche: () => this._notifyTab(p),
@@ -3021,6 +3027,16 @@ class InimAlarmPanel extends HTMLElement {
     // the 3D view has no drag and drop: in edit mode the floors are shown big + small
     // one floor: one at a time or the 3D ones (the others need more floors); no 3D while editing
     let layout = this._planLayout;
+    // the Casa 3D card: always the 3D; "floor" (its name, or its number from 1) keeps it on that floor
+    let oneFloor = false;
+    if (this._houseCard) {
+      layout = "casa";
+      const f = this._config?.floor;
+      if (f != null && f !== "") {
+        const i = /^\d+$/.test(String(f)) ? Number(f) - 1 : plans.findIndex((pl) => (pl.name || "").trim().toLowerCase() === String(f).trim().toLowerCase());
+        if (i >= 0 && i < plans.length) { this._planIdx = i; oneFloor = true; }
+      }
+    }
     if (plans.length < 2 && !["3d", "casa"].includes(layout)) layout = "single";
     if (edit && ["3d", "casa"].includes(layout)) layout = plans.length < 2 ? "single" : "main";
     const box = (pl, i, cls) => `<div class="plan ${cls} ${edit && cls !== "thumb" ? "editing" : ""} ${edit && layout === "grid" && i === this._planIdx ? "cur" : ""}" data-pi="${i}"${cls === "thumb" ? ` data-plan="${i}"` : ""}>
@@ -3145,7 +3161,7 @@ class InimAlarmPanel extends HTMLElement {
           ${this._fanList(draft, draft.walls.dirs, draft.walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`}`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
-      body = plans.length > 1 ? `<div class="planwrap pl-main pl-casa" style="--pn:${plans.length - 1}"><div class="pmain pl-w3">${dots(plans[this._planIdx], false)}</div>
+      body = plans.length > 1 && !oneFloor ? `<div class="planwrap pl-main pl-casa" style="--pn:${plans.length - 1}"><div class="pmain pl-w3">${dots(plans[this._planIdx], false)}</div>
         <div class="thumbs">${plans.map((pl, i) => i === this._planIdx ? "" : box(pl, i, "thumb")).join("")}</div></div>`
         : `<div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
     } else if (layout === "grid") {
@@ -3179,6 +3195,7 @@ class InimAlarmPanel extends HTMLElement {
           `<span class="chip pchip" data-pdrag="${esc(c)}"><ha-icon icon="mdi:cctv"></ha-icon>${esc(this._name(c))}</span>`).join("")
           || `<span class="muted">${t("Tutte le telecamere sono sulla piantina.")}</span>`}</div>` : ""}
       </div>` : "";
+    if (this._houseCard) return body;
     return `${tools}${bar}${body}`;
   }
 
@@ -5192,6 +5209,9 @@ const STYLE = `
   .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
   .wsw2.sel { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color); }
   .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
+  .housecard { display: block; padding: 0; overflow: hidden; }
+  .housecard .pl-w3 { min-height: 0; border-radius: var(--ha-card-border-radius, 12px); }
+  .housecard .pl-casa { padding: 8px; box-sizing: border-box; }
   .wkinds { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
   .wkinds .nrow { gap: 10px; }
   /* sensors: the whole name, the two menus beside it (below it when there is no room) */
@@ -5777,6 +5797,47 @@ if (!customElements.get("inim-alarm-card")) {
       ? "Stato dell'allarme, chi l'ha inserito e i pulsanti da tenere premuti (con o senza PIN)."
       : "Alarm state, who armed it and the hold-to-confirm buttons (with or without PIN).",
     preview: true,
+  });
+}
+
+// The Casa 3D as a Lovelace card: the house in 3D, turned and zoomed with a finger or the mouse
+//   type: custom:inim-house-card
+//   floor: Interrato   # optional: only this floor (its name, or its number from 1);
+//                      # without it, the floor shown big and the others small beside it (tap one to see it)
+//   height: 420        # optional, in px
+//   entry: 1           # second Inim panel, if there is more than one (default: 0)
+class InimHouseCard extends InimAlarmPanel {
+  constructor() {
+    super();
+    this._card = true;
+    this._houseCard = true;
+    this._tab = "piantina";
+  }
+  setConfig(config) {
+    this._config = config || {};
+    this._entry = Number(this._config.entry) || 0;
+    this._sig = "";
+    if (this._hass) this._maybeRender();
+  }
+  _savePlanView() {}   // the floor picked on the card stays on the card
+  _fitPlan() {
+    const wrap = this.shadowRoot.querySelector(".planwrap");
+    if (wrap) wrap.style.setProperty("--ph", `${Number(this._config?.height) || 420}px`);
+  }
+  getCardSize() { return 8; }
+  getGridOptions() { return { columns: 12, min_columns: 6, rows: "auto" }; }
+  static getStubConfig() { return {}; }
+}
+if (!customElements.get("inim-house-card")) {
+  customElements.define("inim-house-card", InimHouseCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "inim-house-card",
+    name: IT_UI ? "Inim Prime - Casa 3D" : "Inim Prime - House 3D",
+    description: IT_UI
+      ? "La casa in 3D con i sensori e le stanze rosse: tutti i piani o uno solo (floor)."
+      : "The house in 3D with the sensors and the red rooms: all floors or one (floor).",
+    preview: false,
   });
 }
 
