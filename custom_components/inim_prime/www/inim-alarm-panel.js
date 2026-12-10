@@ -328,6 +328,25 @@ const EN = {
   "Rimetti immagine": "Picture back",
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
+  "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.": "Tap a wall: it becomes glass, then goes, then is a wall again. Tap a corner to add or remove a column.",
+  "Tocca un muro per aggiungere una finestra. Tocca una finestra per farla porta, poi passaggio, poi toglierla.": "Tap a wall to add a window. Tap a window to make it a door, then an opening, then remove it.",
+  "Trascina col dito da un capo all'altro del muro.": "Drag from one end of the wall to the other.",
+  "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
+  "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
+  "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
+  "Altro": "More",
+  "Progetto": "Project",
+  "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.": "Drag a sensor to move it. Drag the blue circle to turn the beam, or make it longer or shorter.",
+  "Sposta i muri verdi sopra quelli della piantina": "Move the green walls onto the plan's walls",
+  "Tocca un muro sulla piantina: prendo tutti i muri di quel colore.": "Tap a wall on the plan: all walls of that colour are taken.",
+  "Passa col dito sui muri da togliere.": "Brush over the walls to remove.",
+  "Passa col dito dove vuoi tornare ai muri trovati da soli.": "Brush where you want the walls found automatically back.",
+  "Blu: muri trovati. Verde: aggiunti. Rosso: tolti.": "Blue: walls found. Green: added. Red: removed.",
+  "Trasforma in progetto": "Turn into a project",
+  "Per mettere finestre e porte.": "To add windows and doors.",
+  "Oppure importa il progetto fatto con ArchiFacile.": "Or import the project made with ArchiFacile.",
+  "Nessun muro trovato": "No walls found",
+  "Progetto pronto": "Project ready",
   "Progetto ArchiFacile": "ArchiFacile project",
   "muri": "walls",
   "stanze": "rooms",
@@ -783,6 +802,85 @@ function afWorld(model, fit, w, h) {
   });
   // walls at half their height (a doll's house): the rooms stay visible from above
   return { walls, rooms, columns, k, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
+}
+
+// a project made from the walls found in the picture (one cell = 10 cm), so that a plan with no
+// ArchiFacile file gets windows and doors too: each straight piece of wall becomes a wall; light
+// blue on a wall (as plans draw windows) becomes a window; a short gap between two pieces of the
+// same wall becomes a door
+function imgModel(base, edits) {
+  const { w, h, rgb } = base;
+  const d = w3dWalls(base, edits);
+  const win = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) {
+    const r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2];
+    win[i] = b > 170 && b - r > 25 && g > r ? 1 : 0;
+  }
+  const m = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) m[i] = d.m[i] || win[i] ? 1 : 0;
+  // walls along x: on each row the long runs; runs on following rows that overlap make one wall
+  // (its ends: the middle of its rows' ends, so a window a bit wider than the wall does not count)
+  const L = 8;
+  const bands = (horiz) => {
+    const A = horiz ? h : w, B = horiz ? w : h, at = (u, v) => horiz ? m[u * w + v] : m[v * w + u];
+    const done = [], open = [];
+    for (let u = 0; u <= A; u++) {
+      const runs = [];
+      if (u < A) for (let v = 0; v < B; v++) {
+        if (!at(u, v)) continue;
+        let e = v; while (e + 1 < B && at(u, e + 1)) e++;
+        if (e + 1 - v >= L) runs.push([v, e + 1]);
+        v = e;
+      }
+      const next = [];
+      for (const c of open) {
+        const k = runs.findIndex(([v0, v1]) => Math.min(v1, c.v1) - Math.max(v0, c.v0) > 0.5 * Math.min(v1 - v0, c.v1 - c.v0));
+        if (k < 0) { done.push(c); continue; }
+        const [v0, v1] = runs.splice(k, 1)[0];
+        c.rows.push([v0, v1]); c.v0 = v0; c.v1 = v1; next.push(c);
+      }
+      runs.forEach(([v0, v1]) => next.push({ u0: u, rows: [[v0, v1]], v0, v1 }));
+      open.length = 0; open.push(...next);
+    }
+    const med = (arr) => { const q = [...arr].sort((p, r) => p - r); return q[q.length >> 1]; };
+    return done.map((c) => [horiz ? "h" : "v", c.u0 + c.rows.length / 2, med(c.rows.map((r) => r[0])), med(c.rows.map((r) => r[1])), c.rows.length]);
+  };
+  let segs = [...bands(true), ...bands(false)];
+  // pieces of the same wall split by a door: joined, the gap remembered
+  // thin strips are the edges of something wider (a window sticking out of the wall), not walls
+  const tk = [...segs.map((v) => v[4])].sort((p, q) => p - q)[segs.length >> 1] || 1;
+  segs = segs.filter((v) => v[4] >= tk * 0.6);
+  segs.sort((p, q) => p[2] - q[2]);
+  const out = [];
+  for (const sg of segs) {
+    const last = out.find((o) => o[0] === sg[0] && Math.abs(o[1] - sg[1]) <= 1.5 && sg[2] >= o[2] && sg[2] <= o[3] + Math.max(12, tk * 6));
+    if (!last) { out.push(sg); continue; }
+    if (sg[2] > last[3]) {
+      // a door only where the gap is empty (not where another wall crosses)
+      let full = 0;
+      for (let p = last[3]; p < sg[2]; p++) {
+        const x = sg[0] === "h" ? p : Math.round(sg[1]), y = sg[0] === "h" ? Math.round(sg[1]) : p;
+        if (x >= 0 && y >= 0 && x < w && y < h) { const j = y * w + x; if (m[j] || rgb[j * 3] + rgb[j * 3 + 1] + rgb[j * 3 + 2] < 420) full++; }
+      }
+      if (sg[2] - last[3] >= 5 && full < (sg[2] - last[3]) / 2) (last.gaps ||= []).push([last[3] - last[2], sg[2] - last[2]]);
+    }
+    last[3] = Math.max(last[3], sg[3]);
+  }
+  const C = 100, walls = [], holes = [];
+  out.forEach((sg) => {
+    const [ax, at, a, b, t] = sg, i = walls.length;
+    walls.push(ax === "h" ? [a * C, at * C, b * C, at * C, Math.max(1, t) * C] : [at * C, a * C, at * C, b * C, Math.max(1, t) * C]);
+    (sg.gaps || []).forEach(([g0, g1]) => holes.push([i, (g1 - g0) * C, g1 * C, 1001]));
+    // windows: runs of light blue along the middle of the wall
+    let run = -1;
+    for (let p = a; p <= b; p++) {
+      const x = ax === "h" ? p : Math.round(at), y = ax === "h" ? Math.round(at) : p;
+      const on = p < b && x >= 0 && y >= 0 && x < w && y < h && win[Math.min(h - 1, y) * w + Math.min(w - 1, x)];
+      if (on && run < 0) run = p;
+      if (!on && run >= 0) { if (p - run >= 3) holes.push([i, (p - run) * C, (p - a) * C, 2001]); run = -1; }
+    }
+  });
+  return { model: { walls, holes, rooms: [] }, fit: { kx: 1 / C, ky: 1 / C, x0: 0, y0: 0 } };
 }
 
 const M4 = {
@@ -2362,7 +2460,7 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wprev="0"><ha-icon icon="mdi:wall"></ha-icon>${t("Muri, porte e finestre")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
-        </div><div class="muted">${t("Trascina un sensore per spostarlo. Il cerchio blu in punta al fascio di un volumetrico lo gira, e allontanandolo o avvicinandolo il fascio si allunga o si accorcia. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.")}</div></div>
+        </div><div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.")}</div></div>
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(this._wallDraft(), this._wallDraft().walls.dirs, this._wallDraft().walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
@@ -2373,7 +2471,7 @@ class InimAlarmPanel extends HTMLElement {
       const fitb = (id, icon, title) => `<button class="plb" data-wfit="${id}" title="${t(title)}"><ha-icon icon="${icon}"></ha-icon></button>`;
       body = we.model ? `<div class="card planedit wedit">
         <div class="ptools">
-          <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto ArchiFacile")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
+          <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
           <button class="small" data-wprev="1"><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Vista 3D")}</button>
@@ -2386,16 +2484,20 @@ class InimAlarmPanel extends HTMLElement {
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>` : ""}
         </div>
-        <div class="ptools wfit"><span class="muted">${t("Allinea alla piantina")}</span>
+        <div class="whelp">${t({
+          walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
+          open: "Tocca un muro per aggiungere una finestra. Tocca una finestra per farla porta, poi passaggio, poi toglierla.",
+          wall: "Trascina col dito da un capo all'altro del muro.",
+          room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
+          clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
+          unclean: "Passa col dito dove vuoi rivedere la piantina com'era.",
+        }[we.mtool] || "")}</div>
+        <details class="wmore"><summary class="muted">${t("Altro")}</summary>
+          <div class="ptools wfit"><span class="muted">${t("Sposta i muri verdi sopra quelli della piantina")}</span>
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
-          ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}
-          <span class="grow"></span>${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
-        <div class="muted">${t("Verde: i muri del progetto, con porte (rosso) e finestre (azzurro). Devono cadere sui muri della piantina. Tocca un muro: diventa vetrata (azzurro), poi tolto (tratteggiato), poi di nuovo muro. Tocca un angolo: mette o toglie una colonna (arancione).")}${{
-          open: ` ${t("Finestre e porte: tocca un muro per mettere una finestra; tocca una finestra per farla porta, poi passaggio, poi toglierla.")}`,
-          wall: ` ${t("Nuovo muro: trascina da un capo all'altro.")}`,
-          room: ` ${t("Nuova stanza (es. la casetta): trascina da un angolo all'angolo opposto.")}`,
-          clean: ` ${t("Pulisci pavimento: passa sopra tappeti e mobili da togliere.")}`,
-        }[we.mtool] || ""}</div>
+          ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}</div>
+          <div class="ptools wfit">${imp}<button class="small" data-wnomodel><ha-icon icon="mdi:close"></ha-icon>${t("Togli progetto")}</button></div>
+        </details>
       </div>${this._hotList(we)}<div class="planwrap pl-we"></div>` : `<div class="card planedit wedit">
         <div class="ptools">
           ${tool("pick", "mdi:eyedropper", "Tocca un muro")}${tool("add", "mdi:brush", "Aggiungi muro")}${tool("del", "mdi:eraser", "Togli muro")}${tool("auto", "mdi:backup-restore", "Automatico")}
@@ -2412,8 +2514,14 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wnocolor>${t("Solo muri scuri")}</button></label>`
         : `<label class="wsens"><span>${t("Sensibilità muri")}</span>
           <input type="range" min="50" max="190" step="5" value="${we.sens}" data-wsens><span class="muted">${t(we.sens > W3D_SENS ? "più muri" : we.sens < W3D_SENS ? "meno muri" : "normale")}</span></label>`}
-        <div class="muted">${t(we.tool === "pick" ? "Tocca un muro sulla piantina: verranno presi i muri di quel colore." : "Blu: muri trovati. Verde: aggiunti da te (trascina da un capo all'altro: viene dritto). Rosso: tolti. Indietro annulla l'ultimo tocco.")}</div>
-        <div class="wimp">${imp}<span class="muted">${t("Hai il progetto della casa fatto con ArchiFacile? Importalo: muri, porte e finestre esatti.")}</span></div>
+        <div class="whelp">${t({
+          pick: "Tocca un muro sulla piantina: prendo tutti i muri di quel colore.",
+          add: "Trascina col dito da un capo all'altro del muro.",
+          del: "Passa col dito sui muri da togliere.",
+          auto: "Passa col dito dove vuoi tornare ai muri trovati da soli.",
+        }[we.tool] || "")} <span class="muted">${t("Blu: muri trovati. Verde: aggiunti. Rosso: tolti.")}</span></div>
+        <div class="wimp"><button class="small primary" data-wtomodel><ha-icon icon="mdi:window-closed-variant"></ha-icon>${t("Trasforma in progetto")}</button><span class="muted">${t("Per mettere finestre e porte.")}</span></div>
+        <div class="wimp">${imp}<span class="muted">${t("Oppure importa il progetto fatto con ArchiFacile.")}</span></div>
       </div>${this._hotList(we)}<div class="planwrap pl-we"></div>`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -2790,6 +2898,15 @@ class InimAlarmPanel extends HTMLElement {
         we2.fit = afFit(we2.model, we2.base);
         this._toast(`${t("Progetto importato")}: ${we2.model.walls.length} ${t("muri")}`);
       } catch (err) { this._toast(t("File ArchiFacile non valido")); }
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelector("[data-wtomodel]")?.addEventListener("click", () => {
+      const we2 = this._wallEdit;
+      const r = imgModel(we2.base, we2.edits);
+      if (!r.model.walls.length) { this._toast(t("Nessun muro trovato")); return; }
+      (we2.undo ||= []).push({ model: null, fit: null });
+      we2.model = r.model; we2.fit = r.fit; we2.mtool = "open";
+      this._toast(`${t("Progetto pronto")}: ${r.model.walls.length} ${t("muri")}`);
       this._sig = ""; this._maybeRender();
     });
     root.querySelector("[data-wnomodel]")?.addEventListener("click", () => { const we2 = this._wallEdit; we2.model = null; we2.fit = null; this._sig = ""; this._maybeRender(); });
@@ -4178,6 +4295,8 @@ const STYLE = `
   .wimp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .wmodel { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
   .wfit { margin-top: 8px; align-items: center; }
+  .whelp { margin-top: 8px; font-size: 14px; }
+  .wmore { margin-top: 6px; } .wmore summary { cursor: pointer; font-size: 13px; }
   .wfit .plb ha-icon { --mdc-icon-size: 18px; }
   .wsw { width: 18px; height: 18px; border-radius: 4px; border: 1px solid var(--divider-color); flex: none; }
   .pl-w3 .w3c { position: absolute; inset: 0; width: 100%; height: 100%; cursor: grab; }
