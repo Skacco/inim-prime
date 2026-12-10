@@ -334,8 +334,8 @@ const EN = {
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
-  "Altro": "More", "Terrazza": "Terrace", "Pompeiana": "Pergola", "Finestra verticale": "Tall window",
-  "Trascina col dito da un angolo all'altro della terrazza: pavimento in legno e ringhiera dove non c'è muro. Trascina un angolo per cambiarne la misura. Tocca la terrazza: ringhiera -> muretto -> via.": "Drag from one corner of the terrace to the other: wooden decking and a railing where there is no wall. Drag a corner to resize it. Tap it: railing -> low wall -> gone.",
+  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window",
+  "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
   "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
@@ -2880,6 +2880,8 @@ class InimAlarmPanel extends HTMLElement {
     const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
     return `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
       ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}
+      ${model.terraces?.length ? `<div class="wlook"><span>${t("Terrazze")}</span><select data-wfloor="__terrace">${Object.entries(W3D_FLOORS).filter(([k]) => k !== "piantina").map(([k, l]) =>
+        `<option value="${k}" ${(floors.__terrace || "parquet_noce") === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>` : ""}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
         <select data-wfloor="${esc(n)}">${Object.entries(W3D_FLOORS).map(([k, l]) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}`;
   }
@@ -2999,7 +3001,7 @@ class InimAlarmPanel extends HTMLElement {
           open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
-          terrace: "Trascina col dito da un angolo all'altro della terrazza: pavimento in legno e ringhiera dove non c'è muro. Trascina un angolo per cambiarne la misura. Tocca la terrazza: ringhiera -> muretto -> via.",
+          terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
           pergola: "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.",
           rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
@@ -3412,6 +3414,10 @@ class InimAlarmPanel extends HTMLElement {
         const [a, b] = [P(x1, y1), P(x2, y2)], X = Math.min(a[0], b[0]), Y = Math.min(a[1], b[1]), Wd = Math.abs(b[0] - a[0]), Hd = Math.abs(b[1] - a[1]);
         g.fillStyle = fill; g.fillRect(X, Y, Wd, Hd); g.strokeStyle = line; g.lineWidth = wall ? 6 : 2; g.strokeRect(X, Y, Wd, Hd);
         if (key === "pergolas") { g.beginPath(); const n = Math.max(2, Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 400)); for (let i = 1; i < n; i++) { if (Wd >= Hd) { const x = X + Wd * i / n; g.moveTo(x, Y); g.lineTo(x, Y + Hd); } else { const y = Y + Hd * i / n; g.moveTo(X, y); g.lineTo(X + Wd, y); } } g.stroke(); }
+        if (key === "terraces" && Wd > 50 && Hd > 24) {   // what its edge is, written in it
+          g.font = "600 13px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#5d4037";
+          g.fillText(t(wall ? "Muretto" : "Ringhiera"), X + Wd / 2, Y + Hd / 2);
+        }
         if (we.mtool === tool) { g.fillStyle = "#fff"; for (const [px, py] of [a, [b[0], a[1]], b, [a[0], b[1]]]) { g.fillRect(px - 5, py - 5, 10, 10); g.strokeRect(px - 5, py - 5, 10, 10); } }
       });
     }
