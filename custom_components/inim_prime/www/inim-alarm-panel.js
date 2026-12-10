@@ -1212,6 +1212,8 @@ class Walls3D {
     this.fanList = fans.map((f) => {
       let [cx, cz] = this._world(f.x, f.y), b0 = f.dir * Math.PI / 180;
       const a0 = f.dir * Math.PI / 180, R = f.r * M;
+      // outdoors: an outdoor kind, or any detector placed outside the house (a curtain outside)
+      const outdoor = f.out || Boolean(this.outside?.([cx, cz]));
       // on the wall: the nearest wall (within about a metre and a half) holds it, facing the room;
       // near a second wall, across it, the detector goes in the corner, looking between the two
       const walls = (this.data.world?.walls || []).filter((wl) => !wl.hidden).map((wl) => {
@@ -1224,15 +1226,15 @@ class Walls3D {
         const o = wl.t / 2 + (this.outside?.cell || 0) * 2, out = this.outside;
         const outN = out ? out([qx + nx * o, qz + nz * o]) : false, outO = out ? out([qx - nx * o, qz - nz * o]) : false;
         let ok = true;
-        if (out && f.out) { if (!outN && outO) { nx = -nx; nz = -nz; } else if (!outN) ok = false; }
-        else if (out && !f.out && outN && !outO) { nx = -nx; nz = -nz; }
+        if (out && outdoor) { if (!outN && outO) { nx = -nx; nz = -nz; } else if (!outN) ok = false; }
+        else if (out && !outdoor && outN && !outO) { nx = -nx; nz = -nz; }
         return { ux, uz, nx, nz, qx, qz, d, t: wl.t, a: wl.a, ok };
-      }).filter((w2) => w2.ok && w2.d < M * (f.out ? 2.5 : 1.5)).sort((p, q) => p.d - q.d);
+      }).filter((w2) => w2.ok && w2.d < M * (outdoor ? 2.5 : 1.5)).sort((p, q) => p.d - q.d);
       if (walls.length) {
         const w1 = walls[0], off = w1.t / 2 + s * 0.46;
         cx = w1.qx + w1.nx * off; cz = w1.qz + w1.nz * off;
         // (an outdoor one stays on its wall: an outer corner sticks out, it would float)
-        const w2 = f.out ? null : walls.find((w3) => Math.abs(w3.ux * w1.ux + w3.uz * w1.uz) < 0.3 && w3.d < M * 1.2);
+        const w2 = outdoor ? null : walls.find((w3) => Math.abs(w3.ux * w1.ux + w3.uz * w1.uz) < 0.3 && w3.d < M * 1.2);
         if (w2) {   // slide along the first wall up to the second one's face
           const dist = (cx - w2.a[0]) * w2.nx + (cz - w2.a[1]) * w2.nz, along = w1.ux * w2.nx + w1.uz * w2.nz;
           if (Math.abs(along) > 0.5) { const move = (w2.t / 2 + s * 0.46 - dist) / along; cx += w1.ux * move; cz += w1.uz * move; }
@@ -1541,8 +1543,10 @@ class Walls3D {
     const a = this.data?.aspect || 0.7;
     // a narrow screen (a phone upright) needs to step back to see it all
     const d = (1.0 + a * 0.35) * Math.max(1, 1.25 / (w / h)) ** 0.6 / zoom;
-    const eye = [Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d];
-    return M4.mul(M4.persp(0.75, w / h, 0.01, 20), M4.look(eye, [0, 0, 0], [0, 1, 0]));
+    const tx = this.view.tx || 0, tz = this.view.tz || 0;   // where it looks (moved with two fingers)
+    const eye = [tx + Math.sin(yaw) * Math.cos(pitch) * d, Math.sin(pitch) * d, tz + Math.cos(yaw) * Math.cos(pitch) * d];
+    this.dist = d;
+    return M4.mul(M4.persp(0.75, w / h, 0.01, 20), M4.look(eye, [tx, 0, tz], [0, 1, 0]));
   }
 
   draw() {
@@ -1628,8 +1632,20 @@ class Walls3D {
 
   _bind() {
     const c = this.canvas, pts = new Map();
-    let x0 = 0, y0 = 0, v0 = null, d0 = 0;
+    let x0 = 0, y0 = 0, v0 = null, d0 = 0, m0 = null, panMouse = false;
     const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const mid = () => { const [a, b] = [...pts.values()]; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }; };
+    // the screen moved by (dx, dy) pixels: where it looks moves the other way, on the floor
+    const pan = (dx, dy, from) => {
+      const r = c.getBoundingClientRect(), k = (this.dist || 1) * 2 * Math.tan(0.375) / (r.height || 1);
+      const { yaw, pitch } = this.view, f = k / Math.max(0.35, Math.sin(pitch));
+      const lim = 0.9;
+      this.view.tx = Math.max(-lim, Math.min(lim, (from.tx || 0) - Math.cos(yaw) * dx * k - Math.sin(yaw) * dy * f));
+      this.view.tz = Math.max(-lim, Math.min(lim, (from.tz || 0) + Math.sin(yaw) * dx * k - Math.cos(yaw) * dy * f));
+    };
+    c.addEventListener("contextmenu", (e) => e.preventDefault());
+    // a double tap brings the house back to the middle
+    c.addEventListener("dblclick", () => { this.view.tx = 0; this.view.tz = 0; this.view.zoom = 1; this.draw(); this.onView?.(this.view); });
     const frame = () => { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(); }); };
     c.addEventListener("pointerdown", (e) => {
       // the first finger of a new touch: fingers left over from before (lifted while the 3D was
@@ -1638,23 +1654,27 @@ class Walls3D {
       try { c.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       x0 = e.clientX; y0 = e.clientY; v0 = { ...this.view };
-      if (pts.size === 2) d0 = dist();
+      panMouse = e.pointerType === "mouse" && (e.button === 2 || e.shiftKey);   // the mouse: right button (or shift) moves
+      if (pts.size === 2) { d0 = dist(); m0 = mid(); }
     });
     c.addEventListener("pointermove", (e) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
-      if (pts.size >= 2) { if (d0) this.view.zoom = Math.max(0.6, Math.min(4, v0.zoom * dist() / d0)); }
+      if (pts.size >= 2) {   // two fingers: pinch to zoom, move together to move the view
+        if (d0) this.view.zoom = Math.max(0.6, Math.min(6, v0.zoom * dist() / d0));
+        if (m0) { const p = mid(); pan(p.x - m0.x, p.y - m0.y, v0); }
+      } else if (panMouse) pan(e.clientX - x0, e.clientY - y0, v0);
       else {
         this.view.yaw = v0.yaw - (e.clientX - x0) / 180;
         this.view.pitch = Math.max(0.25, Math.min(1.53, v0.pitch + (e.clientY - y0) / 220));
       }
       frame();
     });
-    const up = (e) => { pts.delete(e.pointerId); d0 = 0; if (!pts.size) this.onView?.(this.view); else { const p = [...pts.values()][0]; x0 = p.x; y0 = p.y; v0 = { ...this.view }; } };
+    const up = (e) => { pts.delete(e.pointerId); d0 = 0; m0 = null; if (!pts.size) this.onView?.(this.view); else { const p = [...pts.values()][0]; x0 = p.x; y0 = p.y; v0 = { ...this.view }; } };
     c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("lostpointercapture", (e) => { if (pts.has(e.pointerId)) up(e); });
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
-      this.view.zoom = Math.max(0.6, Math.min(4, this.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
+      this.view.zoom = Math.max(0.6, Math.min(6, this.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
       frame(); clearTimeout(this._wt); this._wt = setTimeout(() => this.onView?.(this.view), 400);
     }, { passive: false });
     window.addEventListener("resize", frame);
