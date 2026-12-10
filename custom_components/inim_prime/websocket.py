@@ -333,6 +333,8 @@ _PLAN_SCHEMA = vol.Schema({
         vol.Optional("hot"): [str],
         # where each movement detector looks (degrees)
         vol.Optional("dirs"): {str: vol.Coerce(float)},
+        # and how far it sees (metres)
+        vol.Optional("ranges"): {str: vol.Coerce(float)},
         vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
     }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)

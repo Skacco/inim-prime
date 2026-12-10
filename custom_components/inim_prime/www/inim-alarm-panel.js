@@ -303,7 +303,7 @@ const EN = {
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
   "Anteprima 3D": "3D preview",
-  "Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.": "Drag a sensor to move it, or the blue circle to turn a motion detector. For walls, doors and windows tap the button above. Changes count after Save.",
+  "Trascina un sensore per spostarlo. Il cerchio blu in punta al fascio di un volumetrico lo gira, e allontanandolo o avvicinandolo il fascio si allunga o si accorcia. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.": "Drag a sensor to move it. The blue circle at the tip of a detector's beam turns it, and moving it farther or closer makes the beam longer or shorter. For walls, doors and windows tap the button above. Changes count after Save.",
   "Modifica la casa 3D": "Edit the 3D house",
   "Muri, porte e finestre": "Walls, doors and windows",
   "Vista 3D": "3D view",
@@ -819,7 +819,7 @@ class Walls3D {
       `precision mediump float; uniform float al; varying vec3 vc; void main(){ gl_FragColor = vec4(vc, al); }`);
     this.pFloor = prog(`attribute vec3 p; attribute vec2 uv; uniform mat4 m; varying vec2 vu; void main(){ gl_Position = m * vec4(p, 1.0); vu = uv; }`,
       `precision mediump float; uniform sampler2D t; varying vec2 vu; void main(){ vec4 c = texture2D(t, vu); gl_FragColor = vec4(mix(c.rgb, vec3(1.0), 0.12), 1.0); }`);
-    this.bWall = gl.createBuffer(); this.bGlass = gl.createBuffer(); this.bFan = gl.createBuffer(); this.bFloor = gl.createBuffer(); this.tex = gl.createTexture();
+    this.bWall = gl.createBuffer(); this.bGlass = gl.createBuffer(); this.bFan = gl.createBuffer(); this.bSens = gl.createBuffer(); this.bFloor = gl.createBuffer(); this.tex = gl.createTexture();
     this._bind();
   }
 
@@ -847,26 +847,46 @@ class Walls3D {
     this.draw();
   }
 
-  // about 4 m: in a project the real size, otherwise an eighth of the plan
-  get fanR() { return this.data?.world ? this.data.world.k * 4000 : 0.12; }
+  // a metre in the 3D world: real in a project, else a guess (a plan about 30 m wide)
+  get metre() { return this.data?.world ? this.data.world.k * 1000 : 1 / 30; }
 
   // where a zone on the plan (%) is in the 3D world
   _world(x, y) { return [x / 100 - 0.5, (y / 100 - 0.5) * this.data.aspect]; }
 
   // a 90° fan on the floor in front of each detector: grey, red when it detects
   _fans(fans) {
-    const gl = this.gl, v = [], R = this.fanR, y = 0.003, N = 18;
+    const gl = this.gl, v = [], sv = [], y = 0.003, N = 18, M = this.metre, H = this.wallH || 0.075;
+    // a box turned to `a`, centred on (cx, cz), w across, d deep, from y0 to y1
+    const box = (cx, cz, a, w, d, y0, y1, col) => {
+      const ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux;
+      const P = (s, t) => [cx + ux * s + vx * t, cz + uz * s + vz * t];
+      const c = [P(-d / 2, -w / 2), P(d / 2, -w / 2), P(d / 2, w / 2), P(-d / 2, w / 2)];
+      const q = (A, B, C, D, n) => { for (const p of [A, B, C, A, C, D]) sv.push(...p, ...n, ...col); };
+      const V = (p, yy) => [p[0], yy, p[1]];
+      q(V(c[0], y1), V(c[1], y1), V(c[2], y1), V(c[3], y1), [0, 1, 0]);
+      q(V(c[1], y0), V(c[2], y0), V(c[2], y1), V(c[1], y1), [ux, 0, uz]);
+      q(V(c[3], y0), V(c[0], y0), V(c[0], y1), V(c[3], y1), [-ux, 0, -uz]);
+      q(V(c[0], y0), V(c[1], y0), V(c[1], y1), V(c[0], y1), [-vx, 0, -vz]);
+      q(V(c[2], y0), V(c[3], y0), V(c[3], y1), V(c[2], y1), [vx, 0, vz]);
+    };
     this.fanList = fans.map((f) => {
-      const [cx, cz] = this._world(f.x, f.y), a0 = f.dir * Math.PI / 180;
+      const [cx, cz] = this._world(f.x, f.y), a0 = f.dir * Math.PI / 180, R = f.r * M;
       const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75];
       for (let i = 0; i < N; i++) {
         const p = a0 - Math.PI / 4 + (Math.PI / 2) * i / N, q = a0 - Math.PI / 4 + (Math.PI / 2) * (i + 1) / N;
         for (const [x, z] of [[cx, cz], [cx + Math.cos(p) * R, cz + Math.sin(p) * R], [cx + Math.cos(q) * R, cz + Math.sin(q) * R]]) v.push(x, y, z, 0, 1, 0, ...col);
       }
-      return { id: f.id, tip: [cx + Math.cos(a0) * R * 0.8, cz + Math.sin(a0) * R * 0.8], c: [cx, cz] };
+      // the detector: a white case on a little bracket, dark lens towards the room (red when it detects)
+      const s = Math.max(M * 0.25, 0.008), top = Math.max(H * 0.9, s * 3);
+      box(cx, cz, a0, s * 0.4, s * 0.4, top - s * 2.2, top - s * 1.1, [0.85, 0.85, 0.85]);
+      box(cx, cz, a0, s, s * 0.8, top - s * 1.2, top, [0.97, 0.97, 0.96]);
+      box(cx + Math.cos(a0) * s * 0.45, cz + Math.sin(a0) * s * 0.45, a0, s * 0.62, s * 0.18, top - s * 0.95, top - s * 0.3, f.on ? [0.85, 0.15, 0.12] : [0.15, 0.17, 0.2]);
+      return { id: f.id, tip: [cx + Math.cos(a0) * R, cz + Math.sin(a0) * R], c: [cx, cz] };
     });
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bFan); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(v), gl.STATIC_DRAW);
     this.nFan = v.length / 9;
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.bSens); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(sv), gl.STATIC_DRAW);
+    this.nSens = sv.length / 9;
   }
 
   // the floor: the picture, with the rooms of the open zones painted red
@@ -1099,6 +1119,7 @@ class Walls3D {
     gl.uniform1f(gl.getUniformLocation(this.pWall, "al"), 1);
     gl.bindBuffer(gl.ARRAY_BUFFER, this.bWall); attrs();
     gl.drawArrays(gl.TRIANGLES, 0, this.nWall);
+    if (this.nSens) { gl.bindBuffer(gl.ARRAY_BUFFER, this.bSens); attrs(); gl.drawArrays(gl.TRIANGLES, 0, this.nSens); }
     if (this.nFan) {   // the detectors' fans: see-through, on the floor
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       gl.uniform1f(gl.getUniformLocation(this.pWall, "al"), 0.42);
@@ -2231,16 +2252,18 @@ class InimAlarmPanel extends HTMLElement {
   // movement detectors). A zone in alarm (alarm memory) turns it red anyway
   _isMotion(z) {
     return ["motion", "occupancy", "presence", "moving"].includes(this._s(z.state)?.attributes?.device_class)
-      || /(^|[\s_.])vol([\s_.]|$)|volumetric/i.test(`${z.state} ${this._zoneName(z)}`);
+      || /(^|[\s_.])(vol|est)([\s_.]|$)|volumetric|estern/i.test(`${z.state} ${this._zoneName(z)}`);
   }
 
   // the fans of the detectors on a plan; the direction chosen by hand, else towards the middle
-  _fanList(pl, dirs) {
+  // how far each one sees: chosen by hand, else 6 m inside and 10 m outside
+  _fanList(pl, dirs, ranges) {
     const on = (id) => this._s(id)?.state === "on";
     return (this._p?.zones || []).filter((z) => (pl.zones || {})[z.state] && this._isMotion(z)).map((z) => {
       const [x, y] = pl.zones[z.state];
       const dir = dirs?.[z.state] ?? Math.round(Math.atan2(50 - y, 50 - x) * 180 / Math.PI);
-      return { id: z.state, x, y, dir, on: (on(z.state) && !on(z.bypass)) || on(z.alarm_memory) };
+      const out = /(^|[\s_.])est([\s_.]|$)|estern/i.test(`${z.state} ${this._zoneName(z)}`);
+      return { id: z.state, x, y, dir, r: ranges?.[z.state] ?? (out ? 10 : 6), on: (on(z.state) && !on(z.bypass)) || on(z.alarm_memory) };
     });
   }
 
@@ -2339,9 +2362,9 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wprev="0"><ha-icon icon="mdi:wall"></ha-icon>${t("Muri, porte e finestre")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
-        </div><div class="muted">${t("Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.")}</div></div>
+        </div><div class="muted">${t("Trascina un sensore per spostarlo. Il cerchio blu in punta al fascio di un volumetrico lo gira, e allontanandolo o avvicinandolo il fascio si allunga o si accorcia. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.")}</div></div>
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
-          ${this._fanList(this._wallDraft()).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
+          ${this._fanList(this._wallDraft(), this._wallDraft().walls.dirs, this._wallDraft().walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
       // fixing the walls found in the picture: a brush adds, an eraser removes
       const we = this._wallEdit;
@@ -2431,7 +2454,8 @@ class InimAlarmPanel extends HTMLElement {
   // the floor plan as it would be saved (for the preview and the save)
   _wallDraft() {
     const we = this._wallEdit, pl = (this._plans || [])[we.idx] || we.plan;
-    return { ...pl, zones: we.zones || pl.zones, walls: { ...(we.dirs || pl.walls?.dirs ? { dirs: { ...(pl.walls?.dirs || {}), ...(we.dirs || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
+    return { ...pl, zones: we.zones || pl.zones, walls: { ...(we.dirs || pl.walls?.dirs ? { dirs: { ...(pl.walls?.dirs || {}), ...(we.dirs || {}) } } : {}),
+      ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
       ...(we.model ? { model: we.model, fit: we.fit } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
@@ -2803,17 +2827,17 @@ class InimAlarmPanel extends HTMLElement {
       e.preventDefault(); e.stopPropagation();
       const id = el.dataset.fanrot, we2 = this._wallEdit, pl = this._wallDraft(), [zx, zy] = pl.zones[id];
       el.setPointerCapture(e.pointerId); this._dragging = true;
-      const angle = (ev) => {
-        const p = this._w3?.toPlan(ev.clientX, ev.clientY, true);
-        if (!p) return null;
-        const a = this._w3.data.aspect;
-        return Math.round(Math.atan2((p[1] - zy) * a, p[0] - zx) * 180 / Math.PI);
-      };
       const move = (ev) => {
-        const d = angle(ev);
-        if (d === null) return;
-        we2.dirs = { ...(we2.dirs || {}), [id]: d };
-        this._w3._fans(this._fanList(this._wallDraft(), we2.dirs)); this._w3.fanKey = null; this._w3.draw();
+        const p = this._w3?.toPlan(ev.clientX, ev.clientY, true);
+        if (!p) return;
+        const a = this._w3.data.aspect, dx = (p[0] - zx) / 100, dz = (p[1] - zy) / 100 * a;
+        // the handle sits at the end of the fan: its distance is how far the detector sees
+        const m = Math.hypot(dx, dz) / this._w3.metre;
+        we2.dirs = { ...(we2.dirs || {}), [id]: Math.round(Math.atan2(dz, dx) * 180 / Math.PI) };
+        we2.ranges = { ...(we2.ranges || {}), [id]: Math.max(1, Math.min(20, Math.round(m * 2) / 2)) };
+        const d = this._wallDraft();
+        this._w3._fans(this._fanList(d, d.walls.dirs, d.walls.ranges)); this._w3.fanKey = null; this._w3.draw();
+        el.title = `${we2.ranges[id]} m`;
       };
       const up = () => {
         el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
@@ -2853,7 +2877,7 @@ class InimAlarmPanel extends HTMLElement {
         const open = new Set((this._p?.zones || []).filter((z) => on(z.alarm_memory)
           || (hotZ.has(z.state) && on(z.state) && !on(z.bypass))).map((z) => z.state));
         this._w3.mount(w3, pl, Object.entries(pl.zones || {}).filter(([id]) => open.has(id)).map(([, xy]) => xy),
-          this._fanList(pl, pl.walls?.dirs));
+          this._fanList(pl, pl.walls?.dirs, pl.walls?.ranges));
       }
     }
     const stage = root.querySelector(".pl-3d .stage");
