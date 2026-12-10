@@ -1220,12 +1220,19 @@ class Walls3D {
         const qx = wl.a[0] + ux * t, qz = wl.a[1] + uz * t, d = Math.hypot(cx - qx, cz - qz);
         let nx = -uz, nz = ux;
         if ((cx - qx) * nx + (cz - qz) * nz < 0 || (d < wl.t / 2 && Math.cos(a0) * nx + Math.sin(a0) * nz < 0)) { nx = -nx; nz = -nz; }
-        return { ux, uz, nx, nz, qx, qz, d, t: wl.t, a: wl.a };
-      }).filter((w2) => w2.d < M * 1.5).sort((p, q) => p.d - q.d);
+        // an outdoor detector goes on the outside of an outer wall, one inside on the inside
+        const o = wl.t / 2 + (this.outside?.cell || 0) * 2, out = this.outside;
+        const outN = out ? out([qx + nx * o, qz + nz * o]) : false, outO = out ? out([qx - nx * o, qz - nz * o]) : false;
+        let ok = true;
+        if (out && f.out) { if (!outN && outO) { nx = -nx; nz = -nz; } else if (!outN) ok = false; }
+        else if (out && !f.out && outN && !outO) { nx = -nx; nz = -nz; }
+        return { ux, uz, nx, nz, qx, qz, d, t: wl.t, a: wl.a, ok };
+      }).filter((w2) => w2.ok && w2.d < M * (f.out ? 2.5 : 1.5)).sort((p, q) => p.d - q.d);
       if (walls.length) {
         const w1 = walls[0], off = w1.t / 2 + s * 0.46;
         cx = w1.qx + w1.nx * off; cz = w1.qz + w1.nz * off;
-        const w2 = walls.find((w3) => Math.abs(w3.ux * w1.ux + w3.uz * w1.uz) < 0.3 && w3.d < M * 1.2);
+        // (an outdoor one stays on its wall: an outer corner sticks out, it would float)
+        const w2 = f.out ? null : walls.find((w3) => Math.abs(w3.ux * w1.ux + w3.uz * w1.uz) < 0.3 && w3.d < M * 1.2);
         if (w2) {   // slide along the first wall up to the second one's face
           const dist = (cx - w2.a[0]) * w2.nx + (cz - w2.a[1]) * w2.nz, along = w1.ux * w2.nx + w1.uz * w2.nz;
           if (Math.abs(along) > 0.5) { const move = (w2.t / 2 + s * 0.46 - dist) / along; cx += w1.ux * move; cz += w1.uz * move; }
@@ -1422,7 +1429,7 @@ class Walls3D {
         if ((s1 - s0) * Lx > world.k * 800) piece(a, b, (s0 + s1) / 2 - d / 2, (s0 + s1) / 2 + d / 2, t * 0.4, y0 + fh, y1 - fh, frame, frame);
         out = vg; piece(a, b, s0 + d, s1 - d, t * 0.06, y0 + fh, y1 - fh, glass, glass); out = v;
       };
-      const outside = w3dOutside(world);
+      const outside = this.outside = w3dOutside(world);
       for (const wl of world.walls) {
         if (wl.hidden) continue;
         // the side that looks outside takes the facade's colour, the inside stays white
@@ -2703,7 +2710,7 @@ class InimAlarmPanel extends HTMLElement {
     return (this._p?.zones || []).filter((z) => (pl.zones || {})[z.state] && this._fanKind(z, kinds) !== "none").map((z) => {
       const [x, y] = pl.zones[z.state], kind = this._fanKind(z, kinds);
       const dir = dirs?.[z.state] ?? Math.round(Math.atan2(50 - y, 50 - x) * 180 / Math.PI);
-      return { id: z.state, x, y, dir, ang: kind === "tenda" ? 12 : 90, r: ranges?.[z.state] ?? (kind === "est" ? 10 : 6),
+      return { id: z.state, x, y, dir, out: kind === "est", ang: kind === "tenda" ? 12 : 90, r: ranges?.[z.state] ?? (kind === "est" ? 10 : 6),
         on: (on(z.state) && !on(z.bypass)) || on(z.alarm_memory) };
     });
   }
