@@ -347,6 +347,9 @@ const EN = {
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
   "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
   "Importa progetto": "Import project", "Quale piano importare?": "Which floor to import?",
+  "Carica un'immagine della casa (una foto o una pianta per piano), importa il progetto fatto con ArchiFacile o Sweet Home 3D, oppure disegnala da zero. Poi trascina le zone al loro posto.": "Upload a picture of the house (a photo or a plan per floor), import the project made with ArchiFacile or Sweet Home 3D, or draw it from scratch. Then drag the zones where they are.",
+  "piano": "floor", "piani": "floors",
+  "Disegna da zero": "Draw from scratch", "Salva, poi disegna muri e stanze da Casa 3D con la matita": "Save, then draw walls and rooms from Casa 3D with the pencil",
   "Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.": "Or import the project made with ArchiFacile or Sweet Home 3D.",
   "Scale": "Stairs", "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.": "Drag from where the stairs start to where they arrive (they go up that way). Drag a corner to resize them. Tap stairs: they go down (dark), then they go.",
   "Sensori": "Sensors", "Aspetto": "Look", "Modifica la casa": "Edit the house",
@@ -779,14 +782,53 @@ async function shParse(buf, pickLevel) {
     });
     if (best < 0 || bd > walls[best][4] + num(e, "depth") * 10) continue;
     const nm = `${e.getAttribute("name") || ""} ${e.getAttribute("catalogId") || ""}`.toLowerCase();
-    const kind = /porta.?finestra|french|patio|balcon/.test(nm) || (el < 300 && ht > 1800 && /finestr|window/.test(nm)) ? 3001
-      : /port|door|basculant|garage|ingress|blind/.test(nm) ? (/blind|armour|security|ingresso|front/.test(nm) ? 1002 : 1001) : 2001;
+    const kind = /garage|basculant|sezional|up.?and.?over/.test(nm) ? 1003
+      : /porta.?finestra|french|patio|balcon/.test(nm) || (el < 300 && ht > 1800 && /finestr|window/.test(nm)) ? 3001
+      : /port|door|ingress|blind/.test(nm) ? (/blind|armour|security|ingresso|front/.test(nm) ? 1002 : 1001)
+      // windows: small and high (cellar), tall and narrow, or the usual one
+      : ht <= 700 && el >= 1300 ? 2003 : wd <= 700 && ht >= 1100 ? 2002 : 2001;
     holes.push([best, wd, bs + wd / 2, kind]);
   }
   const rooms = [...doc.querySelectorAll("room")].filter(onLevel).map((e, i) => ({
     name: e.getAttribute("name") || `Stanza ${i + 1}`, poly: [...e.querySelectorAll("point")].map((p) => [num(p, "x") * 10, num(p, "y") * 10]), h: 2700,
   })).filter((r) => r.poly.length > 2);
   return { walls, holes, rooms };
+}
+
+// the levels of a Sweet Home 3D project (names), in height order as the file keeps them
+async function shLevels(buf) {
+  const doc = new DOMParser().parseFromString(await shUnzip(buf, "Home.xml"), "application/xml");
+  return [...doc.querySelectorAll("level")].map((l) => l.getAttribute("name") || l.getAttribute("id"));
+}
+
+// a floor without a picture: a light sheet drawn from the project (rooms, walls, a 1 m grid), or
+// empty (box: the area in mm to draw in), with where the project falls on it (fit, in the cells
+// of the 320 grid the walls are found on)
+function planSheet(model, box = null) {
+  let x0, y0, x1, y1;
+  if (box) [x0, y0, x1, y1] = box;
+  else {
+    const X = [], Y = [];
+    model.walls.forEach((v) => { X.push(v[0], v[2]); Y.push(v[1], v[3]); });
+    model.rooms.forEach((r) => (r.poly || []).forEach(([x, y]) => { X.push(x); Y.push(y); }));
+    const m = 1500;
+    x0 = Math.min(...X) - m; x1 = Math.max(...X) + m; y0 = Math.min(...Y) - m; y1 = Math.max(...Y) + m;
+  }
+  const S = 1600 / Math.max(x1 - x0, y1 - y0);   // px per mm
+  const W = Math.round((x1 - x0) * S), H = Math.round((y1 - y0) * S);
+  const c = document.createElement("canvas"); c.width = W; c.height = H;
+  const g = c.getContext("2d");
+  const P = (x, y) => [(x - x0) * S, (y - y0) * S];
+  g.fillStyle = "#fff"; g.fillRect(0, 0, W, H);
+  g.strokeStyle = "#e6eaee"; g.lineWidth = 1;
+  for (let x = Math.ceil(x0 / 1000) * 1000; x < x1; x += 1000) { g.beginPath(); g.moveTo(...P(x, y0)); g.lineTo(...P(x, y1)); g.stroke(); }
+  for (let y = Math.ceil(y0 / 1000) * 1000; y < y1; y += 1000) { g.beginPath(); g.moveTo(...P(x0, y)); g.lineTo(...P(x1, y)); g.stroke(); }
+  g.fillStyle = "#f3f1ec";
+  model.rooms.forEach((r) => { if ((r.poly || []).length > 2) { g.beginPath(); r.poly.forEach(([x, y], i) => g[i ? "lineTo" : "moveTo"](...P(x, y))); g.closePath(); g.fill(); } });
+  g.strokeStyle = "#555"; g.lineCap = "square";
+  model.walls.forEach(([ax, ay, bx, by, t]) => { g.lineWidth = Math.max(2, t * S); g.beginPath(); g.moveTo(...P(ax, ay)); g.lineTo(...P(bx, by)); g.stroke(); });
+  const K = 320 / Math.max(W, H);   // picture px -> grid cells
+  return { image: c.toDataURL("image/jpeg", 0.85), fit: { kx: S * K, ky: S * K, x0: -x0 * S * K, y0: -y0 * S * K } };
 }
 
 // where the project goes on the picture: its outline on the outline of the house drawn there.
@@ -3071,10 +3113,14 @@ class InimAlarmPanel extends HTMLElement {
     const plans = this._planEdit ? this._planDraft : this._plans;
     const upload = `<label class="small primary upl"><input type="file" accept="image/*" data-planfile hidden>
       <ha-icon icon="mdi:image-plus"></ha-icon>${t(plans.length ? "Aggiungi un piano" : "Carica la piantina")}</label>`;
+    // no picture needed: the project made with ArchiFacile or Sweet Home 3D (a floor per level), or a blank sheet
+    const projFile = `<input type="file" accept=".ArchiFacile,.archifacile,.xml,.sh3d" data-planproj hidden>`;
     if (!plans.length) {
       return `<div class="card planempty"><ha-icon icon="mdi:floor-plan"></ha-icon>
-        <div>${t("Carica un'immagine della casa (una foto o una pianta per piano) e trascina le zone al loro posto.")}</div>
-        ${admin ? upload : `<div class="muted">${t("Solo un amministratore può caricare la piantina.")}</div>`}</div>`;
+        <div>${t("Carica un'immagine della casa (una foto o una pianta per piano), importa il progetto fatto con ArchiFacile o Sweet Home 3D, oppure disegnala da zero. Poi trascina le zone al loro posto.")}</div>
+        ${admin ? `<div class="pstart">${upload}<label class="small upl">${projFile}<ha-icon icon="mdi:file-import-outline"></ha-icon>${t("Importa progetto")}</label>
+          <button class="small upl" data-planblank><ha-icon icon="mdi:pencil-ruler"></ha-icon>${t("Disegna da zero")}</button></div>`
+        : `<div class="muted">${t("Solo un amministratore può caricare la piantina.")}</div>`}</div>`;
     }
     this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
     const edit = this._planEdit;
@@ -3242,6 +3288,8 @@ class InimAlarmPanel extends HTMLElement {
         <div class="ptools">
           <button class="ticon" data-planact="rename" title="${t("Rinomina")}"><ha-icon icon="mdi:rename-outline"></ha-icon></button>
           <label class="ticon" title="${t("Aggiungi un piano")}"><input type="file" accept="image/*" data-planfile hidden><ha-icon icon="mdi:image-plus"></ha-icon></label>
+          <label class="ticon" title="${t("Importa progetto")}">${projFile}<ha-icon icon="mdi:file-import-outline"></ha-icon></label>
+          <button class="ticon" data-planblank title="${t("Disegna da zero")}"><ha-icon icon="mdi:pencil-ruler"></ha-icon></button>
           <button class="ticon del" data-planact="delete" title="${t("Elimina piano")}"><ha-icon icon="mdi:trash-can-outline"></ha-icon></button>
           <span class="grow"></span>
           <button class="small" data-planact="cancel">${t("Annulla")}</button>
@@ -3697,7 +3745,41 @@ class InimAlarmPanel extends HTMLElement {
     return c.toDataURL("image/jpeg", 0.82);
   }
 
+  // new floors in the plan draft (the edit mode opens): from a project or blank
+  _addPlans(list) {
+    if (!this._planEdit) { this._planEdit = true; this._planDraft = JSON.parse(JSON.stringify(this._plans || [])); }
+    list.forEach(({ name, image, model, fit }) => {
+      const n = this._planDraft.length + 1;
+      this._planDraft.push({ id: `p${Date.now()}${n}`, name: name || `${t("Piano")} ${n}`, image, zones: {}, walls: { model, fit } });
+    });
+    this._planIdx = this._planDraft.length - 1;
+    this._sig = ""; this._maybeRender();
+  }
+
   _wirePlan(root) {
+    root.querySelectorAll("[data-planproj]").forEach((inp) => inp.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        let found = [];
+        if (/\.sh3d$/i.test(file.name)) {
+          const buf = await file.arrayBuffer(), names = await shLevels(buf);
+          // every level becomes a floor (the empty ones, e.g. the roof, are left out)
+          for (let i = 0; i < Math.max(1, names.length); i++) {
+            try { found.push({ name: names[i], model: await shParse(buf, () => i) }); } catch (err) { /* a level without walls */ }
+          }
+        } else found = [{ name: "", model: afParse(await file.text()) }];
+        if (!found.length) throw new Error("no walls");
+        this._addPlans(found.map(({ name, model }) => ({ name, model, ...planSheet(model) })));
+        this._toast(`${t("Progetto importato")}: ${found.length} ${t(found.length === 1 ? "piano" : "piani")}, ${found.reduce((n, f) => n + f.model.walls.length, 0)} ${t("muri")}`);
+      } catch (err) { this._toast(t("File del progetto non valido")); }
+    }));
+    root.querySelectorAll("[data-planblank]").forEach((el) => el.addEventListener("click", () => {
+      // a sheet 20 x 14 m with a 1 m grid: walls and rooms are drawn in the Casa editor
+      const model = { walls: [], holes: [], rooms: [] };
+      this._addPlans([{ model, ...planSheet(model, [0, 0, 20000, 14000]) }]);
+      this._toast(t("Salva, poi disegna muri e stanze da Casa 3D con la matita"));
+    }));
     root.querySelector("[data-planfile]")?.addEventListener("change", async (e) => {
       const file = e.target.files?.[0];
       if (!file) return;
@@ -5379,6 +5461,7 @@ const STYLE = `
   .pchip { cursor: grab; touch-action: none; user-select: none; }
   .ghost { position: fixed; z-index: 20; pointer-events: none; transform: translate(-50%, -50%); opacity: .9; }
   .planempty { display: flex; flex-direction: column; align-items: center; gap: 12px; text-align: center; padding: 32px; }
+  .pstart { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
   .planempty > ha-icon { --mdc-icon-size: 48px; color: var(--secondary-text-color); }
   .ptop { display: flex; justify-content: flex-end; }
   .ptop .small { margin-top: 0; display: inline-flex; align-items: center; gap: 4px; }
