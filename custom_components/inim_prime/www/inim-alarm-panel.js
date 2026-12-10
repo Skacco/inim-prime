@@ -2025,7 +2025,7 @@ class InimAlarmPanel extends HTMLElement {
     this.shadowRoot.querySelectorAll(".plan img").forEach((img) => {
       if (!img.complete) img.addEventListener("load", () => this._fitPlan(), { once: true });
     });
-    const col = this.shadowRoot.querySelector(".sidecol");
+    const col = this.shadowRoot.querySelector(".sidecol:not(.dash)");   // (the dashboard's log has its own height)
     if (!col) return;
     if (getComputedStyle(col).position !== "relative") { col.style.minHeight = ""; return; }
     const avail = window.innerHeight;
@@ -2507,7 +2507,7 @@ class InimAlarmPanel extends HTMLElement {
               <span class="evfold"><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></span></h3>
             ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}</div>` : ""}
           ${boxes.join("")}
-          ${okline ? `<div class="azcol azok">${okline}</div>` : ""}
+          ${okline ? `<div class="azcol azok okmain">${okline}</div>` : ""}
         </div>
         ${this._houseBox(p, camIds)}
         ${outputs}
@@ -2515,7 +2515,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
 
         ${allEvents.length ? `
-          <div class="sidecol"><div class="card side">
+          <div class="sidecol dash">${okline ? `<div class="okside">${okline}</div>` : ""}<div class="sidebox ${this._eventsHidden ? "short" : ""}"><div class="card side">
             <h3><ha-icon icon="mdi:format-list-bulleted"></ha-icon><span data-more="${esc(p.panel.log_events)}">${t("Ultimi eventi")}</span>
               <span class="evf">
                 <button class="evbtn ${this._evFilter === "all" ? "sel" : ""}" data-evf="all">${t("Tutti")}</button>
@@ -2530,7 +2530,7 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
             }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
             </div>`}
-          </div></div>` : ""}
+          </div></div></div>` : ""}
        </div>
       </div>${this._overlay(p)}${this._saver(p)}`;
     const evs = root.querySelector(".side .events");
@@ -5484,7 +5484,9 @@ const STYLE = `
   .grid2.az { align-items: flex-start; }
   .grid2 > .azcol { flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
   .azcol > h2.fold { margin-top: 0; }
-  .grid2 > .azok { flex-basis: 100%; }   /* the green "nothing to report" line: a row of its own, under the rest */
+  .grid2 > .azok { flex-basis: 100%; }
+  .okside { display: none; }
+  @media (min-width: 1100px) { .okside { display: block; } }   /* the green "nothing to report" line: a row of its own, under the rest */
   .grid2 { display: flex; flex-wrap: wrap; gap: 16px; }
   .grid2 > .card { flex: 1 1 300px; min-width: 0; }
   .narrow .grid2 { grid-template-columns: 1fr; }
@@ -5494,6 +5496,12 @@ const STYLE = `
     .layout { grid-template-columns: minmax(0, 1fr) minmax(320px, 26%); }
     /* the log is as tall as the left column and scrolls inside */
     .sidecol { position: relative; align-self: stretch; min-height: 300px; }
+    /* dashboard: the green "nothing to report" line on top of the log, the log a fixed height */
+    .sidecol.dash { align-self: start; min-height: 0; display: flex; flex-direction: column; gap: 12px; }
+    .sidecol.dash .sidebox { position: relative; height: 540px; }
+    .sidecol.dash .sidebox > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
+    .sidecol.dash .sidebox.short { height: auto; } .sidecol.dash .sidebox.short > .side { position: static; }
+    .okmain { display: none !important; }
     .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
