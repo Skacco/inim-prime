@@ -303,7 +303,11 @@ const EN = {
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
   "Anteprima 3D": "3D preview",
-  "Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico.": "Drag a sensor to move it, or the blue circle to turn a motion detector.",
+  "Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.": "Drag a sensor to move it, or the blue circle to turn a motion detector. For walls, doors and windows tap the button above. Changes count after Save.",
+  "Modifica la casa 3D": "Edit the 3D house",
+  "Muri, porte e finestre": "Walls, doors and windows",
+  "Vista 3D": "3D view",
+  "Le modifiche a questo piano non sono salvate: cambiare piano e perderle?": "The changes to this floor are not saved: change floor and lose them?",
   "Gira": "Turn",
   "Torna a modificare": "Back to editing",
   "Anteprima: le modifiche non sono ancora salvate": "Preview: the changes are not saved yet",
@@ -2330,12 +2334,12 @@ class InimAlarmPanel extends HTMLElement {
     } else if (layout === "casa" && this._wallEdit?.preview) {
       // the 3D with the changes not saved yet
       body = `<div class="card planedit wedit"><div class="ptools">
-          <span class="wmodel"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima: le modifiche non sono ancora salvate")}</span>
+          <span class="wmodel"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica la casa 3D")}</span>
           <span class="grow"></span>
-          <button class="small" data-wprev="0"><ha-icon icon="mdi:pencil"></ha-icon>${t("Torna a modificare")}</button>
+          <button class="small" data-wprev="0"><ha-icon icon="mdi:wall"></ha-icon>${t("Muri, porte e finestre")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
-        </div><div class="muted">${t("Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico.")}</div></div>
+        </div><div class="muted">${t("Trascina un sensore per spostarlo, o il cerchio blu per girare un volumetrico. Per muri, porte e finestre tocca il pulsante qui sopra. Le modifiche valgono dopo Salva.")}</div></div>
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(this._wallDraft()).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
@@ -2349,7 +2353,7 @@ class InimAlarmPanel extends HTMLElement {
           <span class="wmodel"><ha-icon icon="mdi:floor-plan"></ha-icon>${t("Progetto ArchiFacile")}: ${we.model.walls.length} ${t("muri")}, ${we.model.rooms.length} ${t("stanze")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
-          <button class="small" data-wprev="1"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima 3D")}</button>
+          <button class="small" data-wprev="1"><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Vista 3D")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
@@ -2375,7 +2379,7 @@ class InimAlarmPanel extends HTMLElement {
           <span class="wsize">${[1, 2, 4].map((n, k) => `<button class="plb ${we.size === n ? "sel" : ""}" data-wsize="${n}" title="${t("Pennello")}"><span class="wdot" style="--d:${6 + k * 5}px"></span></button>`).join("")}</span>
           <span class="grow"></span>
           <button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>
-          <button class="small" data-wprev="1"><ha-icon icon="mdi:eye-outline"></ha-icon>${t("Anteprima 3D")}</button>
+          <button class="small" data-wprev="1"><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Vista 3D")}</button>
           <button class="small" data-wreset ${we.edits.some((v) => v) ? "" : "disabled"}><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>${t("Togli tutti i miei muri")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
@@ -2437,7 +2441,7 @@ class InimAlarmPanel extends HTMLElement {
     if (!plan) return;
     const sens = plan.walls?.sens ?? W3D_SENS, color = plan.walls?.color || null, tol = plan.walls?.tol ?? 20;
     const base = await w3dAuto(plan.image, { sens, color, tol });
-    this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2,
+    this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2, preview: true,
       model: plan.walls?.model || null, fit: plan.walls?.fit || null, mtool: "walls", hot: this._hotZones(plan),
       clean: plan.walls?.clean ? rleDec(plan.walls.clean, base.w * base.h) : new Uint8Array(base.w * base.h),
       edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
@@ -2707,8 +2711,18 @@ class InimAlarmPanel extends HTMLElement {
       } catch (err) { this._toast(t("Immagine non valida")); }
       this._sig = ""; this._maybeRender();
     });
-    root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", () => {
-      this._planIdx = Number(el.dataset.plan); this._savePlanView(); this._sig = ""; this._maybeRender();
+    root.querySelectorAll("[data-plan]").forEach((el) => el.addEventListener("click", async () => {
+      const w = this._wallEdit, to = Number(el.dataset.plan);
+      if (w && to !== w.idx) {
+        if ((w.undo?.length || w.zones || w.dirs) && !confirm(t("Le modifiche a questo piano non sono salvate: cambiare piano e perderle?"))) return;
+        const prev = w.preview;
+        this._planIdx = to; this._savePlanView();
+        await this._wallStart();
+        if (this._wallEdit) this._wallEdit.preview = prev;
+        this._sig = ""; this._maybeRender();
+        return;
+      }
+      this._planIdx = to; this._savePlanView(); this._sig = ""; this._maybeRender();
     }));
     const we = root.querySelector(".pl-we");
     if (we && this._wallEdit) this._wallMount(we);
