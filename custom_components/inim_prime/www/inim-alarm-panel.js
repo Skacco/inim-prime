@@ -2532,7 +2532,7 @@ class InimAlarmPanel extends HTMLElement {
                 <span class="l">${esc([e.location, e.agent].filter(Boolean).join(" · "))}</span></div>`;
             }).join("") || `<div class="muted">${t("Nessun allarme, sabotaggio o guasto nel registro")}</div>`}
             </div>`}
-          </div></div>${weekSide ? `<div class="wkside">${this._weekView(p, panelId)}</div>` : ""}</div>` : ""}
+          </div></div>${weekSide ? `<div class="wkside">${this._weekView(p, panelId, true)}</div>` : ""}</div>` : ""}
        </div>
       </div>${this._overlay(p)}${this._saver(p)}`;
     const evs = root.querySelector(".side .events");
@@ -2862,10 +2862,12 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   // one bar per day, coloured by the alarm mode; tap a piece to see when and who
-  _weekView(p, id) {
+  // open: always shown, no fold (beside the log on a wide screen)
+  _weekView(p, id, open = false) {
     this._loadWeek(id);
-    const head = `<h2 class="fold" data-fold="week"><span>${t("Ultimi 7 giorni")}</span><ha-icon icon="${this._weekHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
-    if (this._weekHidden) return head;
+    const head = open ? `<h2><span>${t("Ultimi 7 giorni")}</span></h2>`
+      : `<h2 class="fold" data-fold="week"><span>${t("Ultimi 7 giorni")}</span><ha-icon icon="${this._weekHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
+    if (this._weekHidden && !open) return head;
     const rows = this._week || [];
     if (!rows.length) return `${head}<div class="muted">${t("Caricamento…")}</div>`;
     // merge transient states into the stable ones around them
@@ -5504,7 +5506,7 @@ const STYLE = `
     .sidecol.dash .sidebox > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .sidecol.dash .sidebox.short { height: auto; } .sidecol.dash .sidebox.short > .side { position: static; }
     .okmain { display: none !important; }
-    .wkside { margin: 0; } .wkside > h2.fold { margin-top: 0; }
+    .wkside { margin: 0; } .wkside > h2 { margin-top: 0; }
     .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
