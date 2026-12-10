@@ -339,7 +339,8 @@ const EN = {
   "Piano": "Floor", "Va su": "It goes to", "quando salvi": "when you save",
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
   "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
-  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door",
+  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence",
+  "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Tocca un tratto per toglierlo. Il colore si sceglie in Aspetto.": "Drag from one end of the fence (posts and mesh) to the other, one stretch at a time: the ends catch the walls and the other stretches. Tap a stretch to remove it. The colour is chosen in Look.",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
@@ -881,9 +882,9 @@ function afWorld(model, fit, w, h) {
   const stairs = (model.stairs || []).map(([x1, y1, x2, y2, down]) => ({ a: P(x1, y1), b: P(x2, y2), down: Boolean(down), horiz: Math.abs(x2 - x1) >= Math.abs(y2 - y1),
     n: Math.max(3, Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 280)) }));
   const rect = (v) => ({ a: P(v[0], v[1]), b: P(v[2], v[3]), mm: v });
-  const terraces = (model.terraces || []).map(rect), pergolas = (model.pergolas || []).map(rect);
+  const terraces = (model.terraces || []).map(rect), pergolas = (model.pergolas || []).map(rect), fences = (model.fences || []).map(rect);
   // walls at half their height (a doll's house): the rooms stay visible from above
-  return { walls, rooms, columns, stairs, terraces, pergolas, k, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
+  return { walls, rooms, columns, stairs, terraces, pergolas, fences, k, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
 }
 
 // a project made from the walls found in the picture (one cell = 10 cm), so that a plan with no
@@ -1026,6 +1027,10 @@ function w3dSvg(pl, base) {
     if (kind === 2001 || kind === 2002 || kind === 2003 || kind === 3001) o.push(ln("#5aa9d6", t * 1.15), ln("#bfe3f5", t * 0.8));
     else o.push(ln("#ffffff", t * 1.1));
   });
+  (model.fences || []).forEach(([x1, y1, x2, y2]) => {
+    const [a, b] = [P(x1, y1), P(x2, y2)], lw = n(Math.max(w, h) * 0.003);
+    o.push(`<line x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="#7cb342" stroke-width="${lw}" stroke-dasharray="${lw * 3} ${lw * 1.5}"/>`);
+  });
   for (const [key, fill, line] of [["terraces", "#e3d3c0", "#8d6e63"], ["pergolas", "none", "#607d8b"]]) {
     (model[key] || []).forEach(([x1, y1, x2, y2, wall]) => {
       const [a, b] = [P(x1, y1), P(x2, y2)], lw = n(Math.max(w, h) * (wall ? 0.008 : 0.003));
@@ -1100,6 +1105,7 @@ const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "
 const W3D_COLORS = {
   shutter: [["Marrone", [92, 56, 36]], ["Verde", [62, 96, 64]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]], ["Legno chiaro", [176, 128, 82]]],
   door: [["Legno", [140, 94, 56]], ["Noce", [104, 66, 40]], ["Bianco", [240, 238, 232]], ["Grigio", [150, 150, 150]]],
+  fence: [["Verde", [56, 110, 60]], ["Antracite", [60, 62, 66]], ["Grigio", [150, 150, 150]], ["Legno", [150, 104, 64]]],
   pergola: [["Legno", [150, 104, 64]], ["Noce", [104, 66, 40]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]]],
   stairs: [["Pietra chiara", [222, 216, 205]], ["Marmo bianco", [242, 240, 236]], ["Legno", [176, 128, 82]], ["Grigio", [150, 150, 150]], ["Antracite", [70, 72, 76]]],
   garage: [["Verde", [46, 94, 62]], ["Grigio", [150, 150, 150]], ["Bianco", [236, 236, 230]], ["Marrone", [104, 66, 40]], ["Antracite", [60, 62, 66]]],
@@ -1187,7 +1193,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${JSON.stringify(plan.walls?.model?.stairs || "")}|${JSON.stringify(plan.walls?.model?.terraces || "")}|${JSON.stringify(plan.walls?.model?.pergolas || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}|${JSON.stringify(plan.walls?.colors || "")}|${this.tall ? 1 : 0}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${JSON.stringify(plan.walls?.model?.stairs || "")}|${JSON.stringify(plan.walls?.model?.terraces || "")}|${JSON.stringify(plan.walls?.model?.pergolas || "")}|${JSON.stringify(plan.walls?.model?.fences || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}|${JSON.stringify(plan.walls?.colors || "")}|${this.tall ? 1 : 0}`;
     // the look: the colour outside (the facade) and the floor of each room
     this.style = { facade: plan.walls?.facade, floors: plan.walls?.floors || {}, colors: plan.walls?.colors || {} };
     if (this.src !== src) {
@@ -1560,6 +1566,15 @@ class Walls3D {
           const L = Math.hypot(q[0] - p[0], q[1] - p[1]), np = Math.max(1, Math.round(L / (world.k * 1000)));
           for (let j = 0; j <= np; j++) post(p[0] + (q[0] - p[0]) * j / np, p[1] + (q[1] - p[1]) * j / np, tr, hr, metal);
         }
+      }
+      // a fence: a post about every two metres, wires across, a rail on top
+      const fcol = (this.style?.colors?.fence || W3D_COLORS.fence[0][1]).map((c) => c / 255);
+      for (const fn of world.fences || []) {
+        const { a, b } = fn, hf = world.k * 1300 * (this.tall ? 1 : 0.5), L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const np = Math.max(1, Math.round(L / (world.k * 2000))), pw = world.k * 60, wr = world.k * 18;
+        for (let j = 0; j <= np; j++) post(a[0] + (b[0] - a[0]) * j / np, a[1] + (b[1] - a[1]) * j / np, pw, hf, fcol);
+        piece(a, b, 0, 1, pw * 0.7, hf - pw * 0.6, hf, fcol, fcol);
+        for (let r = 1; r <= 5; r++) { const y = hf * r / 6; piece(a, b, 0, 1, wr, y - wr / 2, y + wr / 2, fcol, fcol); }
       }
       // a pergola: a post in each corner, beams around the top, slats across
       for (const pg of world.pergolas || []) {
@@ -2903,7 +2918,7 @@ class InimAlarmPanel extends HTMLElement {
     const cols = { ...(we.plan.walls?.colors || {}), ...(we.colors || {}) };
     const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
     return `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
-      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("garage", "Basculante")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}
+      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("garage", "Basculante")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}${row("fence", "Recinzione")}
       ${model.terraces?.length ? `<div class="wlook"><span>${t("Terrazze")}</span><select data-wfloor="__terrace">${Object.entries(W3D_FLOORS).filter(([k]) => k !== "piantina").map(([k, l]) =>
         `<option value="${k}" ${(floors.__terrace || "parquet_noce") === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>` : ""}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
@@ -3015,11 +3030,11 @@ class InimAlarmPanel extends HTMLElement {
       const lg = (c, l, st = "") => `<span class="wlg"><i style="background:${c};${st}"></i>${t(l)}</span>`;
       const legend = we.model ? `<div class="wlegend">${lg("rgb(46,160,67)", "Muro")}${lg("rgb(178,235,242)", "Vetrata")}${lg("transparent", "Muro tolto", "border:2px dashed #888")}
         ${Object.values(W3D_HOLE).map(([l, c]) => lg(c, l)).join("")}${lg("rgba(255,152,0,.35)", "Scala", "border:2px solid #ff9800")}${lg("rgba(60,60,60,.6)", "Scala a scendere", "border:2px solid #ff9800")}
-        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}</div>` : "";
+        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}${lg("transparent", "Recinzione", "border:2px dashed #7cb342")}</div>` : "";
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
-          ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["terrace", "mdi:balcony", "Terrazza"], ["pergola", "mdi:home-roof", "Pompeiana"], ["wall", "mdi:vector-line", "Nuovo muro"],
+          ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["terrace", "mdi:balcony", "Terrazza"], ["pergola", "mdi:home-roof", "Pompeiana"], ["fence", "mdi:fence", "Recinzione"], ["wall", "mdi:vector-line", "Nuovo muro"],
             ["room", "mdi:home-plus-outline", "Nuova stanza"], ["rooms", "mdi:form-textbox", "Stanze"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
@@ -3031,6 +3046,7 @@ class InimAlarmPanel extends HTMLElement {
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
+          fence: "Trascina col dito da un capo all'altro della recinzione (pali e rete), un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Tocca un tratto per toglierlo. Il colore si sceglie in Aspetto.",
           pergola: "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.",
           rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
@@ -3178,7 +3194,7 @@ class InimAlarmPanel extends HTMLElement {
           this._wallDraw();
           return;
         }
-        if (w.model && ["open", "wall", "room", "stairs", "terrace", "pergola", "rooms"].includes(w.mtool)) {
+        if (w.model && ["open", "wall", "room", "stairs", "terrace", "pergola", "fence", "rooms"].includes(w.mtool)) {
           const r = c.getBoundingClientRect(), f = c._fit, fit = w.fit;
           let mx = ((e.clientX - r.left - f.ox) / f.k - fit.x0) / fit.kx, my = ((e.clientY - r.top - f.oy) / f.k - fit.y0) / fit.ky;
           const near = 14 / f.k / fit.kx;   // about 14 px, in mm
@@ -3255,15 +3271,23 @@ class InimAlarmPanel extends HTMLElement {
               w.dragStart = null; this._wallDraw(); return;
             }
           }
+          // a fence: a tap on a stretch takes it away
+          if (w.mtool === "fence" && e.type === "pointerdown") {
+            const all = w.model.fences || [], hit = all.findIndex(([x1, y1, x2, y2]) => {
+              const dx = x2 - x1, dy = y2 - y1, L2 = dx * dx + dy * dy || 1, u = Math.max(0, Math.min(1, ((mx - x1) * dx + (my - y1) * dy) / L2));
+              return Math.hypot(mx - x1 - dx * u, my - y1 - dy * u) < near * 0.8;
+            });
+            if (hit >= 0) { w.model = { ...w.model, fences: all.filter((_, i) => i !== hit) }; w.dragStart = null; this._wallDraw(); return; }
+          }
           // a new wall, room or stairs: dragged; the ends catch the corners nearby and lie straight
-          const ends = w.model.walls.flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
+          const ends = [...w.model.walls, ...(w.model.fences || [])].flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
           const snap = ([x, y]) => { const p = ends.map((q) => [q, Math.hypot(q[0] - x, q[1] - y)]).sort((a, b) => a[1] - b[1])[0]; return p && p[1] < near ? p[0].slice() : [Math.round(x), Math.round(y)]; };
           // stairs go exactly where they are drawn; walls and rooms catch the corners nearby
           const sn = rk ? (p) => p.map(Math.round) : snap;
           if (e.type === "pointerdown") w.dragStart = sn([mx, my]);
           if (!w.dragStart) return;
           let end = sn([mx, my]);
-          if (w.mtool === "wall") {
+          if (w.mtool === "wall" || w.mtool === "fence") {
             const [sx, sy] = w.dragStart;
             if (Math.abs(end[1] - sy) < Math.abs(end[0] - sx) * 0.2) end[1] = sy; else if (Math.abs(end[0] - sx) < Math.abs(end[1] - sy) * 0.2) end[0] = sx;
           }
@@ -3365,6 +3389,7 @@ class InimAlarmPanel extends HTMLElement {
           w.draft = null;
           const walls = w.model.walls.slice(), rooms = w.model.rooms.slice();
           if (kind === "wall" && Math.hypot(x2 - x1, y2 - y1) > 300) walls.push([x1, y1, x2, y2, 150]);
+          if (kind === "fence" && Math.hypot(x2 - x1, y2 - y1) > 300) w.model = { ...w.model, fences: [...(w.model.fences || []), [x1, y1, x2, y2]] };
           const rk2 = { stairs: "stairs", terrace: "terraces", pergola: "pergolas" }[kind];
           if (rk2 && Math.abs(x2 - x1) > 400 && Math.abs(y2 - y1) > 400) w.model = { ...w.model, [rk2]: [...(w.model[rk2] || []), [x1, y1, x2, y2]] };
           if (kind === "room" && Math.abs(x2 - x1) > 500 && Math.abs(y2 - y1) > 500) {
@@ -3453,11 +3478,16 @@ class InimAlarmPanel extends HTMLElement {
         if (we.mtool === tool) { g.fillStyle = "#fff"; for (const [px, py] of [a, [b[0], a[1]], b, [a[0], b[1]]]) { g.fillRect(px - 5, py - 5, 10, 10); g.strokeRect(px - 5, py - 5, 10, 10); } }
       });
     }
+    (we.model?.fences || []).forEach(([x1, y1, x2, y2]) => {   // a fence: a green dashed line, a dot for each post
+      const [a, b] = [P(x1, y1), P(x2, y2)];
+      g.strokeStyle = "#7cb342"; g.lineWidth = 3; g.setLineDash([10, 5]); g.beginPath(); g.moveTo(...a); g.lineTo(...b); g.stroke(); g.setLineDash([]);
+      g.fillStyle = "#33691e"; for (const [px, py] of [a, b]) { g.beginPath(); g.arc(px, py, 4, 0, Math.PI * 2); g.fill(); }
+    });
     if (we.draft) {
       const [x1, y1] = we.draft.a, [x2, y2] = we.draft.b;
       g.strokeStyle = "#ff9800"; g.lineWidth = Math.max(3, 150 * f.kx * k); g.setLineDash([8, 6]);
       g.beginPath();
-      if (we.draft.kind === "wall") { g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); }
+      if (we.draft.kind === "wall" || we.draft.kind === "fence") { g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); }
       else { const [a, b] = [P(x1, y1), P(x2, y2)]; g.rect(a[0], a[1], b[0] - a[0], b[1] - a[1]); }
       g.stroke(); g.setLineDash([]);
     }
