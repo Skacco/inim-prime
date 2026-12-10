@@ -213,7 +213,7 @@ const EN = {
   "Nessuna telecamera abilitata: sceglile dall'elenco.": "No camera enabled: pick them from the list.",
   "Scelta non salvata": "Choice not saved",
   "Le telecamere con la stella compaiono anche nella <b>Dashboard</b> e nella schermata d'allarme.": "Starred cameras are also shown on the <b>Dashboard</b> and on the alarm screen.",
-  "Ultimi 7 giorni": "Last 7 days",
+  "Ultimi 7 giorni": "Last 7 days", "Casa": "House",
   "Tocca una barra per vedere orari e chi.": "Tap a bar to see times and who.",
   "Inserimento non riuscito: zone aperte": "Arming failed: open zones",
   "Escludi e riprova": "Exclude and retry",
@@ -2502,6 +2502,7 @@ class InimAlarmPanel extends HTMLElement {
 
         ${okline}
         ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
+        ${this._houseBox(p)}
         ${outputs}
         ${this._weekView(p, panelId)}
         </div>
@@ -3001,6 +3002,22 @@ class InimAlarmPanel extends HTMLElement {
   _camDot(id, x, y, edit) {
     return `<span class="pdot pcam" style="left:${x}%;top:${y}%" ${edit ? `data-pdrag="${esc(id)}"` : `data-more="${esc(id)}"`}>
       <ha-icon icon="mdi:cctv"></ha-icon><span class="plab">${esc(this._name(id))}</span></span>`;
+  }
+
+  // the Casa 3D on the dashboard: one floor (the one picked here or in Piantina), the floors as
+  // buttons on it; the heading folds it away (remembered on this device)
+  _houseBox(p) {
+    this._loadPlans(p);
+    const plans = this._plans || [];
+    if (!plans.some((pl) => pl.walls?.model?.walls?.length)) return "";   // only once the house is drawn in 3D
+    try { this._houseHidden ??= localStorage.getItem("inim-panel-house-hidden") === "1"; } catch (e) { this._houseHidden ??= false; }
+    this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
+    const byId = Object.fromEntries((p.zones || []).map((z) => [z.state, z])), pl = plans[this._planIdx];
+    const dots = Object.entries(pl.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("");
+    const head = `<h2 class="fold" data-fold="house"><span>${t("Casa")}</span><ha-icon icon="${this._houseHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
+    if (this._houseHidden) return head;
+    return `${head}<div class="dhouse"><div class="planwrap pl-w3">${dots}</div>
+      ${plans.length > 1 ? `<div class="dfloors">${plans.map((q, i) => `<button class="${i === this._planIdx ? "sel" : ""}" data-dfloor="${i}">${esc(q.name || "")}</button>`).join("")}</div>` : ""}</div>`;
   }
 
   _planTab(p) {
@@ -4668,6 +4685,15 @@ class InimAlarmPanel extends HTMLElement {
       this._weekTip = el.dataset.tip;
       const tip = root.querySelector(".wtip"); if (tip) tip.textContent = this._weekTip;
     }));
+    root.querySelector("[data-fold=house]")?.addEventListener("click", () => {
+      this._houseHidden = !this._houseHidden;
+      try { localStorage.setItem("inim-panel-house-hidden", this._houseHidden ? "1" : "0"); } catch (e) { /* no storage */ }
+      this._sig = ""; this._maybeRender();
+    });
+    root.querySelectorAll("[data-dfloor]").forEach((el) => el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      this._planIdx = Number(el.dataset.dfloor); this._savePlanView(); this._sig = ""; this._maybeRender();
+    }));
     // "Aree" heading: tap to hide/show the areas (remembered on this device)
     root.querySelector("[data-fold=areas]")?.addEventListener("click", () => {
       this._areasHidden = !this._areasHidden;
@@ -5209,6 +5235,12 @@ const STYLE = `
   .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
   .wsw2.sel { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color); }
   .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
+  .dhouse { position: relative; margin-bottom: 8px; }
+  .dhouse .pl-w3 { height: 340px; min-height: 0; }
+  .dfloors { position: absolute; top: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 2; max-width: calc(100% - 16px); }
+  .dfloors button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 12px; font-size: 12px; color: #1c2533;
+    background: rgba(255, 255, 255, .7); }
+  .dfloors button.sel { background: var(--primary-color); color: #fff; }
   .housecard { display: block; padding: 0; overflow: hidden; }
   .housecard .pl-w3 { min-height: 0; border-radius: var(--ha-card-border-radius, 12px); }
   .housecard .pl-casa { padding: 8px; box-sizing: border-box; }
