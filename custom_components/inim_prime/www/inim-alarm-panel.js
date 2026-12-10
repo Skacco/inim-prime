@@ -1746,6 +1746,11 @@ class InimAlarmPanel extends HTMLElement {
   }
 
   connectedCallback() {
+    // set by Home Assistant before this element was defined (the script is loaded through a
+    // loader, a moment later): plain values sitting over our setters, handed to them now
+    for (const k of ["hass", "narrow", "panel", "route"]) {
+      if (Object.prototype.hasOwnProperty.call(this, k)) { const v = this[k]; delete this[k]; this[k] = v; }
+    }
     if (!this._popup) FULL_VIEWS.add(this);
     if (!this._card && !this._popup) this._tab = this._startTab();
     this._tabFromUrl();

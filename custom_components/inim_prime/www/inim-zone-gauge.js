@@ -823,4 +823,5 @@ for (const [tag, cls] of [
 }
 
 // the alarm card (custom:inim-alarm-card) lives with the sidebar panel's code
-import("/inim_prime/inim-alarm-panel.js").catch(() => { /* panel script not served */ });
+// (through its loader: the same, current version as the panel, never a second older copy)
+import("/inim_prime/inim-alarm-loader.js").catch(() => { /* panel script not served */ });
