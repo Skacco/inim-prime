@@ -1699,6 +1699,8 @@ class Walls3D {
       this.view.tz = Math.max(-lim, Math.min(lim, (from.tz || 0) + Math.sin(yaw) * dx * k - Math.cos(yaw) * dy * f));
     };
     c.addEventListener("contextmenu", (e) => e.preventDefault());
+    c.addEventListener("pointerenter", () => { W3D_KEYS.over = c; });
+    c.addEventListener("pointerleave", () => { if (W3D_KEYS.over === c) { W3D_KEYS.over = null; c.style.cursor = ""; } });
     // a double tap brings the house back to the middle
     c.addEventListener("dblclick", () => { this.view.tx = 0; this.view.tz = 0; this.view.zoom = 1; this.draw(); this.onView?.(this.view); });
     const frame = () => { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(); }); };
@@ -1709,7 +1711,8 @@ class Walls3D {
       try { c.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       x0 = e.clientX; y0 = e.clientY; v0 = { ...this.view };
-      panMouse = e.pointerType === "mouse" && (e.button === 2 || e.shiftKey);   // the mouse: right button (or shift) moves
+      panMouse = e.pointerType === "mouse" && (e.button === 2 || e.shiftKey);   // the mouse: right button, shift (or space, below) moves
+      this._panning = panMouse || (e.pointerType === "mouse" && W3D_KEYS.space);
       if (pts.size === 2) { d0 = dist(); m0 = mid(); }
     });
     c.addEventListener("pointermove", (e) => {
@@ -1718,7 +1721,13 @@ class Walls3D {
       if (pts.size >= 2) {   // two fingers: pinch to zoom, move together to move the view
         if (d0) this.view.zoom = Math.max(0.6, Math.min(6, v0.zoom * dist() / d0));
         if (m0) { const p = mid(); pan(p.x - m0.x, p.y - m0.y, v0); }
-      } else if (panMouse) pan(e.clientX - x0, e.clientY - y0, v0);
+      } else {
+        // the space bar pressed or let go in the middle of a drag: carry on from here in the new way
+        const panNow = panMouse || (e.pointerType === "mouse" && W3D_KEYS.space);
+        if (panNow !== (this._panning || false)) { this._panning = panNow; x0 = e.clientX; y0 = e.clientY; v0 = { ...this.view }; }
+      }
+      if (pts.size >= 2) { /* done above */ }
+      else if (this._panning) pan(e.clientX - x0, e.clientY - y0, v0);
       else {
         this.view.yaw = v0.yaw - (e.clientX - x0) / 180;
         this.view.pitch = Math.max(0.25, Math.min(1.53, v0.pitch + (e.clientY - y0) / 220));
@@ -1735,6 +1744,21 @@ class Walls3D {
     window.addEventListener("resize", frame);
   }
 }
+
+// the space bar held down with the mouse over a 3D view: dragging moves the view (as in drawing programs)
+const W3D_KEYS = { space: false, over: null };
+window.addEventListener("keydown", (e) => {
+  if (e.code !== "Space" || !W3D_KEYS.over) return;
+  const t = e.composedPath?.()[0] || e.target;
+  if (t && /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName || "") || t?.isContentEditable) return;
+  e.preventDefault();   // no page scroll
+  if (!W3D_KEYS.space) { W3D_KEYS.space = true; W3D_KEYS.over.style.cursor = "grab"; }
+});
+window.addEventListener("keyup", (e) => {
+  if (e.code !== "Space") return;
+  W3D_KEYS.space = false; if (W3D_KEYS.over) W3D_KEYS.over.style.cursor = "";
+});
+window.addEventListener("blur", () => { W3D_KEYS.space = false; });
 
 class InimAlarmPanel extends HTMLElement {
   constructor() {
