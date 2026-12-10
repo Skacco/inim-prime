@@ -1,4 +1,37 @@
-## Novità 1.5.3
+## Novità 1.5.10
+
+- **SmartLiving**: se la centrale non si collega, il motivo viene scritto nel log; il debug ora mostra anche il dialogo con la scheda.
+- **Debug**: un solo interruttore ("Abilita registrazione di debug") per l'integrazione e tutte le librerie, Native, PrimeLAN e SmartLiving.
+- **Alimentatore**: i sensori non spariscono più se la prima lettura dopo un riavvio fallisce.
+
+### Novità della 1.5.9
+
+- **PrimeLAN**: corretta la connessione Native con alcune schede PrimeLAN (es. firmware 4.00), che davano *"Inner frame length mismatch"*.
+
+### Novità della 1.5.8
+
+- **PrimeLAN 4.00**: connessione Native anche con le schede che dichiarano una lunghezza sbagliata nelle risposte.
+- Il debug dell'integrazione mostra anche il log della libreria Native.
+
+### Novità della 1.5.7
+
+- **Zone doppie**: la memoria allarme ora si aggiorna correttamente.
+- Stato inserimento delle aree: **Disinserito** al posto di *Disinserita*.
+
+### Novità della 1.5.6
+
+- **Alimentatore**: temperature, tensioni e correnti della pagina Power di Prime/STUDIO (uscite, AUX, bus, carica e scarica della batteria), lette ogni 5 minuti.
+
+### Novità della 1.5.5
+
+- **Centrale**: nuovi sensori per sabotaggi, ponticello di servizio, programmazione e batteria (tensione, temperatura, resistenza).
+- Azione di debug **Leggi stato**.
+
+### Novità della 1.5.4
+
+- **Radio**: batteria e segnale dei dispositivi BS200 anche quando il ricevitore non è il primo. Riconosciuti MC100 e UT100S.
+
+### Novità della 1.5.3
 
 - **Termostati e radio**: niente più errori se la centrale chiude la connessione per pochi secondi.
 
