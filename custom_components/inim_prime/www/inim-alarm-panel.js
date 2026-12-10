@@ -1604,6 +1604,11 @@ class Walls3D {
           const gc = ty === 2 ? iron : ty === 3 ? woodF.map((c) => c * 0.8) : postC.map((c) => c * 0.8), gh = hf * 0.95;
           post(...at(g0), pw * 2, hf * 1.08, gc); post(...at(g1), pw * 2, hf * 1.08, gc);
           piece(a, b, g0, g1, pw * 0.6, gh - pw * 0.6, gh, gc, gc); piece(a, b, g0, g1, pw * 0.6, hf * 0.08, hf * 0.08 + pw * 0.6, gc, gc);
+          if (ty === 2) {   // iron gates (the small one and the one for the car): a closed panel, in a frame
+            piece(a, b, g0, g1, pw * 0.35, hf * 0.08, gh, gc.map((c) => c * 1.25), gc.map((c) => c * 1.25));
+            if (k) { const m = (g0 + g1) / 2; post(...at(m), pw * 0.9, gh, gc); }   // where the two leaves meet
+            continue;
+          }
           if (k) { const m = (g0 + g1) / 2; post(...at(m), pw * 0.9, gh, gc); }   // where the two leaves meet
           const nb = Math.max(4, Math.round((g1 - g0) * Lmm / 120));
           for (let j = 1; j < nb; j++) post(...at(g0 + (g1 - g0) * j / nb), wr * 1.4, gh, gc);
@@ -3070,8 +3075,8 @@ class InimAlarmPanel extends HTMLElement {
           ${[["walls", "mdi:wall", "Muri"], ["open", "mdi:window-closed-variant", "Finestre e porte"], ["stairs", "mdi:stairs", "Scale"], ["terrace", "mdi:balcony", "Terrazza"], ["pergola", "mdi:home-roof", "Pompeiana"], ["fence", "mdi:fence", "Recinzione"], ["wall", "mdi:vector-line", "Nuovo muro"],
             ["room", "mdi:home-plus-outline", "Nuova stanza"], ["rooms", "mdi:form-textbox", "Stanze"], ...(brushes ? [["clean", "mdi:broom", "Pulisci pavimento"], ["unclean", "mdi:backup-restore", "Rimetti immagine"]] : [])].map(([id, icon, label]) =>
             `<button class="small ${we.mtool === id ? "primary" : ""}" data-wmtool="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}
-          ${we.mtool === "fence" ? `<span class="wsize"><span class="muted">${t("Tocca un tratto per")}</span>${[["type", "Cambiare tipo"], ["gate", "Cancelletto"], ["car", "Cancello carraio"], ["del", "Toglierlo"]].map(([m, l]) =>
-            `<button class="small ${(we.fmode || "type") === m ? "primary" : ""}" data-wfmode="${m}">${t(l)}</button>`).join("")}</span>` : ""}
+          ${we.mtool === "fence" ? `<div class="wfmodes"><span class="muted">${t("Tocca un tratto per")}</span>${[["type", "Cambiare tipo"], ["gate", "Cancelletto"], ["car", "Cancello carraio"], ["del", "Toglierlo"]].map(([m, l]) =>
+            `<button class="small ${(we.fmode || "type") === m ? "primary" : ""}" data-wfmode="${m}">${t(l)}</button>`).join("")}</div>` : ""}
           ${["clean", "unclean"].includes(we.mtool) ? `<span class="wsize"><span class="muted">${t("Pennello")}</span>${[[1, "Piccolo"], [2, "Medio"], [4, "Grande"]].map(([n, l]) => `<button class="small ${we.size === n ? "primary" : ""}" data-wsize="${n}">${t(l)}</button>`).join("")}</span>` : ""}
           
         </div>
@@ -5144,6 +5149,8 @@ const STYLE = `
      narrow: the 3D floats in the top right corner of the 2D */
   .wsplit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) min(40%, 460px); gap: 12px; align-items: start; }
   .wsplit > .pl-we { min-width: 0; }
+  .wfmodes { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; }
+  .wfmodes .muted { margin-right: 4px; }
   .wpane { margin: 0; padding: 12px 16px; }
   .wside { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 10px; }
   .wlegend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; padding: 10px 12px; font-size: 13px;
