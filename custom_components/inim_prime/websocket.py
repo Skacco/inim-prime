@@ -336,6 +336,8 @@ _PLAN_SCHEMA = vol.Schema({
         # and how far it sees (metres)
         vol.Optional("ranges"): {str: vol.Coerce(float)},
         vol.Optional("kinds"): {str: vol.In(["none", "vol", "tenda", "est"])},
+        vol.Optional("facade"): [vol.Coerce(int)],
+        vol.Optional("floors"): {str: vol.In(["parquet", "piastrelle", "cemento", "piantina"])},
         vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
     }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)

@@ -335,6 +335,7 @@ const EN = {
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
+  "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet": "Parquet", "Piastrelle": "Tiles", "Cemento": "Concrete",
   "Tipo di sensore": "Sensor type", "con fascio": "with a beam", "Nessun fascio": "No beam",
   "Volumetrico": "Motion detector", "A tenda": "Curtain", "Esterno": "Outdoor",
   "Progetto": "Project",
@@ -885,6 +886,72 @@ function imgModel(base, edits) {
   return { model: { walls, holes, rooms: [] }, fit: { kx: 1 / C, ky: 1 / C, x0: 0, y0: 0 } };
 }
 
+// the facade's colour, by default (a warm plaster); the choices offered
+const W3D_FACADE = [222, 205, 178];
+const W3D_FACADES = [[222, 205, 178], [245, 243, 236], [236, 214, 140], [178, 74, 52], [160, 160, 158]];
+
+// which points are outside the house: the walls drawn on a grid (doors and windows ignored,
+// so the outline is closed), then everything reachable from the edge without crossing one
+function w3dOutside(world) {
+  const pts = world.walls.flatMap((wl) => [wl.a, wl.b]);
+  if (!pts.length) return Object.assign(() => false, { cell: 0 });
+  const x0 = Math.min(...pts.map((p) => p[0])), x1 = Math.max(...pts.map((p) => p[0]));
+  const z0 = Math.min(...pts.map((p) => p[1])), z1 = Math.max(...pts.map((p) => p[1]));
+  const N = 240, cell = Math.max(x1 - x0, z1 - z0) / (N - 20) || 1;
+  const ox = x0 - cell * 10, oz = z0 - cell * 10, W = Math.ceil((x1 - x0) / cell) + 21, H = Math.ceil((z1 - z0) / cell) + 21;
+  const wall = new Uint8Array(W * H);
+  for (const wl of world.walls) {
+    if (wl.hidden) continue;
+    const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]), n = Math.ceil(L / cell * 2) + 1, r = Math.max(1, Math.ceil(wl.t / 2 / cell));
+    for (let i = 0; i <= n; i++) {
+      const cx = Math.round((wl.a[0] + (wl.b[0] - wl.a[0]) * i / n - ox) / cell), cz = Math.round((wl.a[1] + (wl.b[1] - wl.a[1]) * i / n - oz) / cell);
+      for (let dz = -r; dz <= r; dz++) for (let dx = -r; dx <= r; dx++) { const x = cx + dx, z = cz + dz; if (x >= 0 && z >= 0 && x < W && z < H) wall[z * W + x] = 1; }
+    }
+  }
+  const out = new Uint8Array(W * H), st = [0];
+  out[0] = 1;
+  while (st.length) {
+    const i = st.pop(), x = i % W;
+    for (const j of [x > 0 ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < W * H && !out[j] && !wall[j]) { out[j] = 1; st.push(j); }
+  }
+  const f = ([x, z]) => { const gx = Math.round((x - ox) / cell), gz = Math.round((z - oz) / cell); return gx < 0 || gz < 0 || gx >= W || gz >= H || out[gz * W + gx] === 1; };
+  return Object.assign(f, { cell });
+}
+
+// floors: parquet, tiles or concrete, drawn at their real size (mm, through the world's scale)
+const W3D_FLOORS = ["parquet", "piastrelle", "cemento", "piantina"];
+function w3dFloorKind(name) {
+  const n = (name || "").toLowerCase();
+  return /bagno|cucin|lavand|wc|servizi|doccia|scale|ingress/.test(n) ? "piastrelle" : /garage|box|cantin|locale tecnico|centrale termica/.test(n) ? "cemento" : "parquet";
+}
+function w3dFloorPattern(g, kind, pxmm) {
+  const c = document.createElement("canvas");
+  if (kind === "parquet") {
+    const pw = Math.max(4, 140 * pxmm), pl = pw * 7;
+    c.width = Math.round(pw * 4); c.height = Math.round(pl);
+    const x = c.getContext("2d"), tones = ["#c8955c", "#bd8a52", "#d2a067", "#b98450"];
+    for (let i = 0; i < 4; i++) {
+      const o = (i % 2) * pl / 2;
+      for (const y of [o - pl, o]) { x.fillStyle = tones[(i + (y > 0 ? 1 : 0)) % 4]; x.fillRect(i * pw, y, pw, pl); }
+    }
+    x.strokeStyle = "rgba(90,55,25,.35)"; x.lineWidth = 1;
+    for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * pw, 0); x.lineTo(i * pw, c.height); x.stroke(); }
+    for (let i = 0; i < 4; i++) { const y = (i % 2) * pl / 2; x.beginPath(); x.moveTo(i * pw, y); x.lineTo((i + 1) * pw, y); x.stroke(); }
+  } else if (kind === "piastrelle") {
+    const t = Math.max(6, 400 * pxmm);
+    c.width = c.height = Math.round(t);
+    const x = c.getContext("2d");
+    x.fillStyle = "#e9e6e0"; x.fillRect(0, 0, c.width, c.height);
+    x.strokeStyle = "#c9c4bb"; x.lineWidth = Math.max(1, t / 60); x.strokeRect(0, 0, c.width, c.height);
+  } else {
+    c.width = c.height = 64;
+    const x = c.getContext("2d");
+    x.fillStyle = "#b9b7b2"; x.fillRect(0, 0, 64, 64);
+    for (let i = 0; i < 260; i++) { x.fillStyle = `rgba(${Math.random() < 0.5 ? "255,255,255" : "0,0,0"},0.06)`; x.fillRect(Math.random() * 64, Math.random() * 64, 2, 2); }
+  }
+  return g.createPattern(c, "repeat");
+}
+
 const M4 = {
   persp(fov, a, n, f) { const t = 1 / Math.tan(fov / 2); return [t / a, 0, 0, 0, 0, t, 0, 0, 0, 0, (f + n) / (n - f), -1, 0, 0, 2 * f * n / (n - f), 0]; },
   look(e, c, u) {
@@ -933,7 +1000,9 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}`;
+    // the look: the colour outside (the facade) and the floor of each room
+    this.style = { facade: plan.walls?.facade, floors: plan.walls?.floors || {} };
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -1008,6 +1077,15 @@ class Walls3D {
     const world = this.data.world;
     if (world) {   // the project's rooms: the one holding the zone
       const toPx = ([X, Z]) => [(X + 0.5) * c.width, (Z / this.data.aspect + 0.5) * c.height];
+      // each room's floor (parquet, tiles, concrete) over the picture, unless "piantina"
+      const pxmm = world.k * c.width, pats = {};
+      for (const rm of world.rooms) {
+        const kind = this.style?.floors?.[rm.name] || w3dFloorKind(rm.name);
+        if (kind === "piantina") continue;
+        g.fillStyle = pats[kind] ||= w3dFloorPattern(g, kind, pxmm);
+        g.beginPath(); rm.poly.map(toPx).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
+      }
+      g.fillStyle = "rgba(229, 57, 53, .5)";
       const inside = (pt, poly) => {
         let r = false;
         for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -1095,12 +1173,13 @@ class Walls3D {
     const gl = this.gl, { boxes, aspect, img, world } = this.data;
     const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
     const v = [], vg = [];   // solid; glass (drawn see-through, after)
-    const side0 = [0.93, 0.93, 0.91], top0 = [0.28, 0.30, 0.34], glass = [0.55, 0.78, 0.95];
+    const side0 = [0.95, 0.95, 0.93], top0 = [0.97, 0.97, 0.95], glass = [0.55, 0.78, 0.95];
+    const facade = (this.style?.facade || W3D_FACADE).map((c) => c / 255), shutter = [0.36, 0.22, 0.14];
     const frame = [0.97, 0.97, 0.95], stone = [0.83, 0.81, 0.77], wood = [0.55, 0.37, 0.22];
     let side = side0, top = top0, out = v;
     const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) out.push(...q, ...n, ...col); };
     // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
-    const piece = (a, b, s0, s1, t, y0, y1, col, colTop) => {
+    const piece = (a, b, s0, s1, t, y0, y1, col, colTop, col2 = col) => {
       const dx = b[0] - a[0], dz = b[1] - a[1], L = Math.hypot(dx, dz) || 1, ux = dx / L, uz = dz / L, nx = -uz * t / 2, nz = ux * t / 2;
       const p = (s) => [a[0] + dx * s, a[1] + dz * s];
       const [ax, az] = p(s0), [bx, bz] = p(s1);
@@ -1108,7 +1187,7 @@ class Walls3D {
       const V = (q, y) => [q[0], y, q[1]];
       quad(V(A1, y1), V(B1, y1), V(B2, y1), V(A2, y1), [0, 1, 0], colTop);
       quad(V(A1, y0), V(B1, y0), V(B1, y1), V(A1, y1), [-uz, 0, ux], col);
-      quad(V(B2, y0), V(A2, y0), V(A2, y1), V(B2, y1), [uz, 0, -ux], col);
+      quad(V(B2, y0), V(A2, y0), V(A2, y1), V(B2, y1), [uz, 0, -ux], col2);
       quad(V(A2, y0), V(A1, y0), V(A1, y1), V(A2, y1), [-ux, 0, -uz], col);
       quad(V(B1, y0), V(B2, y0), V(B2, y1), V(B1, y1), [ux, 0, uz], col);
     };
@@ -1126,10 +1205,24 @@ class Walls3D {
         if ((s1 - s0) * Lx > world.k * 800) piece(a, b, (s0 + s1) / 2 - d / 2, (s0 + s1) / 2 + d / 2, t * 0.4, y0 + fh, y1 - fh, frame, frame);
         out = vg; piece(a, b, s0 + d, s1 - d, t * 0.06, y0 + fh, y1 - fh, glass, glass); out = v;
       };
+      const outside = w3dOutside(world);
       for (const wl of world.walls) {
         if (wl.hidden) continue;
-        const side = wl.color || side0, top = wl.color ? wl.color.map((c) => c * 0.72) : top0;
-        const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) || 1, ext = wl.t / 2 / L;
+        // the side that looks outside takes the facade's colour, the inside stays white
+        const top = wl.color ? wl.color.map((c) => c * 0.72) : top0;
+        const ux = (wl.b[0] - wl.a[0]) / (wl.len ? Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) : 1), uz = (wl.b[1] - wl.a[1]) / (wl.len ? Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) : 1);
+        const mid = [(wl.a[0] + wl.b[0]) / 2, (wl.a[1] + wl.b[1]) / 2], off = wl.t / 2 + outside.cell * 2;
+        const outA = outside([mid[0] - uz * off, mid[1] + ux * off]), outB = outside([mid[0] + uz * off, mid[1] - ux * off]);
+        const side = wl.color || (outA ? facade : side0), sideB = wl.color || (outB ? facade : side0);
+        // shutters: two brown boards beside a window, on the outside
+        const shutters = (a, b, s0, s1, y0, y1) => {
+          if (wl.color || outA === outB) return;
+          const sg = outA ? 1 : -1, d = (wl.t / 2 + wl.t * 0.1) * sg, sh = [-uz * d, ux * d];
+          const a2 = [a[0] + sh[0], a[1] + sh[1]], b2 = [b[0] + sh[0], b[1] + sh[1]], half = (s1 - s0) / 2;
+          piece(a2, b2, Math.max(0, s0 - half), s0, wl.t * 0.12, y0, y1, shutter, shutter);
+          piece(a2, b2, s1, Math.min(1, s1 + half), wl.t * 0.12, y0, y1, shutter, shutter);
+        };
+        const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) || 1, ext = wl.t * 0.48 / L;   // a hair short of the face it meets: no flicker
         // the ends go on by half the thickness: the corners close
         const a = [wl.a[0] - (wl.b[0] - wl.a[0]) * ext, wl.a[1] - (wl.b[1] - wl.a[1]) * ext];
         const b = [wl.b[0] + (wl.b[0] - wl.a[0]) * ext, wl.b[1] + (wl.b[1] - wl.a[1]) * ext];
@@ -1144,10 +1237,10 @@ class Walls3D {
         let s = 0;
         for (const ho of holes) {
           const s0 = sc(ho.s0), s1 = sc(ho.s1);
-          if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top);
-          piece(a, b, s0, s1, wl.t, lintel, H, side, top);
-          if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); }
-          else if (ho.kind === 3001) windowAt(a, b, s0, s1, wl.t, fh * 0.7, lintel, Lx);   // a French window: glass down to the floor
+          if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top, sideB);
+          piece(a, b, s0, s1, wl.t, lintel, H, side, top, sideB);
+          if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top, sideB); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); shutters(a, b, s0, s1, sill, lintel); }
+          else if (ho.kind === 3001) { windowAt(a, b, s0, s1, wl.t, fh * 0.7, lintel, Lx); shutters(a, b, s0, s1, 0, lintel); }   // a French window: glass down to the floor
           else if (ho.kind === 1001) {   // a door: white frame, wooden leaf (closed)
             const d = fw / Lx;
             piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, frame, frame);
@@ -1157,7 +1250,7 @@ class Walls3D {
           }
           s = Math.max(s, s1);
         }
-        if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top);
+        if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top, sideB);
       }
     }
     for (const { c: [cx, cz], s: cs } of world?.columns || []) piece([cx - cs / 2, cz], [cx + cs / 2, cz], 0, 1, cs, 0, H, side, top);
@@ -2375,6 +2468,20 @@ class InimAlarmPanel extends HTMLElement {
     });
   }
 
+  // the look of the floor being edited: the facade's colour, each room's floor
+  _lookList(we) {
+    const model = we.model;
+    if (!model?.walls?.length) return "";
+    const fac = we.facade || we.plan.walls?.facade || W3D_FACADE, floors = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) };
+    const names = [...new Set((model.rooms || []).map((r) => r.name).filter(Boolean))];
+    const lab = { parquet: "Parquet", piastrelle: "Piastrelle", cemento: "Cemento", piantina: "Piantina" };
+    return `<details class="card wedit whot"><summary><ha-icon icon="mdi:palette-outline"></ha-icon>${t("Facciata e pavimenti")}</summary>
+      <div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
+      ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
+        <select data-wfloor="${esc(n)}">${W3D_FLOORS.map((k) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(lab[k])}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
+    </details>`;
+  }
+
   // the kind of each detector on the floor being edited
   _kindList(we) {
     const zs = (this._p?.zones || []).filter((z) => (we.plan.zones || {})[z.state]);
@@ -2484,7 +2591,7 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div><div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.")}</div></div>
-        ${this._kindList(this._wallEdit)}
+        ${this._kindList(this._wallEdit)}${this._lookList(this._wallEdit)}
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(this._wallDraft(), this._wallDraft().walls.dirs, this._wallDraft().walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
@@ -2591,7 +2698,9 @@ class InimAlarmPanel extends HTMLElement {
     const we = this._wallEdit, pl = (this._plans || [])[we.idx] || we.plan;
     return { ...pl, zones: we.zones || pl.zones, walls: { ...(we.dirs || pl.walls?.dirs ? { dirs: { ...(pl.walls?.dirs || {}), ...(we.dirs || {}) } } : {}),
       ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}),
-      ...(we.kinds || pl.walls?.kinds ? { kinds: { ...(pl.walls?.kinds || {}), ...(we.kinds || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
+      ...(we.kinds || pl.walls?.kinds ? { kinds: { ...(pl.walls?.kinds || {}), ...(we.kinds || {}) } } : {}),
+      ...(we.facade || pl.walls?.facade ? { facade: we.facade || pl.walls.facade } : {}),
+      ...(we.floors || pl.walls?.floors ? { floors: { ...(pl.walls?.floors || {}), ...(we.floors || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
       ...(we.model ? { model: we.model, ...(we.fit ? { fit: we.fit } : {}) } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
@@ -2902,6 +3011,14 @@ class InimAlarmPanel extends HTMLElement {
       Object.assign(w, u);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-wfacade]").forEach((el) => el.addEventListener("click", () => {
+      this._wallEdit.facade = el.dataset.wfacade.split(",").map(Number);
+      this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-wfloor]").forEach((el) => el.addEventListener("change", () => {
+      (this._wallEdit.floors ||= {})[el.dataset.wfloor] = el.value;
+      this._sig = ""; this._maybeRender();
+    }));
     root.querySelectorAll("[data-wkind]").forEach((el) => el.addEventListener("change", () => {
       const we2 = this._wallEdit;
       (we2.kinds ||= {})[el.dataset.wkind] = el.value;
@@ -4325,6 +4442,11 @@ const STYLE = `
   .whot summary .muted { font-weight: 400; margin-left: auto; }
   .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
   .whotl .nrow { padding: 4px 0; }
+  .wlook { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
+  .wlook span { margin-right: 6px; }
+  .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
+  .wsw2.sel { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color); }
+  .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
   .wkinds { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
   .wkinds .nrow { gap: 10px; }
   .wkinds .wkn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
