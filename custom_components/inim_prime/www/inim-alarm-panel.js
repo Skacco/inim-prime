@@ -2502,8 +2502,10 @@ class InimAlarmPanel extends HTMLElement {
         ${keypad}
 
         <div class="grid2 az">
-          ${areas ? `<div class="azcol"><h2 class="fold" data-fold="areas"><span>${t("Aree")}</span><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon>${this._areasHidden ? `<span class="foldn">${(p.partitions || []).length}</span>` : ""}</h2>
-          ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}</div>` : ""}
+          ${areas ? `<div class="card ${this._areasHidden ? "shut" : ""}">
+            <h3 class="bfold" data-fold="areas"><ha-icon icon="mdi:shield-home-outline"></ha-icon>${t("Aree")} <span class="n">${(p.partitions || []).length}</span>
+              <span class="evfold"><ha-icon icon="${this._areasHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></span></h3>
+            ${this._areasHidden ? "" : `<div class="areas">${areas}</div>`}</div>` : ""}
           ${boxes.join("")}
           ${okline ? `<div class="azcol azok">${okline}</div>` : ""}
         </div>
