@@ -331,6 +331,8 @@ _PLAN_SCHEMA = vol.Schema({
         vol.Optional("clean"): vol.All(str, vol.Length(max = 300_000)),
         # the zones that turn their room red when open
         vol.Optional("hot"): [str],
+        # where each movement detector looks (degrees)
+        vol.Optional("dirs"): {str: vol.Coerce(float)},
         vol.Optional("edits"): vol.All(str, vol.Length(max = 300_000)),
     }, extra = vol.REMOVE_EXTRA),
 }, extra = vol.REMOVE_EXTRA)
