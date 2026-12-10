@@ -1866,6 +1866,9 @@ class InimAlarmPanel extends HTMLElement {
     try { this._weekHidden = localStorage.getItem("inim-panel-week-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._eventsHidden = localStorage.getItem("inim-panel-events-hidden") === "1"; } catch (e) { /* no storage */ }
     try { this._openHidden = localStorage.getItem("inim-panel-open-hidden") === "1"; } catch (e) { /* no storage */ }
+    // the other Dashboard boxes closed by hand: memories, bypassed zones, faults
+    this._boxFolds = new Set();
+    try { this._boxFolds = new Set(JSON.parse(localStorage.getItem("inim-panel-box-folds") || "[]")); } catch (e) { /* no storage */ }
     try { this._planLayout = localStorage.getItem("inim-panel-plan-layout") || "main"; } catch (e) { this._planLayout = "main"; }
     try { this._setPlanView(JSON.parse(localStorage.getItem("inim-panel-plan-view") || "null")); } catch (e) { /* no storage */ }
   }
@@ -1895,6 +1898,7 @@ class InimAlarmPanel extends HTMLElement {
       if (typeof ui.weekHidden === "boolean") this._weekHidden = ui.weekHidden;
       if (typeof ui.eventsHidden === "boolean") this._eventsHidden = ui.eventsHidden;
       if (typeof ui.openHidden === "boolean") this._openHidden = ui.openHidden;
+      if (Array.isArray(ui.boxFolds)) this._boxFolds = new Set(ui.boxFolds);
       if (["single", "main", "grid", "3d", "casa"].includes(ui.planLayout)) this._planLayout = ui.planLayout;
       if (ui.planView) this._setPlanView(ui.planView);
       this._sig = ""; this._maybeRender();
@@ -2350,7 +2354,7 @@ class InimAlarmPanel extends HTMLElement {
     // only the lists with something in them get a card; the empty ones share one green line
     // fold: a key makes the card closable (title tap), remembered per user like the areas
     const box = (title, icon, n, body, extra = "", fold = "") => {
-      const shut = fold && this._openHidden;
+      const shut = fold === "open" ? this._openHidden : Boolean(fold) && this._boxFolds.has(fold);
       return `
           <div class="card ${shut ? "shut" : ""}">
             <h3 ${fold ? `class="bfold" data-fold="${fold}"` : ""}><ha-icon icon="${icon}"></ha-icon>${title} <span class="n">${n}</span>
@@ -2363,10 +2367,10 @@ class InimAlarmPanel extends HTMLElement {
     if (open.length) boxes.push(box(t("Zone aperte"), "mdi:door-open", open.length, chips(open, "red", null), "", "open"));
     else empty.push(t("nessuna zona aperta"));
     if (memories.length) boxes.push(box(t("Memorie di allarme"), "mdi:alarm-light-outline", memories.length, chips(memories, "orange", "mdi:history"),
-      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : ""));
+      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella tutte le memorie")}</button>` : "", "mem"));
     else empty.push(t("nessuna memoria"));
     if (bypassed.length) boxes.push(box(t("Zone escluse"), "mdi:shield-remove-outline", bypassed.length, chips(bypassed, "grey", "mdi:minus-circle"),
-      p.panel.reset_bypasses ? `<button class="small" data-icon="mdi:shield-plus-outline" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : ""));
+      p.panel.reset_bypasses ? `<button class="small" data-icon="mdi:shield-plus-outline" data-press="${esc(p.panel.reset_bypasses)}">${t("Includi tutte")}</button>` : "", "byp"));
     else empty.push(t("nessuna esclusione"));
     // the panel keeps a fault on until its memories are cleared (as on the keypad), even once it is over
     if (faults.length) boxes.push(box(t("Memorie guasti"), "mdi:alert-outline", faults.length,
@@ -2375,7 +2379,7 @@ class InimAlarmPanel extends HTMLElement {
         const now = this._s(f)?.attributes?.in_corso;
         return `<button class="chip ${now ? "red" : "orange"}" data-more="${esc(f)}"><ha-icon icon="${now ? "mdi:alert" : "mdi:history"}"></ha-icon>${esc(this._name(f))}${now === true ? ` · ${t("in corso")}` : now === false ? ` · ${t("finito")}` : ""}</button>`;
       }).join(""),
-      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""));
+      p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : "", "flt"));
     else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
     // the starred cameras go beside the house, when it is shown (not again under Telecamere)
@@ -2810,9 +2814,18 @@ class InimAlarmPanel extends HTMLElement {
     const enabledCams = new Set(this._cameras(p));
     const cams = edit || this._camsBeside ? "" : (p.favorites || []).filter((id) => id.startsWith("camera.") && enabledCams.has(id))
       .map((id) => this._camTile(p, id, false, mv)).join("");
+    // radio detectors and terminals starred in their tabs, in the order of the favourites
+    const cardFavs = (prefix, ok) => edit ? "" : (p.favorites || []).filter((k) => k.startsWith(prefix) && ok(k.slice(prefix.length)))
+      .map((k) => `<div class="slot fs" data-card="${esc(k)}">${mv(k)}</div>`).join("");
+    const radios = cardFavs("radio:", (f) => (p.radio || []).some((r) => String(r.field) === f));
+    const terms = cardFavs("term:", (id) => (p.terminals || []).some((x) => x.resistance === id));
+    // the Centrale sections starred there (state, battery, power supply), each with its own title
+    const SYS = { stato: "Centrale", batteria: "Batteria", alimentatore: "Alimentatore" };
+    const sysParts = edit ? [] : (p.favorites || []).filter((k) => k.startsWith("sys:") && SYS[k.slice(4)])
+      .map((k) => [k, this._systemTab(p, k.slice(4))]).filter(([, h]) => h);
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
-    if (!tiles && !shutters && !thermo && !graph && !cams) return "";
+    if (!tiles && !shutters && !thermo && !graph && !cams && !radios && !terms && !sysParts.length) return "";
     // "Riordina" next to each section title (one mode for all of them)
     const reorderBtn = edit || !this._hass.user?.is_admin ? "" : `<button class="small rbtn ${this._reorder ? "sel" : ""}" data-reorder>
       <ha-icon icon="${this._reorder ? "mdi:check" : "mdi:swap-horizontal"}"></ha-icon>${t(this._reorder ? "Fatto" : "Riordina")}</button>`;
@@ -2823,6 +2836,9 @@ class InimAlarmPanel extends HTMLElement {
       ${tiles ? `${head("Uscite")}<div class="ogrid ${edit ? "" : "mini"}">${tiles}</div>` : ""}
       ${shutters ? `${head("Tapparelle")}<div class="slist">${shutters}</div>` : ""}
       ${thermo ? `${head("Termostati")}<div class="tgrid">${thermo}</div>` : ""}
+      ${radios ? `${head("Radio")}<div class="cgrid radio">${radios}</div>` : ""}
+      ${terms ? `${head("Terminali")}<div class="cgrid terminali">${terms}</div>` : ""}
+      ${sysParts.map(([k, h]) => `<h2 class="rhead"><span>${t(SYS[k.slice(4)])}</span>${this._reorder ? mv(k) : ""}${reorderBtn}</h2>${h}`).join("")}
       ${cams ? `${head("Telecamere")}<div class="camgrid">${cams}</div>` : ""}
       ${graph}`;
   }
@@ -4444,7 +4460,8 @@ class InimAlarmPanel extends HTMLElement {
       <div class="muted">${t("min")} ${f(Math.min(...vals))} ${unit} · ${t("max")} ${f(Math.max(...vals))} ${unit}</div></div>`;
   }
 
-  _systemTab(p) {
+  // part: only one of its sections (stato, batteria, alimentatore) without its title, for the Dashboard
+  _systemTab(p, part = null) {
     const sys = p.system || {};
     const flags = sys.flags || {}, vals = sys.values || {};
     const on = (id) => this._s(id)?.state === "on";
@@ -4477,9 +4494,8 @@ class InimAlarmPanel extends HTMLElement {
       .map(([label, k]) => `<div class="prow" data-more="${esc(vals[`${k}_current`] || vals[`${k}_voltage`])}">
         <span class="sl">${label}</span><span class="sv">${fmt(`${k}_voltage`, "V", 1)}</span><span class="sv">${fmt(`${k}_current`, "mA")}</span></div>`).join("");
     const power = ["output_voltage", "switching_voltage", "charger_temperature"].some((k) => vals[k]);
-    return `
-      <h2>${t("Stato")}</h2>
-      ${(() => {
+    const parts = {};
+    parts.stato = (() => {
         const all = [...Object.values(flags), ...(p.faults || [])], bad = all.filter(on).length, open = this._sysAll;
         const items = [...flagItems, ...faultItems].filter((h, i) => open || on(all[i]));
         return `<div class="ssum ${bad ? "bad" : ""}" data-sysall>
@@ -4489,9 +4505,8 @@ class InimAlarmPanel extends HTMLElement {
           <ha-icon icon="${open ? "mdi:chevron-up" : "mdi:chevron-down"}" style="color:var(--secondary-text-color)"></ha-icon></div>
           ${items.length ? `<div class="sgrid">${items.join("")}</div>` : ""}
           ${(p.faults || []).some(on) && p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""}`;
-      })()}
-      ${vals.battery_voltage ? `
-      <h2>${t("Batteria")}</h2>
+      })();
+    parts.batteria = vals.battery_voltage ? `
       <div class="card sbat">
         <div class="sbstate ${bCls}"><ha-icon icon="${bIcon}"></ha-icon>${t(bState)}</div>
         <div class="svals">
@@ -4504,9 +4519,8 @@ class InimAlarmPanel extends HTMLElement {
           ${this._sysChart(vals.battery_voltage, "Tensione", "V", 1)}
           ${this._sysChart(vals.battery_resistance, "Resistenza interna", "mΩ", 0)}
         </div>
-      </div>` : ""}
-      ${power || outputs ? `
-      <h2>${t("Alimentatore")}</h2>
+      </div>` : "";
+    parts.alimentatore = power || outputs ? `
       <div class="card spow">
         <div class="svals">
           ${tile("Uscita", "output_voltage", "V", 1)}
@@ -4516,7 +4530,11 @@ class InimAlarmPanel extends HTMLElement {
           ${tile("Diodo", "diode_temperature", "°C")}
         </div>
         ${outputs ? `<div class="prows"><div class="prow phead"><span></span><span>${t("Tensione")}</span><span>${t("Corrente")}</span></div>${outputs}</div>` : ""}
-      </div>` : ""}`;
+      </div>` : "";
+    if (part) return parts[part] || "";
+    // each section: its title with the ⭐ (also on the Dashboard)
+    return [["stato", "Stato"], ["batteria", "Batteria"], ["alimentatore", "Alimentatore"]].filter(([k]) => parts[k])
+      .map(([k, title]) => `<h2 class="gh">${this._star(p, `sys:${k}`)}<span>${t(title)}</span></h2>${parts[k]}`).join("");
   }
 
   _climateTab(p) {
@@ -4543,7 +4561,7 @@ class InimAlarmPanel extends HTMLElement {
     }
     const slots = items.map((it) => {
       const key = kind === "radio" ? `radio:${it.field}` : `term:${it.resistance}`;
-      return `<div class="slot" data-card="${esc(key)}"></div>`;
+      return `<div class="slot fs" data-card="${esc(key)}">${this._star(p, key)}</div>`;   // the ⭐: also on the Dashboard
     }).join("");
     return `${intro}<div class="cgrid ${kind}">${slots}</div>`;
   }
@@ -4699,6 +4717,13 @@ class InimAlarmPanel extends HTMLElement {
       this._saveUi("openHidden", this._openHidden);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-fold=mem], [data-fold=byp], [data-fold=flt]").forEach((el) => el.addEventListener("click", () => {
+      const k = el.dataset.fold;
+      if (this._boxFolds.has(k)) this._boxFolds.delete(k); else this._boxFolds.add(k);
+      try { localStorage.setItem("inim-panel-box-folds", JSON.stringify([...this._boxFolds])); } catch (e) { /* no storage */ }
+      this._saveUi("boxFolds", [...this._boxFolds]);
+      this._sig = ""; this._maybeRender();
+    }));
     root.querySelector("[data-fold=week]")?.addEventListener("click", () => {
       this._weekHidden = !this._weekHidden;
       try { localStorage.setItem("inim-panel-week-hidden", this._weekHidden ? "1" : "0"); } catch (e) { /* no storage */ }
@@ -5134,6 +5159,8 @@ const STYLE = `
     cursor: pointer; color: var(--secondary-text-color); }
   .star ha-icon { --mdc-icon-size: 20px !important; margin: 0 !important; color: inherit !important; }
   .star.on { color: var(--inim-partial); }
+  .slot.fs { position: relative; } .slot.fs > .star { left: auto; right: 6px; z-index: 2; }
+  .slot.fs > .mv { position: absolute; top: 6px; right: 6px; z-index: 2; }
   .srow .star { position: static; flex: none; margin-right: -4px; }
   .otile .star ~ ha-icon:not(.hicon) { align-self: flex-end; }   /* the star on the left, the icon on the right */
   .hint.two { display: grid; grid-template-columns: auto 1fr; row-gap: 6px; }
