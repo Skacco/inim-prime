@@ -340,8 +340,8 @@ const EN = {
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
   "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
   "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door", "Recinzione": "Fence", "Cancelletto": "Gate", "Cancello carraio": "Driveway gate", "Tocca un tratto per": "Tap a stretch to", "Cambiare tipo": "Change type", "Toglierlo": "Remove it",
-  "Rete verde": "Green mesh", "Rete con pali in legno": "Mesh on wooden posts", "Ferro": "Iron", "Staccionata in legno": "Wooden rail fence",
-  "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.": "Drag from one end of the fence to the other, one stretch at a time: the ends catch the walls and the other stretches. Drag a dot to make it longer or move one end, drag the stretch to move all of it. Tapping a stretch: with Change type it goes green mesh, mesh on wooden posts, iron, wooden rail fence; with Gate or Driveway gate you put one where you tap (tap the gate to remove it); with Remove it the stretch goes.",
+  "Rete verde": "Green mesh", "Rete con pali in legno": "Mesh on wooden posts", "Ferro": "Iron", "Staccionata in legno": "Wooden rail fence", "Muretto e ringhiera": "Low wall with railing",
+  "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno, muretto e ringhiera; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.": "Drag from one end of the fence to the other, one stretch at a time: the ends catch the walls and the other stretches. Drag a dot to make it longer or move one end, drag the stretch to move all of it. Tapping a stretch: with Change type it goes green mesh, mesh on wooden posts, iron, wooden rail fence, low wall with railing; with Gate or Driveway gate you put one where you tap (tap the gate to remove it); with Remove it the stretch goes.",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
@@ -1103,7 +1103,7 @@ const W3D_FLOORS = {
 // what each hole is: [name, colour in the 2D editor]
 // fences: [x1, y1, x2, y2, gates, type]; gates [[mm from the start, 0 pedestrian | 1 for the car]]
 // (an older fence has one number there: a pedestrian gate). Types: what a tap turns it into next
-const W3D_FENCES = [["Rete verde", "#7cb342"], ["Rete con pali in legno", "#a1887f"], ["Ferro", "#455a64"], ["Staccionata in legno", "#8d6e63"]];
+const W3D_FENCES = [["Rete verde", "#7cb342"], ["Rete con pali in legno", "#a1887f"], ["Ferro", "#455a64"], ["Staccionata in legno", "#8d6e63"], ["Muretto e ringhiera", "#9e9e9e"]];
 const W3D_GATE_W = [1000, 3600];
 const fenceGates = (f) => (f[4] == null ? [] : typeof f[4] === "number" ? [[f[4], 0]] : f[4]);
 const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#fdd835"], 2003: ["Finestra piccola", "#f06292"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], 1003: ["Basculante", "#3949ab"], [-1]: ["Passaggio", "#bdbdbd"] };
@@ -1584,12 +1584,19 @@ class Walls3D {
         for (const [g0, g1] of gates) { runs.push([s0, g0]); s0 = g1; }
         runs.push([s0, 1]);
         const at = (u) => [a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u];
-        const postC = ty === 1 || ty === 3 ? woodF : ty === 2 ? iron : green, meshC = ty === 2 ? iron : ty === 3 ? woodF : green;
+        const postC = ty === 1 || ty === 3 ? woodF : ty === 2 || ty === 4 ? iron : green, meshC = ty === 2 || ty === 4 ? iron : ty === 3 ? woodF : green;
+        const concrete = [0.76, 0.75, 0.72], concreteTop = [0.86, 0.85, 0.82];
         for (const [r0, r1] of runs) {
           if (r1 - r0 < 1e-3) continue;
           const np = Math.max(1, Math.round(L * (r1 - r0) / (world.k * 2000)));
-          for (let j = 0; j <= np; j++) post(...at(r0 + (r1 - r0) * j / np), ty === 1 || ty === 3 ? pw * 1.6 : pw, ty === 3 ? hf * 1.05 : hf, postC);
-          if (ty === 3) {   // three thick boards
+          for (let j = 0; j <= np; j++) post(...at(r0 + (r1 - r0) * j / np), ty === 1 || ty === 3 ? pw * 1.6 : ty === 4 ? pw * 3.4 : pw, ty === 3 ? hf * 1.05 : hf, ty === 4 ? concrete : postC);
+          if (ty === 4) {   // a low concrete wall, iron bars on top of it
+            const hw = hf * 0.4;
+            piece(a, b, r0, r1, pw * 3, 0, hw, concrete, concreteTop);
+            piece(a, b, r0, r1, pw * 0.6, hf - pw * 0.7, hf, iron, iron); piece(a, b, r0, r1, pw * 0.6, hw, hw + pw * 0.5, iron, iron);
+            const nb = Math.max(2, Math.round(Lmm * (r1 - r0) / 120));
+            for (let j = 1; j < nb; j++) { const [bx, bz] = at(r0 + (r1 - r0) * j / nb); piece([bx - wr * 0.65, bz], [bx + wr * 0.65, bz], 0, 1, wr * 1.3, hw, hf, iron, iron); }
+          } else if (ty === 3) {   // three thick boards
             for (const y of [0.3, 0.6, 0.9]) piece(a, b, r0, r1, pw * 0.5, hf * y - pw * 1.2, hf * y, woodF, woodF);
           } else if (ty === 2) {   // iron: a rail top and bottom, a bar every 12 cm
             piece(a, b, r0, r1, pw * 0.6, hf - pw * 0.7, hf, iron, iron); piece(a, b, r0, r1, pw * 0.6, hf * 0.1, hf * 0.1 + pw * 0.7, iron, iron);
@@ -1601,10 +1608,10 @@ class Walls3D {
           }
         }
         for (const [g0, g1, k] of gates) {   // a gate: a frame with bars between two stronger posts; for the car: two wide leaves
-          const gc = ty === 2 ? iron : ty === 3 ? woodF.map((c) => c * 0.8) : postC.map((c) => c * 0.8), gh = hf * 0.95;
+          const gc = ty === 2 || ty === 4 ? iron : ty === 3 ? woodF.map((c) => c * 0.8) : postC.map((c) => c * 0.8), gh = hf * 0.95;
           post(...at(g0), pw * 2, hf * 1.08, gc); post(...at(g1), pw * 2, hf * 1.08, gc);
           piece(a, b, g0, g1, pw * 0.6, gh - pw * 0.6, gh, gc, gc); piece(a, b, g0, g1, pw * 0.6, hf * 0.08, hf * 0.08 + pw * 0.6, gc, gc);
-          if (ty === 2) {   // iron gates (the small one and the one for the car): a closed panel, in a frame
+          if (ty === 2 || ty === 4) {   // iron gates (the small one and the one for the car): a closed panel, in a frame
             piece(a, b, g0, g1, pw * 0.35, hf * 0.08, gh, gc.map((c) => c * 1.25), gc.map((c) => c * 1.25));
             if (k) { const m = (g0 + g1) / 2; post(...at(m), pw * 0.9, gh, gc); }   // where the two leaves meet
             continue;
@@ -3086,7 +3093,7 @@ class InimAlarmPanel extends HTMLElement {
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
-          fence: "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.",
+          fence: "Trascina col dito da un capo all'altro della recinzione, un tratto alla volta: i capi si agganciano ai muri e agli altri tratti. Trascina un pallino per allungarla o spostarne un capo, trascina il tratto per spostarlo tutto. Toccando un tratto: con Cambiare tipo passa da rete verde a rete con pali in legno, ferro, staccionata in legno, muretto e ringhiera; con Cancelletto o Cancello carraio lo metti dove tocchi (tocca il cancello per toglierlo); con Toglierlo il tratto sparisce.",
           pergola: "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.",
           rooms: "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.",
           stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
