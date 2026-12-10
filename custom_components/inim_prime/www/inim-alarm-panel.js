@@ -2556,8 +2556,9 @@ class InimAlarmPanel extends HTMLElement {
     } else {
       body = `<div class="planwrap pl-single">${box(plans[this._planIdx], this._planIdx, "big")}</div>`;
     }
-    // floor buttons: always for one floor at a time; in edit mode to pick the floor to rename, move or delete
-    const floors = layout === "single" || (layout === "casa" && plans.length > 1) || edit ? plans.map((pl, i) =>
+    // floor buttons: for one floor at a time; in edit mode to pick the floor to rename, move or delete
+    // (the Casa 3D has the other floors as thumbnails beside it: the buttons only while editing it)
+    const floors = layout === "single" || (layout === "casa" && plans.length > 1 && this._wallEdit) || edit ? plans.map((pl, i) =>
       `<button class="filter ${i === this._planIdx ? "sel" : ""}" data-plan="${i}">${esc(pl.name)}</button>`).join("") : "";
     const arrows = edit && plans.length > 1 ? `<span class="mvb" data-planact="left" title="${t("Sposta prima")}"><ha-icon icon="mdi:chevron-left"></ha-icon></span>
       <span class="mvb" data-planact="right" title="${t("Sposta dopo")}"><ha-icon icon="mdi:chevron-right"></ha-icon></span>` : "";
