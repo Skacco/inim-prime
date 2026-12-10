@@ -329,12 +329,14 @@ const EN = {
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
   "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.": "Tap a wall: it becomes glass, then goes, then is a wall again. Tap a corner to add or remove a column.",
-  "Tocca un muro per aggiungere una finestra. Toccala ancora: portafinestra (viola), porta (rossa), passaggio, poi sparisce.": "Tap a wall to add a window. Tap it again: French window (purple), door (red), opening, then it goes.",
+  "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.": "Tap a wall to add a window (light blue). Tap it again: French window (purple), door (brown), armoured door (dark grey), opening (light grey), then it goes.",
   "Trascina col dito da un capo all'altro del muro.": "Drag from one end of the wall to the other.",
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
+  "Scuri": "Shutters", "Porte": "Doors", "Porta blindata": "Armoured door", "Marrone": "Brown", "Verde": "Green", "Bianco": "White", "Antracite": "Anthracite",
+  "Legno chiaro": "Light wood", "Legno": "Wood", "Noce": "Walnut", "Grigio": "Grey", "Marrone scuro": "Dark brown", "Verde scuro": "Dark green",
   "Piccolo": "Small", "Medio": "Medium", "Grande": "Large",
   "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet chiaro": "Light parquet", "Parquet noce": "Walnut parquet", "Parquet scuro": "Dark parquet",
   "Piastrelle bianche": "White tiles", "Piastrelle beige": "Beige tiles", "Piastrelle grigie": "Grey tiles", "Piastrelle antracite": "Anthracite tiles", "Cemento": "Concrete", "Disegno originale": "Original drawing",
@@ -926,6 +928,14 @@ const W3D_FLOORS = {
   piastrelle: "Piastrelle bianche", piastrelle_beige: "Piastrelle beige", piastrelle_grigie: "Piastrelle grigie", piastrelle_antracite: "Piastrelle antracite",
   cemento: "Cemento", piantina: "Disegno originale",
 };
+// what each hole is: [name, colour in the 2D editor]
+const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], [-1]: ["Passaggio", "#bdbdbd"] };
+// colours to choose: shutters, doors, the armoured door
+const W3D_COLORS = {
+  shutter: [["Marrone", [92, 56, 36]], ["Verde", [62, 96, 64]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]], ["Legno chiaro", [176, 128, 82]]],
+  door: [["Legno", [140, 94, 56]], ["Noce", [104, 66, 40]], ["Bianco", [240, 238, 232]], ["Grigio", [150, 150, 150]]],
+  armored: [["Antracite", [60, 62, 66]], ["Marrone scuro", [78, 54, 40]], ["Verde scuro", [40, 70, 52]], ["Bianco", [236, 236, 230]]],
+};
 const W3D_WOOD = { parquet: ["#c8955c", "#bd8a52", "#d2a067", "#b98450"], parquet_noce: ["#8a5a35", "#7f5230", "#94623b", "#7a4e2d"], parquet_scuro: ["#4d3527", "#45301f", "#563b2b", "#3f2b1e"] };
 const W3D_TILE = { piastrelle: ["#e9e6e0", "#c9c4bb"], piastrelle_beige: ["#d9c7a7", "#b9a787"], piastrelle_grigie: ["#a9aaa8", "#8b8c8a"], piastrelle_antracite: ["#4b4d50", "#3a3c3e"] };
 function w3dFloorKind(name) {
@@ -1008,9 +1018,9 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${JSON.stringify(plan.walls?.model?.walls || []).length}:${(plan.walls?.model?.walls || []).flat().reduce((a, v) => (a * 31 + Math.round(v)) | 0, 0)}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}|${plan.walls?.facade || ""}|${JSON.stringify(plan.walls?.floors || "")}|${JSON.stringify(plan.walls?.colors || "")}`;
     // the look: the colour outside (the facade) and the floor of each room
-    this.style = { facade: plan.walls?.facade, floors: plan.walls?.floors || {} };
+    this.style = { facade: plan.walls?.facade, floors: plan.walls?.floors || {}, colors: plan.walls?.colors || {} };
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -1182,8 +1192,9 @@ class Walls3D {
     const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
     const v = [], vg = [];   // solid; glass (drawn see-through, after)
     const side0 = [0.95, 0.95, 0.93], top0 = [0.97, 0.97, 0.95], glass = [0.55, 0.78, 0.95];
-    const facade = (this.style?.facade || W3D_FACADE).map((c) => c / 255), shutter = [0.36, 0.22, 0.14];
-    const frame = [0.97, 0.97, 0.95], stone = [0.83, 0.81, 0.77], wood = [0.55, 0.37, 0.22];
+    const facade = (this.style?.facade || W3D_FACADE).map((c) => c / 255), shutter = (this.style?.colors?.shutter || W3D_COLORS.shutter[0][1]).map((c) => c / 255);
+    const frame = [0.97, 0.97, 0.95], stone = [0.83, 0.81, 0.77];
+    const wood = (this.style?.colors?.door || W3D_COLORS.door[0][1]).map((c) => c / 255), armour = (this.style?.colors?.armored || W3D_COLORS.armored[0][1]).map((c) => c / 255);
     let side = side0, top = top0, out = v;
     const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) out.push(...q, ...n, ...col); };
     // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
@@ -1249,12 +1260,13 @@ class Walls3D {
           piece(a, b, s0, s1, wl.t, lintel, H, side, top, sideB);
           if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top, sideB); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); shutters(a, b, s0, s1, sill, lintel); }
           else if (ho.kind === 3001) { windowAt(a, b, s0, s1, wl.t, fh * 0.7, lintel, Lx); shutters(a, b, s0, s1, 0, lintel); }   // a French window: glass down to the floor
-          else if (ho.kind === 1001) {   // a door: white frame, wooden leaf (closed)
-            const d = fw / Lx;
-            piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, frame, frame);
-            piece(a, b, s1 - d, s1, wl.t * 1.05, 0, lintel, frame, frame);
-            piece(a, b, s0, s1, wl.t * 1.05, lintel - fh, lintel, frame, frame);
-            piece(a, b, s0 + d, s1 - d, wl.t * 0.35, 0, lintel - fh, wood, wood);
+          else if (ho.kind === 1001 || ho.kind === 1002) {   // a door: white frame, leaf (closed); an armoured door: thicker, its own colour
+            const d = fw / Lx, arm = ho.kind === 1002, leaf = arm ? armour : wood;
+            piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, arm ? leaf : frame, arm ? leaf : frame);
+            piece(a, b, s1 - d, s1, wl.t * 1.05, 0, lintel, arm ? leaf : frame, arm ? leaf : frame);
+            piece(a, b, s0, s1, wl.t * 1.05, lintel - fh, lintel, arm ? leaf : frame, arm ? leaf : frame);
+            piece(a, b, s0 + d, s1 - d, wl.t * (arm ? 0.6 : 0.35), 0, lintel - fh, leaf, leaf);
+            if (arm) piece(a, b, s1 - d * 4, s1 - d * 2.5, wl.t * 0.75, lintel * 0.45, lintel * 0.5, [0.8, 0.8, 0.82], [0.8, 0.8, 0.82]);   // the handle
           }
           s = Math.max(s, s1);
         }
@@ -2489,7 +2501,10 @@ class InimAlarmPanel extends HTMLElement {
     if (model) {
       const fac = we.facade || we.plan.walls?.facade || W3D_FACADE, floors = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) };
       const names = [...new Set((model.rooms || []).map((r) => r.name).filter(Boolean))];
+      const cols = { ...(we.plan.walls?.colors || {}), ...(we.colors || {}) };
+      const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
       lookHtml = `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
+      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
         <select data-wfloor="${esc(n)}">${Object.entries(W3D_FLOORS).map(([k, l]) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}`;
     }
@@ -2627,7 +2642,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
-          open: "Tocca un muro per aggiungere una finestra. Toccala ancora: portafinestra (viola), porta (rossa), passaggio, poi sparisce.",
+          open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
@@ -2710,6 +2725,7 @@ class InimAlarmPanel extends HTMLElement {
       ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}),
       ...(we.kinds || pl.walls?.kinds ? { kinds: { ...(pl.walls?.kinds || {}), ...(we.kinds || {}) } } : {}),
       ...(we.facade || pl.walls?.facade ? { facade: we.facade || pl.walls.facade } : {}),
+      ...(we.colors || pl.walls?.colors ? { colors: { ...(pl.walls?.colors || {}), ...(we.colors || {}) } } : {}),
       ...(we.floors || pl.walls?.floors ? { floors: { ...(pl.walls?.floors || {}), ...(we.floors || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
       ...(we.model ? { model: we.model, ...(we.fit ? { fit: we.fit } : {}) } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
@@ -2769,7 +2785,7 @@ class InimAlarmPanel extends HTMLElement {
             const [x1, y1, x2, y2] = w.model.walls[best], len = Math.hypot(x2 - x1, y2 - y1);
             const holes = w.model.holes.slice(), hi = holes.findIndex(([iw, large, dc]) => iw === best && bs >= dc - large - 50 && bs <= dc + 50);
             if (hi >= 0) {
-              const next = { 2001: 3001, 3001: 1001, 1001: -1 }[holes[hi][3]];
+              const next = { 2001: 3001, 3001: 1001, 1001: 1002, 1002: -1 }[holes[hi][3]];
               if (next === undefined) holes.splice(hi, 1); else holes[hi] = [holes[hi][0], holes[hi][1], holes[hi][2], next];
             } else {
               const large = Math.min(1000, len * 0.6);
@@ -2961,7 +2977,7 @@ class InimAlarmPanel extends HTMLElement {
     we.model.holes.forEach(([iw, large, dc, kind]) => {
       const v = we.model.walls[iw]; if (!v || hid.has(iw) || gls.has(iw)) return;
       const L = Math.hypot(v[2] - v[0], v[3] - v[1]) || 1, ux = (v[2] - v[0]) / L, uy = (v[3] - v[1]) / L;
-      g.strokeStyle = kind === 2001 ? "#29b6f6" : kind === 3001 ? "#7e57c2" : "#e53935"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
+      g.strokeStyle = W3D_HOLE[kind]?.[1] || "#9e9e9e"; g.lineWidth = Math.max(3, v[4] * f.kx * k);
       g.beginPath(); g.moveTo(...P(v[0] + ux * (dc - large), v[1] + uy * (dc - large))); g.lineTo(...P(v[0] + ux * dc, v[1] + uy * dc)); g.stroke();
     });
   }
@@ -3023,6 +3039,10 @@ class InimAlarmPanel extends HTMLElement {
     });
     root.querySelectorAll("[data-wpane]").forEach((el) => el.addEventListener("click", () => {
       const we2 = this._wallEdit; we2.pane = we2.pane === el.dataset.wpane ? null : el.dataset.wpane;
+      this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-wcolor]").forEach((el) => el.addEventListener("click", () => {
+      (this._wallEdit.colors ||= {})[el.dataset.wcolor] = el.dataset.c.split(",").map(Number);
       this._sig = ""; this._maybeRender();
     }));
     root.querySelectorAll("[data-wfacade]").forEach((el) => el.addEventListener("click", () => {
@@ -4460,7 +4480,7 @@ const STYLE = `
   .wpanes .wcnt { opacity: .75; font-weight: 400; }
   .wpanes .wchev { --mdc-icon-size: 16px; margin-left: 2px; }
   .wlook { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
-  .wlook span { margin-right: 6px; }
+  .wlook span { margin-right: 6px; min-width: 110px; }
   .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
   .wsw2.sel { border-color: var(--primary-color); box-shadow: 0 0 0 2px var(--primary-color); }
   .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
