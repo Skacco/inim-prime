@@ -1242,9 +1242,28 @@ class Walls3D {
       const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75], A = (f.ang ?? 90) * Math.PI / 180;
       // what it covers: on the floor, and a see-through "tent" from the lens down to the floor's edge
       const lens = [cx + Math.cos(b0) * s * 0.5, top - s * 0.95, cz + Math.sin(b0) * s * 0.5];
-      for (let i = 0; i < N; i++) {
-        const p = a0 - A / 2 + A * i / N, q = a0 - A / 2 + A * (i + 1) / N;
-        const P1 = [cx + Math.cos(p) * R, cz + Math.sin(p) * R], P2 = [cx + Math.cos(q) * R, cz + Math.sin(q) * R];
+      // a detector does not see through walls, windows or closed doors: each ray stops at the
+      // first one it meets (an open passage lets it through)
+      const blockers = (this.data.world?.walls || []).filter((wl) => !wl.hidden);
+      const reach = (ang) => {
+        const dx = Math.cos(ang), dz = Math.sin(ang);
+        let best = R;
+        for (const wl of blockers) {
+          const ex = wl.b[0] - wl.a[0], ez = wl.b[1] - wl.a[1], den = dx * ez - dz * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const wx = wl.a[0] - cx, wz = wl.a[1] - cz;
+          const tt = (wx * ez - wz * ex) / den, u = (wx * dz - wz * dx) / den;
+          if (tt <= 0 || u < -0.02 || u > 1.02) continue;
+          if ((wl.holes || []).some((h) => h.kind === -1 && u >= h.s0 && u <= h.s1)) continue;
+          const sin = Math.abs(den) / (Math.hypot(ex, ez) || 1), stop = tt - wl.t / 2 / Math.max(0.2, sin);
+          if (stop < best) best = Math.max(0, stop);
+        }
+        return best;
+      };
+      const NR = 36, ray = [];
+      for (let i = 0; i <= NR; i++) { const an = a0 - A / 2 + A * i / NR, r = reach(an); ray.push([cx + Math.cos(an) * r, cz + Math.sin(an) * r]); }
+      for (let i = 0; i < NR; i++) {
+        const P1 = ray[i], P2 = ray[i + 1];
         for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
         for (const [x, yy, z] of [lens, [P1[0], y, P1[1]], [P2[0], y, P2[1]]]) v.push(x, yy, z, 0, 1, 0, ...col.map((c) => c * 0.9 + 0.1));
       }
@@ -1613,7 +1632,10 @@ class Walls3D {
     const dist = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
     const frame = () => { if (this._raf) return; this._raf = requestAnimationFrame(() => { this._raf = 0; this.draw(); }); };
     c.addEventListener("pointerdown", (e) => {
-      c.setPointerCapture(e.pointerId);
+      // the first finger of a new touch: fingers left over from before (lifted while the 3D was
+      // being moved to a new page, so never seen going up) are forgotten
+      if (e.isPrimary) pts.clear();
+      try { c.setPointerCapture(e.pointerId); } catch (err) { /* already gone */ }
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       x0 = e.clientX; y0 = e.clientY; v0 = { ...this.view };
       if (pts.size === 2) d0 = dist();
@@ -1629,7 +1651,7 @@ class Walls3D {
       frame();
     });
     const up = (e) => { pts.delete(e.pointerId); d0 = 0; if (!pts.size) this.onView?.(this.view); else { const p = [...pts.values()][0]; x0 = p.x; y0 = p.y; v0 = { ...this.view }; } };
-    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up);
+    c.addEventListener("pointerup", up); c.addEventListener("pointercancel", up); c.addEventListener("lostpointercapture", (e) => { if (pts.has(e.pointerId)) up(e); });
     c.addEventListener("wheel", (e) => {
       e.preventDefault();
       this.view.zoom = Math.max(0.6, Math.min(4, this.view.zoom * (e.deltaY < 0 ? 1.1 : 1 / 1.1)));
