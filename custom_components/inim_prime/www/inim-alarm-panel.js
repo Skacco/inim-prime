@@ -1243,7 +1243,9 @@ class Walls3D {
       }
       const col = f.on ? [0.9, 0.2, 0.18] : [0.35, 0.5, 0.75], A = (f.ang ?? 90) * Math.PI / 180;
       // what it covers: on the floor, and a see-through "tent" from the lens down to the floor's edge
-      const lens = [cx + Math.cos(b0) * s * 0.5, top - s * 0.95, cz + Math.sin(b0) * s * 0.5];
+      // a curtain hangs lower (beside the window it guards) and is only a thin sheet: no area on the floor
+      const curtain = (f.ang ?? 90) < 30, tp = curtain ? Math.max(s * 3, H * 0.6) : top;
+      const lens = [cx + Math.cos(b0) * s * 0.5, tp - s * 0.95, cz + Math.sin(b0) * s * 0.5];
       // a detector does not see through walls, windows or closed doors: each ray stops at the
       // first one it meets (an open passage lets it through)
       const blockers = (this.data.world?.walls || []).filter((wl) => !wl.hidden);
@@ -1266,13 +1268,13 @@ class Walls3D {
       for (let i = 0; i <= NR; i++) { const an = a0 - A / 2 + A * i / NR, r = reach(an); ray.push([cx + Math.cos(an) * r, cz + Math.sin(an) * r]); }
       for (let i = 0; i < NR; i++) {
         const P1 = ray[i], P2 = ray[i + 1];
-        for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
+        if (!curtain) for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
         for (const [x, yy, z] of [lens, [P1[0], y, P1[1]], [P2[0], y, P2[1]]]) v.push(x, yy, z, 0, 1, 0, ...col.map((c) => c * 0.9 + 0.1));
       }
       // the detector: a white case with rounded edges on a plate against the wall, a milky lens
       // (a dome) towards the room, a little LED above it; lens and LED turn red when it detects
       const ux = Math.cos(b0), uz = Math.sin(b0);
-      const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, b0, s * w, s * d, top - s * y1, top - s * y0, col);
+      const at = (k, w, d, y0, y1, col) => box(cx + ux * s * k, cz + uz * s * k, b0, s * w, s * d, tp - s * y1, tp - s * y0, col);
       const white = [0.97, 0.97, 0.96], shade = [0.9, 0.9, 0.89];
       at(-0.42, 0.72, 0.08, 0.05, 1.75, [0.82, 0.82, 0.8]);                         // plate on the wall
       at(0, 1, 0.7, 0.2, 1.6, white);                                                // body
