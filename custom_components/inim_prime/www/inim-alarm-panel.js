@@ -3054,18 +3054,21 @@ class InimAlarmPanel extends HTMLElement {
         <div class="wimp">${imp}<span class="muted">${t("Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.")}</span></div>`;
       const content = { sens: () => this._kindsHtml(we), walls: () => wallsHtml, look: () => this._lookHtml(we), hot: () => this._hotList(we) }[tabId]();
       const draft = this._wallDraft();
+      // Aspetto and Stanze rosse: the choices on the left, the 3D on the right, so a change shows at once
+      const side = tabId === "look" || tabId === "hot";
       body = `<div class="card planedit wedit">
         <div class="ptools">
           <span class="wmodel"><ha-icon icon="mdi:pencil"></ha-icon>${t("Modifica la casa")}: ${esc(we.plan.name || "")}</span>
           <span class="grow"></span>
-          ${tabId === "walls" ? `<button class="small ${p3on ? "primary" : ""}" data-wp3><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Anteprima 3D")}</button>` : ""}
+          ${tabId !== "sens" ? `<button class="small ${p3on ? "primary" : ""}" data-wp3><ha-icon icon="mdi:cube-outline"></ha-icon>${t("Anteprima 3D")}</button>` : ""}
           ${undo}
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div>
         <div class="wtabs">${tabs.map(([id, icon, label]) => `<button class="wtab ${tabId === id ? "sel" : ""}" data-wtab="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}</div>
-        ${content}
-      </div>${tabId === "walls" ? `<div class="wsplit"><div class="planwrap pl-we"></div><div class="wside">${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : ""}${legend}</div></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
+        ${side ? "" : content}
+      </div>${side ? `<div class="wsplit wl2"><div class="card wpane">${content}</div><div class="wside">${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small">${dots(draft, false)}</div></div>` : ""}</div></div>`
+      : tabId === "walls" ? `<div class="wsplit"><div class="planwrap pl-we"></div><div class="wside">${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : ""}${legend}</div></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(draft, draft.walls.dirs, draft.walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`}`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -5006,6 +5009,7 @@ const STYLE = `
      narrow: the 3D floats in the top right corner of the 2D */
   .wsplit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) min(40%, 460px); gap: 12px; align-items: start; }
   .wsplit > .pl-we { min-width: 0; }
+  .wpane { margin: 0; padding: 12px 16px; }
   .wside { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 10px; }
   .wlegend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; padding: 10px 12px; font-size: 13px;
     background: var(--card-background-color, #1c1c1c); border-radius: 12px; }
@@ -5018,6 +5022,11 @@ const STYLE = `
     .wsplit { display: block; } .wside { position: static; margin-top: 10px; }
     .wsplit .wprev3 { position: absolute; top: 8px; right: 8px; z-index: 3; width: 48%; }
     .wsplit .wprev3 .pl-w3.small { height: 170px; }
+    /* Aspetto, Stanze rosse: the 3D above the choices, staying in view while they scroll */
+    .wsplit.wl2 { display: flex; flex-direction: column-reverse; align-items: stretch; gap: 10px; }
+    .wsplit.wl2 .wside { position: sticky; top: 0; z-index: 3; margin: 0; }
+    .wsplit.wl2 .wprev3 { position: static; width: 100%; }
+    .wsplit.wl2 .wprev3 .pl-w3.small { height: 220px; }
   }
   .wprev3 .pl-w3.small { display: block; box-sizing: border-box; width: 100%; max-width: 100%; height: 380px; min-height: 260px; margin: 4px 0 0;
     background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
