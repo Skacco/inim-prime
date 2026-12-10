@@ -743,7 +743,10 @@ function afWorld(model, fit, w, h) {
   const k = (fit.kx + fit.ky) / 2 / w;   // world units per mm
   // walls changed by hand: taken away (an open space) or made of glass (a glass wall)
   const hidden = new Set(model.hidden || []), glassy = new Set(model.glass || []);
-  const walls = model.walls.map(([x1, y1, x2, y2, t], i) => ({ a: P(x1, y1), b: P(x2, y2), t: t * k, len: Math.hypot(x2 - x1, y2 - y1), hidden: hidden.has(i), glass: glassy.has(i) }));
+  // a room can have its own colour (e.g. a wooden shed): its walls take it
+  const tint = {};
+  model.rooms.forEach((r) => { if (Array.isArray(r.color)) r.walls.forEach((i) => { tint[i] = r.color.map((c) => c / 255); }); });
+  const walls = model.walls.map(([x1, y1, x2, y2, t], i) => ({ a: P(x1, y1), b: P(x2, y2), t: t * k, len: Math.hypot(x2 - x1, y2 - y1), hidden: hidden.has(i), glass: glassy.has(i), color: tint[i] }));
   model.holes.forEach(([iw, large, dc, kind]) => {
     const wl = walls[iw];
     if (!wl || !wl.len) return;
@@ -820,7 +823,7 @@ class Walls3D {
     host.prepend(this.canvas);
     this.host = host;
     let hs = 5381; for (const ch of plan.walls?.edits || "") hs = (hs * 33 + ch.charCodeAt(0)) | 0;
-    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
+    const src = `${plan.walls?.sens ?? ""}|${plan.walls?.color ?? ""}|${plan.walls?.tol ?? ""}|${hs}|${JSON.stringify(plan.walls?.fit || "")}|${plan.walls?.model?.walls?.length || 0}|${plan.walls?.model?.hidden || ""}|${plan.walls?.model?.glass || ""}|${JSON.stringify(plan.walls?.model?.columns || "")}|${(plan.walls?.clean || "").length}|${plan.walls?.hot || ""}|${JSON.stringify((plan.walls?.model?.rooms || []).map((r) => r.color || 0))}|${JSON.stringify(plan.walls?.model?.holes || "")}|${(plan.walls?.model?.walls || []).length}|${(plan.walls?.clean || "").slice(-40)}|${plan.image}`;
     if (this.src !== src) {
       this.src = src; this.data = null; this.hotKey = null;
       const d = await w3dAnalyse(plan).catch(() => null);
@@ -937,7 +940,8 @@ class Walls3D {
     const gl = this.gl, { boxes, aspect, img, world } = this.data;
     const H = this.wallH = world ? world.H : 0.075;   // wall height, plan width = 1
     const v = [];
-    const side = [0.93, 0.93, 0.91], top = [0.28, 0.30, 0.34], glass = [0.62, 0.8, 0.95];
+    const side0 = [0.93, 0.93, 0.91], top0 = [0.28, 0.30, 0.34], glass = [0.62, 0.8, 0.95];
+    let side = side0, top = top0;
     const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) v.push(...q, ...n, ...col); };
     // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
     const piece = (a, b, s0, s1, t, y0, y1, col, colTop) => {
@@ -956,6 +960,7 @@ class Walls3D {
       const lintel = H * 2100 / 2700, sill = H * 900 / 2700;
       for (const wl of world.walls) {
         if (wl.hidden) continue;
+        const side = wl.color || side0, top = wl.color ? wl.color.map((c) => c * 0.72) : top0;
         const L = Math.hypot(wl.b[0] - wl.a[0], wl.b[1] - wl.a[1]) || 1, ext = wl.t / 2 / L;
         // the ends go on by half the thickness: the corners close
         const a = [wl.a[0] - (wl.b[0] - wl.a[0]) * ext, wl.a[1] - (wl.b[1] - wl.a[1]) * ext];
