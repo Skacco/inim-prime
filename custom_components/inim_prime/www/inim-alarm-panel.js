@@ -329,7 +329,7 @@ const EN = {
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
   "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.": "Tap a wall: it becomes glass, then goes, then is a wall again. Tap a corner to add or remove a column.",
-  "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (verde acqua), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.": "Tap a wall to add a window (light blue). Tap it again: tall window without shutters (teal), French window (purple), door (brown), armoured door (dark grey), opening (light grey), then it goes.",
+  "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.": "Tap a wall to add a window (light blue). Tap it again: tall window without shutters (yellow), French window (purple), door (brown), armoured door (dark grey), opening (light grey), then it goes.",
   "Trascina col dito da un capo all'altro del muro.": "Drag from one end of the wall to the other.",
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
@@ -1090,7 +1090,7 @@ const W3D_FLOORS = {
   cemento: "Cemento", piantina: "Disegno originale",
 };
 // what each hole is: [name, colour in the 2D editor]
-const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#26a69a"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], [-1]: ["Passaggio", "#bdbdbd"] };
+const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#fdd835"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], [-1]: ["Passaggio", "#bdbdbd"] };
 // colours to choose: shutters, doors, the armoured door
 const W3D_COLORS = {
   shutter: [["Marrone", [92, 56, 36]], ["Verde", [62, 96, 64]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]], ["Legno chiaro", [176, 128, 82]]],
@@ -2993,7 +2993,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
-          open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (verde acqua), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
+          open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: pavimento in legno e ringhiera dove non c'è muro. Trascina un angolo per cambiarne la misura, tocca la terrazza per toglierla.",
