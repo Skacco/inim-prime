@@ -335,9 +335,10 @@ const EN = {
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
+  "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
   "Importa progetto": "Import project", "Quale piano importare?": "Which floor to import?",
   "Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.": "Or import the project made with ArchiFacile or Sweet Home 3D.",
-  "Scale": "Stairs", "Trascina col dito da dove parte la scala a dove arriva. Tocca una scala per toglierla.": "Drag from where the stairs start to where they arrive. Tap stairs to remove them.",
+  "Scale": "Stairs", "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Tocca una scala: diventa a scendere (scura), poi sparisce.": "Drag from where the stairs start to where they arrive (they go up that way). Tap stairs: they go down (dark), then they go.",
   "Sensori": "Sensors", "Aspetto": "Look", "Modifica la casa": "Edit the house",
   "Facciata e pavimenti si scelgono sui piani con un progetto: apri Muri, porte e finestre e tocca Trasforma in progetto.": "Facade and floors are chosen on floors with a project: open Walls, doors and windows and tap Turn into a project.",
   "Scuri": "Shutters", "Porte": "Doors", "Porta blindata": "Armoured door", "Marrone": "Brown", "Verde": "Green", "Bianco": "White", "Antracite": "Anthracite",
@@ -869,7 +870,7 @@ function afWorld(model, fit, w, h) {
     return { c: P(x, y), s: th * 1.2 * k };
   });
   // stairs: a box drawn from where they start to where they arrive
-  const stairs = (model.stairs || []).map(([x1, y1, x2, y2]) => ({ a: P(x1, y1), b: P(x2, y2), horiz: Math.abs(x2 - x1) >= Math.abs(y2 - y1),
+  const stairs = (model.stairs || []).map(([x1, y1, x2, y2, down]) => ({ a: P(x1, y1), b: P(x2, y2), down: Boolean(down), horiz: Math.abs(x2 - x1) >= Math.abs(y2 - y1),
     n: Math.max(3, Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 280)) }));
   // walls at half their height (a doll's house): the rooms stay visible from above
   return { walls, rooms, columns, stairs, k, H: (model.rooms[0]?.h || 2700) * k * 0.5 };
@@ -992,10 +993,10 @@ function w3dSvg(pl, base) {
     if (kind === 2001 || kind === 3001) o.push(ln("#5aa9d6", t * 1.15), ln("#bfe3f5", t * 0.8));
     else o.push(ln("#ffffff", t * 1.1));
   });
-  (model.stairs || []).forEach(([x1, y1, x2, y2]) => {
+  (model.stairs || []).forEach(([x1, y1, x2, y2, down]) => {
     const [a, b] = [P(x1, y1), P(x2, y2)], horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1), nn = Math.max(3, Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 280));
     const X = Math.min(a[0], b[0]), Y = Math.min(a[1], b[1]), W = Math.abs(b[0] - a[0]), H2 = Math.abs(b[1] - a[1]), lw = n(Math.max(w, h) * 0.002);
-    o.push(`<rect x="${n(X)}" y="${n(Y)}" width="${n(W)}" height="${n(H2)}" fill="#ece6da" stroke="#b9ad97" stroke-width="${lw}"/>`);
+    o.push(`<rect x="${n(X)}" y="${n(Y)}" width="${n(W)}" height="${n(H2)}" fill="${down ? "#c9c2b5" : "#ece6da"}" stroke="#b9ad97" stroke-width="${lw}"/>`);
     for (let i = 1; i < nn; i++) { const q = i / nn; o.push(horiz ? `<line x1="${n(a[0] + (b[0] - a[0]) * q)}" y1="${n(a[1])}" x2="${n(a[0] + (b[0] - a[0]) * q)}" y2="${n(b[1])}" stroke="#b9ad97" stroke-width="${lw}"/>`
       : `<line x1="${n(a[0])}" y1="${n(a[1] + (b[1] - a[1]) * q)}" x2="${n(b[0])}" y2="${n(a[1] + (b[1] - a[1]) * q)}" stroke="#b9ad97" stroke-width="${lw}"/>`); }
   });
@@ -1060,6 +1061,7 @@ const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 3001: ["Portafinestra", "#7e57
 const W3D_COLORS = {
   shutter: [["Marrone", [92, 56, 36]], ["Verde", [62, 96, 64]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]], ["Legno chiaro", [176, 128, 82]]],
   door: [["Legno", [140, 94, 56]], ["Noce", [104, 66, 40]], ["Bianco", [240, 238, 232]], ["Grigio", [150, 150, 150]]],
+  stairs: [["Pietra chiara", [222, 216, 205]], ["Marmo bianco", [242, 240, 236]], ["Legno", [176, 128, 82]], ["Grigio", [150, 150, 150]], ["Antracite", [70, 72, 76]]],
   armored: [["Antracite", [60, 62, 66]], ["Marrone scuro", [78, 54, 40]], ["Verde scuro", [40, 70, 52]], ["Bianco", [236, 236, 230]]],
 };
 const W3D_WOOD = { parquet: ["#c8955c", "#bd8a52", "#d2a067", "#b98450"], parquet_noce: ["#8a5a35", "#7f5230", "#94623b", "#7a4e2d"], parquet_scuro: ["#4d3527", "#45301f", "#563b2b", "#3f2b1e"] };
@@ -1228,6 +1230,16 @@ class Walls3D {
         if (kind === "piantina") continue;
         g.fillStyle = pats[kind] ||= w3dFloorPattern(g, kind, pxmm);
         g.beginPath(); rm.poly.map(toPx).forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); g.fill();
+      }
+      // stairs going down: a dark opening in the floor, each step darker
+      for (const st of world.stairs.filter((x) => x.down)) {
+        const [a, b] = [toPx(st.a), toPx(st.b)];
+        for (let i = 0; i < st.n; i++) {
+          const q0 = i / st.n, q1 = (i + 1) / st.n, v = Math.round(200 - 150 * q1);
+          g.fillStyle = `rgb(${v},${v - 4},${v - 10})`;
+          if (st.horiz) g.fillRect(Math.min(a[0] + (b[0] - a[0]) * q0, a[0] + (b[0] - a[0]) * q1), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]) / st.n + 0.5, Math.abs(b[1] - a[1]));
+          else g.fillRect(Math.min(a[0], b[0]), Math.min(a[1] + (b[1] - a[1]) * q0, a[1] + (b[1] - a[1]) * q1), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]) / st.n + 0.5);
+        }
       }
       g.fillStyle = "rgba(229, 57, 53, .5)";
       const inside = (pt, poly) => {
@@ -1399,8 +1411,8 @@ class Walls3D {
         if (s < 1) piece(a, b, s, 1, wl.t, 0, H, side, top, sideB);
       }
     }
-    for (const st of world?.stairs || []) {   // steps, each a little higher, up to the top of the walls
-      const { a, b, horiz, n } = st, step = [0.86, 0.84, 0.8], stepTop = [0.93, 0.92, 0.89];
+    for (const st of (world?.stairs || []).filter((x) => !x.down)) {   // steps, each a little higher, up to the top of the walls
+      const { a, b, horiz, n } = st, stepTop = (this.style?.colors?.stairs || W3D_COLORS.stairs[0][1]).map((c) => c / 255), step = stepTop.map((c) => c * 0.88);
       const p0 = horiz ? [a[0], (a[1] + b[1]) / 2] : [(a[0] + b[0]) / 2, a[1]], p1 = horiz ? [b[0], (a[1] + b[1]) / 2] : [(a[0] + b[0]) / 2, b[1]];
       const wd = horiz ? Math.abs(b[1] - a[1]) : Math.abs(b[0] - a[0]);
       for (let i = 0; i < n; i++) piece(p0, p1, i / n, (i + 1) / n, wd, 0, H * (i + 1) / n, step, stepTop);
@@ -2657,7 +2669,7 @@ class InimAlarmPanel extends HTMLElement {
     const cols = { ...(we.plan.walls?.colors || {}), ...(we.colors || {}) };
     const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
     return `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
-      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}
+      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("stairs", "Scale")}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
         <select data-wfloor="${esc(n)}">${Object.entries(W3D_FLOORS).map(([k, l]) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}`;
   }
@@ -2772,7 +2784,7 @@ class InimAlarmPanel extends HTMLElement {
           open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
-          stairs: "Trascina col dito da dove parte la scala a dove arriva. Tocca una scala per toglierla.",
+          stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Tocca una scala: diventa a scendere (scura), poi sparisce.",
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
           unclean: "Passa col dito dove vuoi rivedere la piantina com'era.",
         }[we.mtool] || "")}</div>
@@ -2933,7 +2945,10 @@ class InimAlarmPanel extends HTMLElement {
           // stairs: a tap on one takes it away
           if (w.mtool === "stairs" && e.type === "pointerdown") {
             const all = w.model.stairs || [], hit = all.findIndex(([x1, y1, x2, y2]) => mx >= Math.min(x1, x2) && mx <= Math.max(x1, x2) && my >= Math.min(y1, y2) && my <= Math.max(y1, y2));
-            if (hit >= 0) { w.model = { ...w.model, stairs: all.filter((_, i) => i !== hit) }; w.dragStart = null; this._wallDraw(); return; }
+            if (hit >= 0) {   // stairs going up -> going down -> none
+              w.model = { ...w.model, stairs: all[hit][4] ? all.filter((_, i) => i !== hit) : all.map((st, i) => (i === hit ? [...st.slice(0, 4), 1] : st)) };
+              w.dragStart = null; this._wallDraw(); return;
+            }
           }
           // a new wall, room or stairs: dragged; the ends catch the corners nearby and lie straight
           const ends = w.model.walls.flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
@@ -3103,10 +3118,10 @@ class InimAlarmPanel extends HTMLElement {
       g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
     });
     g.setLineDash([]);
-    (we.model?.stairs || []).forEach(([x1, y1, x2, y2]) => {   // stairs: a box with its steps
+    (we.model?.stairs || []).forEach(([x1, y1, x2, y2, down]) => {   // stairs: a box with its steps (dark: going down)
       const [a, b] = [P(x1, y1), P(x2, y2)], horiz = Math.abs(x2 - x1) >= Math.abs(y2 - y1);
       const n = Math.max(3, Math.round(Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) / 280));
-      g.fillStyle = "rgba(255,152,0,.18)"; g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
+      g.fillStyle = down ? "rgba(60,60,60,.45)" : "rgba(255,152,0,.18)"; g.fillRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
       g.strokeStyle = "#ff9800"; g.lineWidth = 1.5; g.strokeRect(Math.min(a[0], b[0]), Math.min(a[1], b[1]), Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
       g.beginPath();
       for (let i = 1; i < n; i++) { const q = i / n; if (horiz) { const x = a[0] + (b[0] - a[0]) * q; g.moveTo(x, a[1]); g.lineTo(x, b[1]); } else { const y = a[1] + (b[1] - a[1]) * q; g.moveTo(a[0], y); g.lineTo(b[0], y); } }
