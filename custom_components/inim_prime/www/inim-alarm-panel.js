@@ -329,7 +329,7 @@ const EN = {
   "Pulisci pavimento: passa sopra tappeti e mobili da togliere.": "Clean the floor: brush over rugs and furniture to take away.",
   "Importa ArchiFacile": "Import ArchiFacile",
   "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.": "Tap a wall: it becomes glass, then goes, then is a wall again. Tap a corner to add or remove a column.",
-  "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.": "Tap a wall to add a window (light blue). Tap it again: tall window without shutters (yellow), French window (purple), door (brown), armoured door (dark grey), opening (light grey), then it goes.",
+  "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), finestra piccola in alto senza scuri (rosa), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), basculante (blu), passaggio (grigio chiaro), poi sparisce.": "Tap a wall to add a window (light blue). Tap it again: tall window without shutters (yellow), small high window without shutters (pink), French window (purple), door (brown), armoured door (dark grey), up-and-over garage door (blue), opening (light grey), then it goes.",
   "Trascina col dito da un capo all'altro del muro.": "Drag from one end of the wall to the other.",
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
@@ -339,7 +339,7 @@ const EN = {
   "Piano": "Floor", "Va su": "It goes to", "quando salvi": "when you save",
   "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
   "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
-  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window",
+  "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window", "Finestra piccola": "Small window", "Basculante": "Garage door",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
   "Nome della stanza (lascia vuoto per cancellarla)": "Room name (leave empty to delete it)", "Cancellare la stanza": "Delete the room", "con i suoi muri?": "with its walls?", "Muri alti": "Tall walls", "Muri bassi": "Low walls", "Anteprima 3D": "3D preview",
@@ -1023,7 +1023,7 @@ function w3dSvg(pl, base) {
     const d0 = Math.max(0, dc - large), d1 = Math.min(L, dc);
     const a = P(v[0] + ux * d0, v[1] + uy * d0), b = P(v[0] + ux * d1, v[1] + uy * d1), t = v[4] * k;
     const ln = (col, wd) => `<line x1="${n(a[0])}" y1="${n(a[1])}" x2="${n(b[0])}" y2="${n(b[1])}" stroke="${col}" stroke-width="${n(wd)}"/>`;
-    if (kind === 2001 || kind === 2002 || kind === 3001) o.push(ln("#5aa9d6", t * 1.15), ln("#bfe3f5", t * 0.8));
+    if (kind === 2001 || kind === 2002 || kind === 2003 || kind === 3001) o.push(ln("#5aa9d6", t * 1.15), ln("#bfe3f5", t * 0.8));
     else o.push(ln("#ffffff", t * 1.1));
   });
   for (const [key, fill, line] of [["terraces", "#e3d3c0", "#8d6e63"], ["pergolas", "none", "#607d8b"]]) {
@@ -1095,13 +1095,14 @@ const W3D_FLOORS = {
   cemento: "Cemento", piantina: "Disegno originale",
 };
 // what each hole is: [name, colour in the 2D editor]
-const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#fdd835"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], [-1]: ["Passaggio", "#bdbdbd"] };
+const W3D_HOLE = { 2001: ["Finestra", "#29b6f6"], 2002: ["Finestra verticale", "#fdd835"], 2003: ["Finestra piccola", "#f06292"], 3001: ["Portafinestra", "#7e57c2"], 1001: ["Porta", "#8d6e63"], 1002: ["Porta blindata", "#37474f"], 1003: ["Basculante", "#3949ab"], [-1]: ["Passaggio", "#bdbdbd"] };
 // colours to choose: shutters, doors, the armoured door
 const W3D_COLORS = {
   shutter: [["Marrone", [92, 56, 36]], ["Verde", [62, 96, 64]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]], ["Legno chiaro", [176, 128, 82]]],
   door: [["Legno", [140, 94, 56]], ["Noce", [104, 66, 40]], ["Bianco", [240, 238, 232]], ["Grigio", [150, 150, 150]]],
   pergola: [["Legno", [150, 104, 64]], ["Noce", [104, 66, 40]], ["Bianco", [236, 236, 230]], ["Antracite", [60, 62, 66]]],
   stairs: [["Pietra chiara", [222, 216, 205]], ["Marmo bianco", [242, 240, 236]], ["Legno", [176, 128, 82]], ["Grigio", [150, 150, 150]], ["Antracite", [70, 72, 76]]],
+  garage: [["Verde", [46, 94, 62]], ["Grigio", [150, 150, 150]], ["Bianco", [236, 236, 230]], ["Marrone", [104, 66, 40]], ["Antracite", [60, 62, 66]]],
   armored: [["Antracite", [60, 62, 66]], ["Marrone scuro", [78, 54, 40]], ["Verde scuro", [40, 70, 52]], ["Bianco", [236, 236, 230]]],
 };
 const W3D_WOOD = { parquet: ["#c8955c", "#bd8a52", "#d2a067", "#b98450"], parquet_noce: ["#8a5a35", "#7f5230", "#94623b", "#7a4e2d"], parquet_scuro: ["#4d3527", "#45301f", "#563b2b", "#3f2b1e"] };
@@ -1450,6 +1451,7 @@ class Walls3D {
     const facade = (this.style?.facade || W3D_FACADE).map((c) => c / 255), shutter = (this.style?.colors?.shutter || W3D_COLORS.shutter[0][1]).map((c) => c / 255);
     const frame = [0.97, 0.97, 0.95], stone = [0.83, 0.81, 0.77];
     const wood = (this.style?.colors?.door || W3D_COLORS.door[0][1]).map((c) => c / 255), armour = (this.style?.colors?.armored || W3D_COLORS.armored[0][1]).map((c) => c / 255);
+    const garage = (this.style?.colors?.garage || W3D_COLORS.garage[0][1]).map((c) => c / 255);
     let side = side0, top = top0, out = v;
     const quad = (a, b, c, d, n, col) => { for (const q of [a, b, c, a, c, d]) out.push(...q, ...n, ...col); };
     // a piece of wall along a-b, from s0 to s1 (0..1), thick t, from y0 to y1
@@ -1512,9 +1514,18 @@ class Walls3D {
         for (const ho of holes) {
           const s0 = sc(ho.s0), s1 = sc(ho.s1);
           if (s0 > s) piece(a, b, s, s0, wl.t, 0, H, side, top, sideB);
-          const lt = ho.kind === 2002 ? H * 2450 / 2700 : lintel;   // a tall window goes higher
+          const lt = ho.kind === 2002 ? H * 2450 / 2700 : ho.kind === 2003 ? H * 2350 / 2700 : lintel;   // a tall window goes higher, a small one sits high up
           piece(a, b, s0, s1, wl.t, lt, H, side, top, sideB);
           if (ho.kind === 2002) { const sl = H * 350 / 2700; piece(a, b, s0, s1, wl.t, 0, sl, side, top, sideB); windowAt(a, b, s0, s1, wl.t, sl, lt, Lx); }   // tall and narrow, no shutters
+          else if (ho.kind === 2003) { const sl = H * 1750 / 2700; piece(a, b, s0, s1, wl.t, 0, sl, side, top, sideB); windowAt(a, b, s0, s1, wl.t, sl, lt, Lx); }   // small, high, no shutters (a basement)
+          else if (ho.kind === 1003) {   // an up-and-over garage door: a ribbed panel in its colour, a frame round it
+            const d = fw / Lx;
+            piece(a, b, s0, s0 + d, wl.t * 1.05, 0, lintel, frame, frame); piece(a, b, s1 - d, s1, wl.t * 1.05, 0, lintel, frame, frame);
+            piece(a, b, s0, s1, wl.t * 1.05, lintel - fh, lintel, frame, frame);
+            piece(a, b, s0 + d, s1 - d, wl.t * 0.3, 0, lintel - fh, garage, garage);
+            const ribs = 7, rib = garage.map((c) => c * 0.8);
+            for (let i = 1; i < ribs; i++) { const y = (lintel - fh) * i / ribs; piece(a, b, s0 + d, s1 - d, wl.t * 0.4, y - fh * 0.25, y + fh * 0.25, rib, rib); }
+          }
           else if (ho.kind === 2001) { piece(a, b, s0, s1, wl.t, 0, sill, side, top, sideB); windowAt(a, b, s0, s1, wl.t, sill, lintel, Lx); shutters(a, b, s0, s1, sill, lintel); }
           else if (ho.kind === 3001) { windowAt(a, b, s0, s1, wl.t, fh * 0.7, lintel, Lx); shutters(a, b, s0, s1, 0, lintel); }   // a French window: glass down to the floor
           else if (ho.kind === 1001 || ho.kind === 1002) {   // a door: white frame, leaf (closed); an armoured door: thicker, its own colour
@@ -2893,7 +2904,7 @@ class InimAlarmPanel extends HTMLElement {
     const cols = { ...(we.plan.walls?.colors || {}), ...(we.colors || {}) };
     const row = (key, label) => `<div class="wlook"><span>${t(label)}</span>${W3D_COLORS[key].map(([n, c]) => `<button class="wsw2 ${c.join() === (cols[key] || W3D_COLORS[key][0][1]).join() ? "sel" : ""}" data-wcolor="${key}" data-c="${c.join()}" title="${t(n)}" style="background:rgb(${c.join()})"></button>`).join("")}</div>`;
     return `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
-      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}
+      ${row("shutter", "Scuri")}${row("door", "Porte")}${row("armored", "Porta blindata")}${row("garage", "Basculante")}${row("stairs", "Scale")}${row("pergola", "Pompeiana")}
       ${model.terraces?.length ? `<div class="wlook"><span>${t("Terrazze")}</span><select data-wfloor="__terrace">${Object.entries(W3D_FLOORS).filter(([k]) => k !== "piantina").map(([k, l]) =>
         `<option value="${k}" ${(floors.__terrace || "parquet_noce") === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></div>` : ""}
       ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
@@ -3017,7 +3028,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="whelp">${t({
           walls: "Tocca un muro: diventa vetrata, poi sparisce, poi torna muro. Tocca un angolo per mettere o togliere una colonna.",
-          open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
+          open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: finestra verticale senza scuri (gialla), finestra piccola in alto senza scuri (rosa), portafinestra (viola), porta (marrone), porta blindata (grigio scuro), basculante (blu), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
           terrace: "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.",
@@ -3185,7 +3196,7 @@ class InimAlarmPanel extends HTMLElement {
             const [x1, y1, x2, y2] = w.model.walls[best], len = Math.hypot(x2 - x1, y2 - y1);
             const holes = w.model.holes.slice(), hi = holes.findIndex(([iw, large, dc]) => iw === best && bs >= dc - large - 50 && bs <= dc + 50);
             if (hi >= 0) {
-              const next = { 2001: 2002, 2002: 3001, 3001: 1001, 1001: 1002, 1002: -1 }[holes[hi][3]];
+              const next = { 2001: 2002, 2002: 2003, 2003: 3001, 3001: 1001, 1001: 1002, 1002: 1003, 1003: -1 }[holes[hi][3]];
               if (next === undefined) holes.splice(hi, 1);
               else if (next === 2002) {   // a tall window is narrow: at most 70 cm, around the same middle
                 const [iw, large, dc] = holes[hi], nl = Math.min(large, 700), mid = dc - large / 2;
