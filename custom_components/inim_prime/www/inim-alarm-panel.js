@@ -334,6 +334,11 @@ const EN = {
   "Trascina col dito da un angolo all'angolo opposto della stanza.": "Drag from one corner of the room to the opposite one.",
   "Passa col dito su tappeti e mobili da togliere dal pavimento.": "Brush over rugs and furniture to clear them from the floor.",
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
+  "Allinea i muri alla piantina, importa o togli il progetto": "Line the walls up with the plan, import or remove the project",
+  "Muro": "Wall", "Vetrata": "Glass wall", "Muro tolto": "Removed wall", "Scala": "Stairs", "Scala a scendere": "Stairs going down", "Colonna": "Column",
+  "Piano": "Floor", "Va su": "It goes to", "quando salvi": "when you save",
+  "Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.": "Drag a sensor to move it. Drag the blue circle to turn its beam, make it longer or shorter. To take it to another floor, pick the floor beside its name.",
+  "Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.": "Zones on no floor yet: tap one to put it in the middle of this floor, then drag it.",
   "Altro": "More", "Terrazza": "Terrace", "Terrazze": "Terraces", "Ringhiera": "Railing", "Muretto": "Low wall", "Pompeiana": "Pergola", "Finestra verticale": "Tall window",
   "Trascina col dito da un angolo all'altro della terrazza: nasce con la ringhiera sui lati senza muro. Toccala una volta: muretto al posto della ringhiera. Toccala ancora: sparisce. Trascina un angolo per cambiarne la misura. Il pavimento si sceglie in Aspetto.": "Drag from one corner of the terrace to the other: it starts with a railing on the sides without a wall. Tap it once: a low wall instead of the railing. Tap it again: it goes. Drag a corner to resize it. The floor is chosen in Look.",
   "Trascina col dito da un angolo all'altro della pompeiana. Trascina un angolo per cambiarne la misura, tocca la pompeiana per toglierla.": "Drag from one corner of the pergola to the other. Drag a corner to resize it, tap it to remove it.", "Stanze": "Rooms", "Tocca una stanza per cambiarle nome o per cancellarla con i suoi muri.": "Tap a room to rename it or to delete it with its walls.",
@@ -2865,9 +2870,18 @@ class InimAlarmPanel extends HTMLElement {
     const zs = (this._p?.zones || []).filter((z) => (we.plan.zones || {})[z.state]);
     const kinds = { ...(we.plan.walls?.kinds || {}), ...(we.kinds || {}) };
     const opts = [["none", "Nessun fascio"], ["vol", "Volumetrico"], ["tenda", "A tenda"], ["est", "Esterno"]];
-    return `<div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.")}</div>
-      ${zs.length ? `<div class="whotl wkinds">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
-        <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}`;
+    const plans = this._plans || [], cur = we.zones || we.plan.zones || {};
+    // the zones on no floor: those of the other floors (with the moves made here) and of this one left out
+    const elsewhere = new Set(Object.values(we.moves || {}).length ? Object.keys(we.moves) : []);
+    plans.forEach((pl, i) => { if (i !== we.idx) Object.keys(pl.zones || {}).forEach((id) => elsewhere.add(id)); });
+    const free = (this._p?.zones || []).filter((z) => !cur[z.state] && !elsewhere.has(z.state));
+    const zs2 = (this._p?.zones || []).filter((z) => cur[z.state]);
+    const floorSel = (id) => plans.length > 1 ? `<select data-wzfloor="${esc(id)}" title="${t("Piano")}">${plans.map((pl, i) => `<option value="${i}" ${i === we.idx ? "selected" : ""}>${esc(pl.name || "")}</option>`).join("")}</select>` : "";
+    return `<div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.")}</div>
+      ${zs2.length ? `<div class="whotl wkinds">${zs2.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
+        <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select>${floorSel(z.state)}</label>`).join("")}</div>` : ""}
+      ${free.length ? `<div class="whelp">${t("Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.")}</div>
+        <div class="chips">${free.map((z) => `<span class="chip pchip" data-wzadd="${esc(z.state)}"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._zoneName(z))}</span>`).join("")}</div>` : ""}`;
   }
 
   // the editor's "Aspetto" tab: facade, shutters, doors, each room's floor
@@ -2987,6 +3001,11 @@ class InimAlarmPanel extends HTMLElement {
       if (!brushes && ["clean", "unclean"].includes(we.mtool)) we.mtool = "walls";
       // the small 3D in the top right corner of the walls tab, shown or hidden by its button (remembered)
       let p3on = true; try { p3on = localStorage.getItem("inim-panel-wprev") !== "0"; } catch (e) { /* no storage */ }
+      // what the colours of the 2D drawing are
+      const lg = (c, l, st = "") => `<span class="wlg"><i style="background:${c};${st}"></i>${t(l)}</span>`;
+      const legend = we.model ? `<div class="wlegend">${lg("rgb(46,160,67)", "Muro")}${lg("rgb(178,235,242)", "Vetrata")}${lg("transparent", "Muro tolto", "border:2px dashed #888")}
+        ${Object.values(W3D_HOLE).map(([l, c]) => lg(c, l)).join("")}${lg("rgba(255,152,0,.35)", "Scala", "border:2px solid #ff9800")}${lg("rgba(60,60,60,.6)", "Scala a scendere", "border:2px solid #ff9800")}
+        ${lg("#ff9800", "Colonna", "border-radius:2px")}${lg("rgba(139,94,60,.35)", "Terrazza", "border:2px solid #8d6e63")}${lg("transparent", "Pompeiana", "border:2px solid #607d8b")}</div>` : "";
       const undo = `<button class="small" data-wundo ${we.undo?.length ? "" : "disabled"}><ha-icon icon="mdi:undo"></ha-icon>${t("Indietro")}</button>`;
       const wallsHtml = we.model ? `
         <div class="ptools wfit">
@@ -3008,7 +3027,7 @@ class InimAlarmPanel extends HTMLElement {
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
           unclean: "Passa col dito dove vuoi rivedere la piantina com'era.",
         }[we.mtool] || "")}</div>
-        <details class="wmore"><summary class="muted">${t("Altro")}</summary>
+        <details class="wmore"><summary class="muted">${t("Allinea i muri alla piantina, importa o togli il progetto")}</summary>
           <div class="ptools wfit"><span class="muted">${t("Sposta i muri verdi sopra quelli della piantina")}</span>
           ${fitb("l", "mdi:arrow-left", "Sinistra")}${fitb("r", "mdi:arrow-right", "Destra")}${fitb("u", "mdi:arrow-up", "Su")}${fitb("d", "mdi:arrow-down", "Giù")}
           ${fitb("out", "mdi:minus", "Più piccolo")}${fitb("in", "mdi:plus", "Più grande")}${fitb("auto", "mdi:fit-to-page-outline", "Adatta da solo")}</div>
@@ -3046,7 +3065,7 @@ class InimAlarmPanel extends HTMLElement {
         </div>
         <div class="wtabs">${tabs.map(([id, icon, label]) => `<button class="wtab ${tabId === id ? "sel" : ""}" data-wtab="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}</button>`).join("")}</div>
         ${content}
-      </div>${tabId === "walls" ? `<div class="wsplit"><div class="planwrap pl-we"></div>${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : ""}</div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
+      </div>${tabId === "walls" ? `<div class="wsplit"><div class="planwrap pl-we"></div><div class="wside">${p3on ? `<div class="wprev3"><span class="muted">${t("Anteprima 3D")}</span><div class="planwrap pl-w3 small"></div></div>` : ""}${legend}</div></div>` : `<div class="planwrap pl-w3">${dots(draft, false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(draft, draft.walls.dirs, draft.walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`}`;
     } else if (layout === "casa") {
       // the walls raised from the picture (see Walls3D), one floor at a time
@@ -3092,7 +3111,7 @@ class InimAlarmPanel extends HTMLElement {
     if (!w) return;
     const cp = (o) => (o ? { ...o } : o);
     (w.undo ||= []).push({ edits: w.edits.slice(), clean: w.clean.slice(), model: w.model, fit: cp(w.fit), color: w.color, base: w.base,
-      zones: cp(w.zones), dirs: cp(w.dirs), ranges: cp(w.ranges), kinds: cp(w.kinds), colors: cp(w.colors), facade: w.facade, floors: cp(w.floors), hot: new Set(w.hot) });
+      zones: cp(w.zones), dirs: cp(w.dirs), ranges: cp(w.ranges), kinds: cp(w.kinds), colors: cp(w.colors), facade: w.facade, floors: cp(w.floors), moves: cp(w.moves), hot: new Set(w.hot) });
     if (w.undo.length > 60) w.undo.shift();
   }
 
@@ -3391,7 +3410,7 @@ class InimAlarmPanel extends HTMLElement {
     we.model.walls.forEach(([x1, y1, x2, y2, th], i) => {
       const off = hid.has(i), gw = gls.has(i);   // taken away: dashed; glass: light blue
       g.setLineDash(off ? [6, 6] : []);
-      g.strokeStyle = off ? "rgba(120, 120, 120, .8)" : gw ? "rgba(41, 182, 246, .9)" : "rgba(46, 160, 67, .85)";
+      g.strokeStyle = off ? "rgba(120, 120, 120, .8)" : gw ? "rgba(178, 235, 242, .95)" : "rgba(46, 160, 67, .85)";
       g.lineWidth = Math.max(2, th * f.kx * k * (off ? 0.5 : 1));
       g.beginPath(); g.moveTo(...P(x1, y1)); g.lineTo(...P(x2, y2)); g.stroke();
     });
@@ -3519,6 +3538,23 @@ class InimAlarmPanel extends HTMLElement {
       (this._wallEdit.floors ||= {})[el.dataset.wfloor] = el.value;
       this._sig = ""; this._maybeRender();
     }));
+    // a sensor sent to another floor (it goes there on Salva, in the middle) or added to this one
+    root.querySelectorAll("[data-wzfloor]").forEach((el) => el.addEventListener("change", () => {
+      const we2 = this._wallEdit, id = el.dataset.wzfloor, to = Number(el.value);
+      if (to === we2.idx) return;
+      this._wSnap(we2);
+      we2.zones = { ...(we2.zones || we2.plan.zones || {}) }; delete we2.zones[id];
+      we2.moves = { ...(we2.moves || {}), [id]: to };
+      this._toast(`${t("Va su")} ${this._plans?.[to]?.name || ""} ${t("quando salvi")}`);
+      this._sig = ""; this._maybeRender();
+    }));
+    root.querySelectorAll("[data-wzadd]").forEach((el) => el.addEventListener("click", () => {
+      const we2 = this._wallEdit, id = el.dataset.wzadd;
+      this._wSnap(we2);
+      we2.zones = { ...(we2.zones || we2.plan.zones || {}), [id]: [50, 50] };
+      if (we2.moves?.[id] !== undefined) { we2.moves = { ...we2.moves }; delete we2.moves[id]; }
+      this._sig = ""; this._maybeRender();
+    }));
     root.querySelectorAll("[data-wkind]").forEach((el) => el.addEventListener("change", () => {
       const we2 = this._wallEdit; this._wSnap(we2);
       (we2.kinds ||= {})[el.dataset.wkind] = el.value;
@@ -3586,7 +3622,16 @@ class InimAlarmPanel extends HTMLElement {
     root.querySelectorAll("[data-wact]").forEach((el) => el.addEventListener("click", async () => {
       const we2 = this._wallEdit;
       if (el.dataset.wact === "save") {
-        const plans2 = (this._plans || []).map((pl, i) => i !== we2.idx ? pl : this._wallDraft());
+        const draft2 = this._wallDraft(), kinds2 = draft2.walls?.kinds || {};
+        const plans2 = (this._plans || []).map((pl, i) => {
+          if (i === we2.idx) return draft2;
+          // the sensors sent to this floor: in the middle, with their kind of beam
+          const ids = Object.entries(we2.moves || {}).filter(([, to]) => to === i).map(([id]) => id);
+          if (!ids.length) return pl;
+          const zones = { ...(pl.zones || {}) }, kinds = { ...(pl.walls?.kinds || {}) };
+          ids.forEach((id) => { zones[id] ||= [50, 50]; if (kinds2[id]) kinds[id] = kinds2[id]; });
+          return { ...pl, zones, walls: { ...(pl.walls || {}), ...(Object.keys(kinds).length ? { kinds } : {}) } };
+        });
         try {
           await this._hass.connection.sendMessagePromise({ type: "inim_prime/floorplans_set", entry_id: this._p.entry_id, plans: plans2 });
           this._plans = plans2;
@@ -4961,12 +5006,16 @@ const STYLE = `
      narrow: the 3D floats in the top right corner of the 2D */
   .wsplit { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) min(40%, 460px); gap: 12px; align-items: start; }
   .wsplit > .pl-we { min-width: 0; }
-  .wsplit .wprev3 { position: sticky; top: 8px; margin: 0; padding: 4px 6px 6px; box-sizing: border-box;
+  .wside { position: sticky; top: 8px; display: flex; flex-direction: column; gap: 10px; }
+  .wlegend { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px 12px; padding: 10px 12px; font-size: 13px;
+    background: var(--card-background-color, #1c1c1c); border-radius: 12px; }
+  .wlg { display: flex; align-items: center; gap: 8px; } .wlg i { width: 14px; height: 14px; border-radius: 50%; flex: none; box-sizing: border-box; }
+  .wsplit .wprev3 { margin: 0; padding: 4px 6px 6px; box-sizing: border-box;
     background: var(--card-background-color, #1c1c1c); border-radius: 12px; box-shadow: 0 2px 12px rgba(0, 0, 0, .4); }
   .wsplit .wprev3 .pl-w3.small { height: 320px; min-height: 0; }
-  .wsplit:not(:has(.wprev3)) { grid-template-columns: minmax(0, 1fr); }
+  .wsplit:not(:has(.wside > *)) { grid-template-columns: minmax(0, 1fr); }
   @media (max-width: 700px) {
-    .wsplit { display: block; }
+    .wsplit { display: block; } .wside { position: static; margin-top: 10px; }
     .wsplit .wprev3 { position: absolute; top: 8px; right: 8px; z-index: 3; width: 48%; }
     .wsplit .wprev3 .pl-w3.small { height: 170px; }
   }
