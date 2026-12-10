@@ -672,14 +672,34 @@ function afParse(text) {
   return { walls, holes, rooms };
 }
 
-// where the project goes on the picture: its outline on the outline of the house drawn there
-// (the largest blob that differs from the paper around it: walls, floors, furniture; a logo or
-// a title on the side is a separate, smaller blob)
+// where the project goes on the picture: its outline on the outline of the house drawn there.
+// First the walls found in the picture (their largest connected group), if its shape is the
+// project's; else the largest blob that differs from the paper around it (walls, floors,
+// furniture; a logo or a title on the side is a separate, smaller blob)
 function afFit(model, base) {
-  const { w, h, rgb } = base;
+  const { w, h, rgb, auto } = base;
   const X = model.walls.flatMap((v) => [v[0], v[2]]), Y = model.walls.flatMap((v) => [v[1], v[3]]);
   const t = Math.max(...model.walls.map((v) => v[4])) / 2;
   const mx0 = Math.min(...X) - t, mx1 = Math.max(...X) + t, my0 = Math.min(...Y) - t, my1 = Math.max(...Y) + t;
+  const fitTo = (b) => {
+    const kx = (b.x1 - b.x0) / (mx1 - mx0), ky = (b.y1 - b.y0) / (my1 - my0);
+    return { kx, ky, x0: b.x0 - mx0 * kx, y0: b.y0 - my0 * ky };
+  };
+  // all the walls found (doors split them into pieces), less the odd stray pixel at the edges
+  let wb = null;
+  if (auto) {
+    const xs = [], ys = [];
+    for (let i = 0; i < w * h; i++) if (auto[i]) { xs.push(i % w); ys.push((i / w) | 0); }
+    if (xs.length > 50) {
+      xs.sort((p, q) => p - q); ys.sort((p, q) => p - q);
+      const q = (v, f) => v[Math.min(v.length - 1, Math.floor(v.length * f))];
+      wb = { x0: q(xs, 0.003), x1: q(xs, 0.997) + 1, y0: q(ys, 0.003), y1: q(ys, 0.997) + 1 };
+    }
+  }
+  if (wb && (wb.x1 - wb.x0) * (wb.y1 - wb.y0) > w * h * 0.04) {
+    const ratio = ((wb.x1 - wb.x0) / (wb.y1 - wb.y0)) / ((mx1 - mx0) / (my1 - my0));
+    if (ratio > 0.9 && ratio < 1.11) return fitTo(wb);
+  }
   // the paper: the middle colour of the picture's edge
   const edge = [];
   for (let x = 0; x < w; x++) edge.push(x, (h - 1) * w + x);
