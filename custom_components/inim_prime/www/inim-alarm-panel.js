@@ -338,7 +338,7 @@ const EN = {
   "Pietra chiara": "Light stone", "Marmo bianco": "White marble",
   "Importa progetto": "Import project", "Quale piano importare?": "Which floor to import?",
   "Oppure importa il progetto fatto con ArchiFacile o Sweet Home 3D.": "Or import the project made with ArchiFacile or Sweet Home 3D.",
-  "Scale": "Stairs", "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Tocca una scala: diventa a scendere (scura), poi sparisce.": "Drag from where the stairs start to where they arrive (they go up that way). Tap stairs: they go down (dark), then they go.",
+  "Scale": "Stairs", "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.": "Drag from where the stairs start to where they arrive (they go up that way). Drag a corner to resize them. Tap stairs: they go down (dark), then they go.",
   "Sensori": "Sensors", "Aspetto": "Look", "Modifica la casa": "Edit the house",
   "Facciata e pavimenti si scelgono sui piani con un progetto: apri Muri, porte e finestre e tocca Trasforma in progetto.": "Facade and floors are chosen on floors with a project: open Walls, doors and windows and tap Turn into a project.",
   "Scuri": "Shutters", "Porte": "Doors", "Porta blindata": "Armoured door", "Marrone": "Brown", "Verde": "Green", "Bianco": "White", "Antracite": "Anthracite",
@@ -2806,7 +2806,7 @@ class InimAlarmPanel extends HTMLElement {
           open: "Tocca un muro per aggiungere una finestra (azzurra). Toccala ancora: portafinestra (viola), porta (marrone), porta blindata (grigio scuro), passaggio (grigio chiaro), poi sparisce.",
           wall: "Trascina col dito da un capo all'altro del muro.",
           room: "Trascina col dito da un angolo all'angolo opposto della stanza.",
-          stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Tocca una scala: diventa a scendere (scura), poi sparisce.",
+          stairs: "Trascina col dito da dove parte la scala a dove arriva (sale in quella direzione). Trascina un angolo per cambiarne la misura. Tocca una scala: diventa a scendere (scura), poi sparisce.",
           clean: "Passa col dito su tappeti e mobili da togliere dal pavimento.",
           unclean: "Passa col dito dove vuoi rivedere la piantina com'era.",
         }[we.mtool] || "")}</div>
@@ -2974,7 +2974,23 @@ class InimAlarmPanel extends HTMLElement {
             this._wallDraw();
             return;
           }
-          // stairs: a tap on one takes it away
+          // stairs: a corner dragged makes them bigger or smaller
+          if (w.mtool === "stairs" && e.type !== "pointerdown" && w.stairDrag) {
+            const { i, kx, ky } = w.stairDrag, st = [...w.model.stairs[i]];
+            st[kx] = Math.round(mx); st[ky] = Math.round(my);
+            w.model = { ...w.model, stairs: w.model.stairs.map((v, j) => (j === i ? st : v)) };
+            this._wallDraw(); return;
+          }
+          if (w.mtool === "stairs" && e.type === "pointerdown") {
+            let corner = null;
+            (w.model.stairs || []).forEach(([x1, y1, x2, y2], i) => {
+              for (const [cx, cy, kx, ky] of [[x1, y1, 0, 1], [x2, y1, 2, 1], [x2, y2, 2, 3], [x1, y2, 0, 3]]) {
+                if (!corner && Math.hypot(mx - cx, my - cy) < near * 1.3) corner = { i, kx, ky };
+              }
+            });
+            if (corner) { w.stairDrag = corner; w.dragStart = null; return; }
+          }
+          // stairs: a tap on one turns it (going up -> going down -> none)
           if (w.mtool === "stairs" && e.type === "pointerdown") {
             const all = w.model.stairs || [], hit = all.findIndex(([x1, y1, x2, y2]) => mx >= Math.min(x1, x2) && mx <= Math.max(x1, x2) && my >= Math.min(y1, y2) && my <= Math.max(y1, y2));
             if (hit >= 0) {   // stairs going up -> going down -> none
@@ -2985,9 +3001,11 @@ class InimAlarmPanel extends HTMLElement {
           // a new wall, room or stairs: dragged; the ends catch the corners nearby and lie straight
           const ends = w.model.walls.flatMap((v) => [[v[0], v[1]], [v[2], v[3]]]);
           const snap = ([x, y]) => { const p = ends.map((q) => [q, Math.hypot(q[0] - x, q[1] - y)]).sort((a, b) => a[1] - b[1])[0]; return p && p[1] < near ? p[0].slice() : [Math.round(x), Math.round(y)]; };
-          if (e.type === "pointerdown") w.dragStart = snap([mx, my]);
+          // stairs go exactly where they are drawn; walls and rooms catch the corners nearby
+          const sn = w.mtool === "stairs" ? (p) => p.map(Math.round) : snap;
+          if (e.type === "pointerdown") w.dragStart = sn([mx, my]);
           if (!w.dragStart) return;
-          let end = snap([mx, my]);
+          let end = sn([mx, my]);
           if (w.mtool === "wall") {
             const [sx, sy] = w.dragStart;
             if (Math.abs(end[1] - sy) < Math.abs(end[0] - sx) * 0.2) end[1] = sy; else if (Math.abs(end[0] - sx) < Math.abs(end[1] - sy) * 0.2) end[0] = sx;
@@ -3084,7 +3102,7 @@ class InimAlarmPanel extends HTMLElement {
       const up = () => {
         down = false; last = null; this._dragging = false;
         const w = this._wallEdit;
-        if (w) { w.lineStart = null; w.lineSnap = null; w.dragStart = null; }
+        if (w) { w.lineStart = null; w.lineSnap = null; w.dragStart = null; w.stairDrag = null; }
         if (w?.draft) {   // the new wall or room goes into the project
           const { kind, a: [x1, y1], b: [x2, y2] } = w.draft;
           w.draft = null;
@@ -3160,6 +3178,10 @@ class InimAlarmPanel extends HTMLElement {
       g.beginPath();
       for (let i = 1; i < n; i++) { const q = i / n; if (horiz) { const x = a[0] + (b[0] - a[0]) * q; g.moveTo(x, a[1]); g.lineTo(x, b[1]); } else { const y = a[1] + (b[1] - a[1]) * q; g.moveTo(a[0], y); g.lineTo(b[0], y); } }
       g.stroke();
+      if (we.mtool === "stairs") {   // the corners to drag
+        g.fillStyle = "#fff"; g.strokeStyle = "#ff9800"; g.lineWidth = 2;
+        for (const [px, py] of [a, [b[0], a[1]], b, [a[0], b[1]]]) { g.fillRect(px - 5, py - 5, 10, 10); g.strokeRect(px - 5, py - 5, 10, 10); }
+      }
     });
     if (we.draft) {
       const [x1, y1] = we.draft.a, [x2, y2] = we.draft.b;
