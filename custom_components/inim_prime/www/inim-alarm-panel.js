@@ -1290,7 +1290,6 @@ class Walls3D {
       else for (let i = 0; i <= NR; i++) { const an = a0 - A / 2 + A * i / NR, r = reach(an); ray.push([cx + Math.cos(an) * r, cz + Math.sin(an) * r]); }
       for (let i = 0; i < (curtain ? 0 : NR); i++) {
         const P1 = ray[i], P2 = ray[i + 1];
-        if (!curtain) for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
         for (const [x, yy, z] of [lens, [P1[0], y, P1[1]], [P2[0], y, P2[1]]]) v.push(x, yy, z, 0, 1, 0, ...col.map((c) => c * 0.9 + 0.1));
       }
       // the detector: a white case with rounded edges on a plate against the wall, a milky lens
