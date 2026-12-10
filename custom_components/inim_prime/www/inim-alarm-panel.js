@@ -1276,8 +1276,13 @@ class Walls3D {
         return best;
       };
       const NR = 36, ray = [];
-      for (let i = 0; i <= NR; i++) { const an = a0 - A / 2 + A * i / NR, r = reach(an); ray.push([cx + Math.cos(an) * r, cz + Math.sin(an) * r]); }
-      for (let i = 0; i < NR; i++) {
+      if (curtain) {   // a curtain: one wide upright sheet, from the lens out to where it stops and down to the floor
+        const r = reach(a0), fx = cx + Math.cos(a0) * r, fz = cz + Math.sin(a0) * r, c2 = col.map((c) => c * 0.9 + 0.1);
+        const ly = lens[1], tri = (p, q, w2) => { for (const [x, yy, z] of [p, q, w2]) v.push(x, yy, z, 0, 1, 0, ...c2); };
+        tri(lens, [fx, ly, fz], [fx, y, fz]); tri(lens, [fx, y, fz], [lens[0], y, lens[2]]);
+      }
+      else for (let i = 0; i <= NR; i++) { const an = a0 - A / 2 + A * i / NR, r = reach(an); ray.push([cx + Math.cos(an) * r, cz + Math.sin(an) * r]); }
+      for (let i = 0; i < (curtain ? 0 : NR); i++) {
         const P1 = ray[i], P2 = ray[i + 1];
         if (!curtain) for (const [x, z] of [[cx, cz], P1, P2]) v.push(x, y, z, 0, 1, 0, ...col);
         for (const [x, yy, z] of [lens, [P1[0], y, P1[1]], [P2[0], y, P2[1]]]) v.push(x, yy, z, 0, 1, 0, ...col.map((c) => c * 0.9 + 0.1));
