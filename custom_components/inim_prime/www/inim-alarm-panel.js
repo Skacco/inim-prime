@@ -2382,7 +2382,7 @@ class InimAlarmPanel extends HTMLElement {
     const opts = [["none", "Nessun fascio"], ["vol", "Volumetrico"], ["tenda", "A tenda"], ["est", "Esterno"]];
     return `<details class="card wedit whot"><summary><ha-icon icon="mdi:motion-sensor"></ha-icon>${t("Tipo di sensore")}
         <span class="muted">${zs.filter((z) => this._fanKind(z, kinds) !== "none").length} ${t("con fascio")}</span></summary>
-      <div class="whotl">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span>${esc(this._zoneName(z))}</span>
+      <div class="whotl wkinds">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
         <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>
     </details>`;
   }
@@ -4323,6 +4323,11 @@ const STYLE = `
   .whot summary .muted { font-weight: 400; margin-left: auto; }
   .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
   .whotl .nrow { padding: 4px 0; }
+  .wkinds { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+  .wkinds .nrow { gap: 10px; }
+  .wkinds .wkn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .wkinds select { flex: none; width: 140px; padding: 5px 8px; border-radius: 8px; font: inherit; font-size: 13px;
+    background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
   .wimp { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-top: 10px; }
   .wmodel { display: inline-flex; align-items: center; gap: 6px; font-weight: 500; }
   .wfit { margin-top: 8px; align-items: center; }
