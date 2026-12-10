@@ -336,7 +336,8 @@ const EN = {
   "Passa col dito dove vuoi rivedere la piantina com'era.": "Brush where you want the plan back as it was.",
   "Altro": "More",
   "Piccolo": "Small", "Medio": "Medium", "Grande": "Large",
-  "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet": "Parquet", "Piastrelle": "Tiles", "Cemento": "Concrete", "Disegno originale": "Original drawing",
+  "Facciata e pavimenti": "Facade and floors", "Facciata": "Facade", "Parquet chiaro": "Light parquet", "Parquet noce": "Walnut parquet", "Parquet scuro": "Dark parquet",
+  "Piastrelle bianche": "White tiles", "Piastrelle beige": "Beige tiles", "Piastrelle grigie": "Grey tiles", "Piastrelle antracite": "Anthracite tiles", "Cemento": "Concrete", "Disegno originale": "Original drawing",
   "Tipo di sensore": "Sensor type", "con fascio": "with a beam", "Nessun fascio": "No beam",
   "Volumetrico": "Motion detector", "A tenda": "Curtain", "Esterno": "Outdoor",
   "Progetto": "Project",
@@ -920,17 +921,23 @@ function w3dOutside(world) {
 }
 
 // floors: parquet, tiles or concrete, drawn at their real size (mm, through the world's scale)
-const W3D_FLOORS = ["parquet", "piastrelle", "cemento", "piantina"];
+const W3D_FLOORS = {
+  parquet: "Parquet chiaro", parquet_noce: "Parquet noce", parquet_scuro: "Parquet scuro",
+  piastrelle: "Piastrelle bianche", piastrelle_beige: "Piastrelle beige", piastrelle_grigie: "Piastrelle grigie", piastrelle_antracite: "Piastrelle antracite",
+  cemento: "Cemento", piantina: "Disegno originale",
+};
+const W3D_WOOD = { parquet: ["#c8955c", "#bd8a52", "#d2a067", "#b98450"], parquet_noce: ["#8a5a35", "#7f5230", "#94623b", "#7a4e2d"], parquet_scuro: ["#4d3527", "#45301f", "#563b2b", "#3f2b1e"] };
+const W3D_TILE = { piastrelle: ["#e9e6e0", "#c9c4bb"], piastrelle_beige: ["#d9c7a7", "#b9a787"], piastrelle_grigie: ["#a9aaa8", "#8b8c8a"], piastrelle_antracite: ["#4b4d50", "#3a3c3e"] };
 function w3dFloorKind(name) {
   const n = (name || "").toLowerCase();
   return /bagno|cucin|lavand|wc|servizi|doccia|scale|ingress/.test(n) ? "piastrelle" : /garage|box|cantin|locale tecnico|centrale termica/.test(n) ? "cemento" : "parquet";
 }
 function w3dFloorPattern(g, kind, pxmm) {
   const c = document.createElement("canvas");
-  if (kind === "parquet") {
+  if (W3D_WOOD[kind]) {
     const pw = Math.max(4, 140 * pxmm), pl = pw * 7;
     c.width = Math.round(pw * 4); c.height = Math.round(pl);
-    const x = c.getContext("2d"), tones = ["#c8955c", "#bd8a52", "#d2a067", "#b98450"];
+    const x = c.getContext("2d"), tones = W3D_WOOD[kind];
     for (let i = 0; i < 4; i++) {
       const o = (i % 2) * pl / 2;
       for (const y of [o - pl, o]) { x.fillStyle = tones[(i + (y > 0 ? 1 : 0)) % 4]; x.fillRect(i * pw, y, pw, pl); }
@@ -938,12 +945,12 @@ function w3dFloorPattern(g, kind, pxmm) {
     x.strokeStyle = "rgba(90,55,25,.35)"; x.lineWidth = 1;
     for (let i = 0; i <= 4; i++) { x.beginPath(); x.moveTo(i * pw, 0); x.lineTo(i * pw, c.height); x.stroke(); }
     for (let i = 0; i < 4; i++) { const y = (i % 2) * pl / 2; x.beginPath(); x.moveTo(i * pw, y); x.lineTo((i + 1) * pw, y); x.stroke(); }
-  } else if (kind === "piastrelle") {
+  } else if (W3D_TILE[kind]) {
     const t = Math.max(6, 400 * pxmm);
     c.width = c.height = Math.round(t);
     const x = c.getContext("2d");
-    x.fillStyle = "#e9e6e0"; x.fillRect(0, 0, c.width, c.height);
-    x.strokeStyle = "#c9c4bb"; x.lineWidth = Math.max(1, t / 60); x.strokeRect(0, 0, c.width, c.height);
+    x.fillStyle = W3D_TILE[kind][0]; x.fillRect(0, 0, c.width, c.height);
+    x.strokeStyle = W3D_TILE[kind][1]; x.lineWidth = Math.max(1, t / 60); x.strokeRect(0, 0, c.width, c.height);
   } else {
     c.width = c.height = 64;
     const x = c.getContext("2d");
@@ -2469,31 +2476,29 @@ class InimAlarmPanel extends HTMLElement {
     });
   }
 
-  // the look of the floor being edited: the facade's colour, each room's floor
-  _lookList(we) {
-    const model = we.model;
-    if (!model?.walls?.length) return "";
-    const fac = we.facade || we.plan.walls?.facade || W3D_FACADE, floors = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) };
-    const names = [...new Set((model.rooms || []).map((r) => r.name).filter(Boolean))];
-    const lab = { parquet: "Parquet", piastrelle: "Piastrelle", cemento: "Cemento", piantina: "Disegno originale" };
-    return `<details class="card wedit whot"><summary><ha-icon icon="mdi:palette-outline"></ha-icon>${t("Facciata e pavimenti")}</summary>
-      <div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
-      ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
-        <select data-wfloor="${esc(n)}">${W3D_FLOORS.map((k) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(lab[k])}</option>`).join("")}</select></label>`).join("")}</div>` : ""}
-    </details>`;
-  }
-
-  // the kind of each detector on the floor being edited
-  _kindList(we) {
+  // the 3D editor's settings, in one card: the kind of each detector, the look (facade, floors)
+  _setList(we) {
     const zs = (this._p?.zones || []).filter((z) => (we.plan.zones || {})[z.state]);
-    if (!zs.length) return "";
     const kinds = { ...(we.plan.walls?.kinds || {}), ...(we.kinds || {}) };
+    const model = we.model?.walls?.length ? we.model : null;
+    if (!zs.length && !model) return "";
     const opts = [["none", "Nessun fascio"], ["vol", "Volumetrico"], ["tenda", "A tenda"], ["est", "Esterno"]];
-    return `<details class="card wedit whot"><summary><ha-icon icon="mdi:motion-sensor"></ha-icon>${t("Tipo di sensore")}
-        <span class="muted">${zs.filter((z) => this._fanKind(z, kinds) !== "none").length} ${t("con fascio")}</span></summary>
-      <div class="whotl wkinds">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
-        <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>
-    </details>`;
+    const kindsHtml = `<div class="whotl wkinds">${zs.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
+        <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>`;
+    let lookHtml = "";
+    if (model) {
+      const fac = we.facade || we.plan.walls?.facade || W3D_FACADE, floors = { ...(we.plan.walls?.floors || {}), ...(we.floors || {}) };
+      const names = [...new Set((model.rooms || []).map((r) => r.name).filter(Boolean))];
+      lookHtml = `<div class="wlook"><span>${t("Facciata")}</span>${W3D_FACADES.map((c) => `<button class="wsw2 ${c.join() === fac.join() ? "sel" : ""}" data-wfacade="${c.join()}" style="background:rgb(${c.join()})"></button>`).join("")}</div>
+      ${names.length ? `<div class="whotl wkinds">${names.map((n) => `<label class="nrow"><ha-icon icon="mdi:floor-plan"></ha-icon><span class="wkn">${esc(n)}</span>
+        <select data-wfloor="${esc(n)}">${Object.entries(W3D_FLOORS).map(([k, l]) => `<option value="${k}" ${(floors[n] || w3dFloorKind(n)) === k ? "selected" : ""}>${t(l)}</option>`).join("")}</select></label>`).join("")}</div>` : ""}`;
+    }
+    const tab = (id, icon, label, extra) => `<button class="small ${we.pane === id ? "primary" : ""}" data-wpane="${id}"><ha-icon icon="${icon}"></ha-icon>${t(label)}${extra ? ` <span class="wcnt">${extra}</span>` : ""}
+      <ha-icon class="wchev" icon="${we.pane === id ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>`;
+    return `<div class="card wedit wpanes"><div class="ptools">
+        ${zs.length ? tab("kinds", "mdi:motion-sensor", "Tipo di sensore", `${zs.filter((z) => this._fanKind(z, kinds) !== "none").length} ${t("con fascio")}`) : ""}
+        ${model ? tab("look", "mdi:palette-outline", "Facciata e pavimenti") : ""}</div>
+      ${we.pane === "kinds" ? kindsHtml : we.pane === "look" ? lookHtml : ""}</div>`;
   }
 
   _hotZones(pl) {
@@ -2592,7 +2597,7 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
         </div><div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo.")}</div></div>
-        ${this._kindList(this._wallEdit)}${this._lookList(this._wallEdit)}
+        ${this._setList(this._wallEdit)}
         <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}
           ${this._fanList(this._wallDraft(), this._wallDraft().walls.dirs, this._wallDraft().walls.ranges).map((f) => `<span class="pfan" data-fanrot="${esc(f.id)}" title="${t("Gira")}"><ha-icon icon="mdi:rotate-right"></ha-icon></span>`).join("")}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
@@ -3016,6 +3021,10 @@ class InimAlarmPanel extends HTMLElement {
       Object.assign(w, u);
       this._sig = ""; this._maybeRender();
     });
+    root.querySelectorAll("[data-wpane]").forEach((el) => el.addEventListener("click", () => {
+      const we2 = this._wallEdit; we2.pane = we2.pane === el.dataset.wpane ? null : el.dataset.wpane;
+      this._sig = ""; this._maybeRender();
+    }));
     root.querySelectorAll("[data-wfacade]").forEach((el) => el.addEventListener("click", () => {
       this._wallEdit.facade = el.dataset.wfacade.split(",").map(Number);
       this._sig = ""; this._maybeRender();
@@ -4447,6 +4456,9 @@ const STYLE = `
   .whot summary .muted { font-weight: 400; margin-left: auto; }
   .whotl { display: grid; grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 2px 12px; margin-top: 8px; }
   .whotl .nrow { padding: 4px 0; }
+  .wpanes { margin-top: 10px; }
+  .wpanes .wcnt { opacity: .75; font-weight: 400; }
+  .wpanes .wchev { --mdc-icon-size: 16px; margin-left: 2px; }
   .wlook { display: flex; align-items: center; gap: 8px; margin-top: 8px; font-size: 14px; }
   .wlook span { margin-right: 6px; }
   .wsw2 { width: 28px; height: 28px; border-radius: 50%; border: 2px solid var(--divider-color); cursor: pointer; padding: 0; }
