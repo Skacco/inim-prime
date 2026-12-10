@@ -2378,9 +2378,13 @@ class InimAlarmPanel extends HTMLElement {
       p.panel.reset_memories ? `<button class="small" data-press="${esc(p.panel.reset_memories)}">${t("Cancella memorie")}</button>` : ""));
     else empty.push(t("nessun guasto"));
     const okline = empty.length ? `<div class="okline"><ha-icon icon="mdi:check-circle"></ha-icon>${empty.join(" · ").replace(/^./, (c) => c.toUpperCase())}</div>` : "";
+    // the starred cameras go beside the house, when it is shown (not again under Telecamere)
+    const camIds = this._houseReady(p) ? (p.favorites || []).filter((id) => id.startsWith("camera.") && new Set(this._cameras(p)).has(id)) : [];
+    this._camsBeside = camIds.length > 0;
     const outputs = (p.outputs || []).length || (p.shutters || []).length || (p.thermostats || []).length
       ? (this._outputsTab(p, false) || `<div class="hint"><ha-icon icon="mdi:star-outline"></ha-icon><span>${t((p.thermostats || []).length ? "Scegli con la stella, nelle schede <b>Uscite</b> e <b>Termostati</b>, cosa mostrare qui." : "Scegli dalla scheda <b>Uscite</b>, con la stella, quali uscite e tapparelle mostrare qui.")}</span></div>`)
       : "";
+    this._camsBeside = false;
     const fmt = (ts) => {
       const d = new Date(ts);
       return isNaN(d) ? "" : d.toLocaleString(LOCALE(), { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
@@ -2502,7 +2506,7 @@ class InimAlarmPanel extends HTMLElement {
 
         ${okline}
         ${boxes.length ? `<div class="grid2">${boxes.join("")}</div>` : ""}
-        ${this._houseBox(p)}
+        ${this._houseBox(p, camIds)}
         ${outputs}
         ${this._weekView(p, panelId)}
         </div>
@@ -2799,7 +2803,7 @@ class InimAlarmPanel extends HTMLElement {
     }).join("");
     const thermo = edit ? "" : this._thermoTiles(p, false, mv);
     const enabledCams = new Set(this._cameras(p));
-    const cams = edit ? "" : (p.favorites || []).filter((id) => id.startsWith("camera.") && enabledCams.has(id))
+    const cams = edit || this._camsBeside ? "" : (p.favorites || []).filter((id) => id.startsWith("camera.") && enabledCams.has(id))
       .map((id) => this._camTile(p, id, false, mv)).join("");
     const graph = !edit && fav.has(THERMO_GRAPH) && (p.thermostats || []).length
       ? `<h2>${t("Temperature, ultime 24 ore")}</h2><div class="slot" data-card="${THERMO_GRAPH}"></div>` : "";
@@ -3004,23 +3008,30 @@ class InimAlarmPanel extends HTMLElement {
       <ha-icon icon="mdi:cctv"></ha-icon><span class="plab">${esc(this._name(id))}</span></span>`;
   }
 
-  // the Casa 3D on the dashboard: one floor (the one picked here or in Piantina), the floors as
-  // buttons on it; the heading folds it away (remembered on this device)
-  _houseBox(p) {
+  // the Casa 3D on the dashboard: only once the house is drawn in 3D, and not folded away
+  _houseReady(p) {
+    this._loadPlans(p);
+    try { this._houseHidden ??= localStorage.getItem("inim-panel-house-hidden") === "1"; } catch (e) { this._houseHidden ??= false; }
+    return !this._houseHidden && (this._plans || []).some((pl) => pl.walls?.model?.walls?.length);
+  }
+
+  // one floor in 3D (the one picked here or in Piantina), the floors as buttons on it; beside it the
+  // starred cameras, or else the other floors small. The heading folds it away (remembered on this device)
+  _houseBox(p, camIds = []) {
     this._loadPlans(p);
     const plans = this._plans || [];
-    if (!plans.some((pl) => pl.walls?.model?.walls?.length)) return "";   // only once the house is drawn in 3D
-    try { this._houseHidden ??= localStorage.getItem("inim-panel-house-hidden") === "1"; } catch (e) { this._houseHidden ??= false; }
-    this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
-    const byId = Object.fromEntries((p.zones || []).map((z) => [z.state, z])), pl = plans[this._planIdx];
-    const dots = Object.entries(pl.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("");
+    if (!plans.some((pl) => pl.walls?.model?.walls?.length)) return "";
     const head = `<h2 class="fold" data-fold="house"><span>${t("Casa")}</span><ha-icon icon="${this._houseHidden ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></h2>`;
     if (this._houseHidden) return head;
-    // the other floors beside it, small (their 2D drawing): a tap brings one up
-    const thumbs = plans.map((q, i) => i === this._planIdx ? "" : `<div class="plan thumb" data-plan="${i}"><img src="${this._img2d(q)}" alt="" draggable="false">
-      ${Object.entries(q.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("")}<span class="pname">${esc(q.name || "")}</span></div>`).join("");
-    return `${head}<div class="dhouse ${plans.length > 1 ? "two" : ""}"><div class="dmain"><div class="planwrap pl-w3 dash">${dots}</div><span class="dname">${esc(pl.name || "")}</span></div>
-      ${plans.length > 1 ? `<div class="dthumbs">${thumbs}</div>` : ""}</div>`;
+    this._planIdx = Math.min(this._planIdx || 0, plans.length - 1);
+    const byId = Object.fromEntries((p.zones || []).map((z) => [z.state, z])), pl = plans[this._planIdx];
+    const dotsOf = (q) => Object.entries(q.zones || {}).map(([id, [x, y]]) => (byId[id] ? this._zoneDot(byId[id], x, y, false) : "")).join("");
+    const floors = plans.length > 1 ? `<div class="dfloors">${plans.map((q, i) => `<button class="${i === this._planIdx ? "sel" : ""}" data-dfloor="${i}">${esc(q.name || "")}</button>`).join("")}</div>` : "";
+    const side = camIds.length
+      ? `<div class="dcams">${camIds.map((id) => this._camTile(p, id, false)).join("")}</div>`
+      : plans.length > 1 ? `<div class="dthumbs">${plans.map((q, i) => i === this._planIdx ? "" : `<div class="plan thumb" data-plan="${i}"><img src="${this._img2d(q)}" alt="" draggable="false">
+        ${dotsOf(q)}<span class="pname">${esc(q.name || "")}</span></div>`).join("")}</div>` : "";
+    return `${head}<div class="dhouse ${side ? "two" : ""}"><div class="dmain"><div class="planwrap pl-w3 dash">${dotsOf(pl)}</div>${floors}</div>${side}</div>`;
   }
 
   _planTab(p) {
@@ -5242,7 +5253,11 @@ const STYLE = `
   .dhouse { margin-bottom: 8px; }
   .dhouse.two { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 10px; }
   .dmain { position: relative; }
-  .dhouse .pl-w3 { height: 340px; min-height: 0; }
+  .dhouse .pl-w3 { height: 320px; min-height: 0; }
+  .dfloors { position: absolute; top: 8px; left: 8px; display: flex; flex-wrap: wrap; gap: 4px; z-index: 2; max-width: calc(100% - 16px); }
+  .dfloors button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 12px; font-size: 12px; color: #1c2533; background: rgba(255, 255, 255, .75); }
+  .dfloors button.sel { background: var(--primary-color); color: #fff; }
+  .dcams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
   .dname { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 12px; font-size: 12px; background: rgba(0, 0, 0, .45); color: #fff; pointer-events: none; }
   .dthumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 165px; gap: 10px; }
   .dthumbs .plan { margin: 0; height: 100%; cursor: pointer; display: flex; align-items: center; justify-content: center; overflow: hidden; }
