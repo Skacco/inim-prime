@@ -2878,7 +2878,7 @@ class InimAlarmPanel extends HTMLElement {
     const zs2 = (this._p?.zones || []).filter((z) => cur[z.state]);
     const floorSel = (id) => plans.length > 1 ? `<select data-wzfloor="${esc(id)}" title="${t("Piano")}">${plans.map((pl, i) => `<option value="${i}" ${i === we.idx ? "selected" : ""}>${esc(pl.name || "")}</option>`).join("")}</select>` : "";
     return `<div class="whelp">${t("Trascina un sensore per spostarlo. Trascina il cerchio blu per girare il fascio, allungarlo o accorciarlo. Per portarlo su un altro piano scegli il piano accanto al suo nome.")}</div>
-      ${zs2.length ? `<div class="whotl wkinds">${zs2.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn">${esc(this._zoneName(z))}</span>
+      ${zs2.length ? `<div class="whotl wkinds wzs">${zs2.map((z) => `<label class="nrow"><ha-icon icon="${nameIcon(this._zoneName(z), false)}"></ha-icon><span class="wkn" title="${esc(this._zoneName(z))}">${esc(this._zoneName(z))}</span>
         <select data-wkind="${esc(z.state)}">${opts.map(([v, l]) => `<option value="${v}" ${this._fanKind(z, kinds) === v ? "selected" : ""}>${t(l)}</option>`).join("")}</select>${floorSel(z.state)}</label>`).join("")}</div>` : ""}
       ${free.length ? `<div class="whelp">${t("Zone non ancora su nessun piano: toccane una per metterla al centro di questo piano, poi trascinala.")}</div>
         <div class="chips">${free.map((z) => `<span class="chip pchip" data-wzadd="${esc(z.state)}"><ha-icon icon="mdi:plus"></ha-icon>${esc(this._zoneName(z))}</span>`).join("")}</div>` : ""}`;
@@ -5036,6 +5036,10 @@ const STYLE = `
   .pl-w3 { background: linear-gradient(180deg, #8cc8ee 0%, #d6ecf8 100%); border-radius: 12px; }
   .wkinds { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
   .wkinds .nrow { gap: 10px; }
+  /* sensors: the whole name, the two menus beside it (below it when there is no room) */
+  .wkinds.wzs { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); }
+  .wzs .nrow { flex-wrap: wrap; row-gap: 6px; }
+  .wkinds.wzs .wkn { flex: 1 1 150px; min-width: 150px; white-space: normal; overflow: visible; }
   .wkinds .wkn { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .wkinds select { flex: none; width: 140px; padding: 5px 8px; border-radius: 8px; font: inherit; font-size: 13px;
     background: var(--card-background-color); color: var(--primary-text-color); border: 1px solid var(--divider-color); }
