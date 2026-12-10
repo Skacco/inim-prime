@@ -320,11 +320,12 @@ Le schede sono in alto, come nelle plance di Home Assistant (su telefono solo le
 - **Stato** grande, con da quanto tempo e chi ha inserito o disinserito (l'utente di Home Assistant, oppure la tastiera o il telecomando dal registro della centrale), modello e firmware della centrale, tensione, scenario attivo e, con PrimeLAN, operatore e segnale GSM.
 - **Pulsanti** Fuori casa / In casa / Notte / Vacanza (quelli configurati nel pannello allarme), da **tenere premuti** per confermare; a impianto inserito resta **Disinserisci**. Se il pannello allarme ha un PIN compare il tastierino.
 - **Aree** con stato di inserimento e memoria (con *Cancella memoria*).
-- **Zone aperte, memorie, zone escluse, guasti**: una card solo per quello che c'è, altrimenti una riga verde "nessuna memoria · nessuna esclusione · nessun guasto".
+- **Aree, zone aperte, memorie, zone escluse, guasti**: affiancate due per riga, una card solo per quello che c'è; il resto in una riga verde "nessuna memoria · nessuna esclusione · nessun guasto" (sopra il registro, su schermo largo).
+- **Casa**: la [Casa 3D](#casa-3d) del piano scelto, gli altri piani in piccolo accanto (un tocco per cambiare piano) e le telecamere preferite.
 - **Preferiti**: uscite, tapparelle, termostati e telecamere scelti con la ⭐ nelle altre schede; con *Riordina* li metti nell'ordine che vuoi.
-- **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi*, e il riepilogo degli **ultimi 7 giorni**. Aree, registro e 7 giorni si possono chiudere: la scelta viene ricordata per ogni utente.
+- **Registro eventi** con icone per tipo e filtro *Tutti / Allarmi*, e sotto il riepilogo degli **ultimi 7 giorni**. Aree, Casa e registro si possono chiudere: la scelta viene ricordata per ogni utente.
 
-<img width="900" alt="Dashboard completa: preferiti con tapparella in movimento, termostato e telecamera, grafico temperature, ultimi 7 giorni" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
+<img width="900" alt="Dashboard completa: aree e zone, la Casa 3D con gli altri piani e le telecamere, preferiti, ultimi 7 giorni accanto al registro" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
 
 ### Allarme in corso
 Quando scatta l'allarme il pannello diventa rosso a tutto schermo, con la zona che l'ha fatto scattare, la **telecamera dal vivo** di quella zona (con la foto scattata nel momento dell'allarme) e un grande *Disinserisci*. La stessa schermata compare sopra qualsiasi plancia che contiene una card Inim (vedi [Card per le tue plance](#card-per-le-tue-plance)).
@@ -341,6 +342,20 @@ Carichi un'immagine per ogni piano (Modifica → *Aggiungi piano*) e trascini le
 
 <img width="900" alt="Piantina" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina.png" />
 <img width="900" alt="Piantina 3D" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina-3d.png" />
+
+### Casa 3D
+La quinta impaginazione della Piantina: la casa in 3D, che giri e ingrandisci col dito o col mouse (due dita, tasto destro, shift o spazio per spostarla; doppio tocco per centrarla). Le stanze diventano rosse quando una zona è aperta, i rilevatori stanno sui muri con il loro fascio (volumetrico, a tenda o esterno), che si ferma a muri, finestre e porte chiuse.
+
+Con la matita si modifica la casa, piano per piano:
+- **Sensori**: li trascini sul 3D, giri e allunghi il fascio, scegli il tipo di fascio e il piano.
+- **Muri, porte e finestre**: muri, vetrate e colonne; finestre (normale, verticale senza scuri, piccola in alto), portafinestre, porte, porta blindata, basculante e passaggi; scale a salire o a scendere; terrazze con ringhiera o muretto; pompeiane; recinzioni (rete verde, rete con pali in legno, ferro, staccionata, muretto e ringhiera) con cancelletti e cancelli carrai. Nuovi muri e stanze, stanze rinominabili, *Indietro* per annullare. Accanto, l'anteprima 3D e la legenda dei colori.
+- **Aspetto**: colore della facciata, degli scuri, delle porte, della blindata, del basculante, delle scale e della pompeiana; pavimento di ogni stanza e delle terrazze (parquet, piastrelle, cemento).
+- **Stanze rosse**: quali zone colorano la loro stanza.
+
+Si parte dalla piantina (*Trasforma in progetto*) oppure importando un progetto **ArchiFacile** o **Sweet Home 3D**.
+
+<img width="900" alt="Casa 3D" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-3d.png" />
+<img width="900" alt="Modifica della Casa 3D: recinzione, anteprima e legenda" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-editor.png" />
 
 ### Uscite e tapparelle
 Tutte le uscite e le tapparelle. Con la ⭐ scegli quali mostrare anche nella Dashboard; con la **manina** scegli quali si comandano **tenendo premuto** (cancelli, porte: evita i tocchi involontari). Le scelte valgono per tutti i dispositivi e le fanno solo gli amministratori.
@@ -369,7 +384,7 @@ Solo gli amministratori di Home Assistant possono cambiare preferiti, pressione 
 Su un tablet a parete, dopo 2 minuti senza tocchi il pannello torna da solo alla Dashboard. Il pannello è in italiano; con Home Assistant in un'altra lingua è in inglese.
 
 ### Card per le tue plance
-L'integrazione registra tre card da usare nelle tue plance (nessuna risorsa da aggiungere):
+L'integrazione registra queste card da usare nelle tue plance (nessuna risorsa da aggiungere):
 
 ```yaml
 type: custom:inim-alarm-card
@@ -398,6 +413,12 @@ type: custom:inim-cover-card
 entity: cover.tenda_sala
 name: Sala                            # facoltativo
 icon_style: filled                    # come sopra (facoltativo)
+```
+
+```yaml
+type: custom:inim-house-card          # la Casa 3D
+floor: Piano terra                    # solo questo piano, per nome o numero (facoltativo: senza, gli altri piani in piccolo accanto)
+height: 420                           # altezza in px (facoltativo)
 ```
 
 La card tapparella mostra la posizione stimata e il movimento ("In chiusura… 60%", con una barra in basso) e ha le frecce su/giù; quando è stretta (mezza colonna) le frecce spariscono e un tocco sull'icona apre o chiude. Toccando il nome si aprono i dettagli.

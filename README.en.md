@@ -282,10 +282,11 @@ Tabs sit at the top, like Home Assistant dashboards (icons only on a phone, with
 <img width="900" alt="Alarm panel" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-allarme-en.png" />
 <img width="300" alt="Alarm panel on a phone" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-mobile-en.png" />
 
-- **Dashboard**: large status with since when and who armed/disarmed (the Home Assistant user, or the keypad/remote from the panel log), panel model and firmware, voltage, active scenario and, with PrimeLAN, GSM operator and signal; Away / Home / Night / Vacation buttons, **held** to confirm (a keypad when the alarm panel has a PIN); areas; open zones, memories, bypassed zones and faults; favourite outputs, shutters, thermostats and cameras (*Reorder* sets their order); event log with an *All / Alarms* filter and a **last 7 days** summary. Areas, log and 7 days can be folded, remembered per user.
+- **Dashboard**: large status with since when and who armed/disarmed (the Home Assistant user, or the keypad/remote from the panel log), panel model and firmware, voltage, active scenario and, with PrimeLAN, GSM operator and signal; Away / Home / Night / Vacation buttons, **held** to confirm (a keypad when the alarm panel has a PIN); areas, open zones, memories, bypassed zones and faults two per row; the **House 3D** of the chosen floor with the other floors small beside it and the favourite cameras; favourite outputs, shutters, thermostats and cameras (*Reorder* sets their order); event log with an *All / Alarms* filter and the **last 7 days** under it. Areas, House and log can be folded, remembered per user.
 - **Alarm going off**: the panel turns red full screen with the zone, the **live camera** of that zone (plus the snapshot taken at the alarm) and a big *Disarm*. The same screen shows up over any dashboard holding an Inim card.
 - **Zones**: all zones with *Open / Bypassed / Memories / Recent* filters, how long since the last change, *Bypass / Unbypass* with a confirmation that the command was sent.
 - **Floor plan**: one image per floor, drag zones and cameras onto it, live colours. Four layouts: one floor, one large and the others small, side by side, and **3D** (stacked floors: tap one to enlarge it, pinch or scroll to zoom).
+- **House 3D**: the fifth floor plan layout, the house in 3D, turned and zoomed with a finger or the mouse (two fingers, right button, shift or space to move it). Rooms turn red when a zone is open; detectors sit on the walls with their beam (motion, curtain or outdoor), stopped by walls, windows and closed doors. The pencil edits it floor by floor: sensors (dragged on the 3D, beam type, floor); walls, glass walls, columns, windows (normal, tall without shutters, small and high), French windows, doors, armoured door, garage door, openings, stairs up or down, terraces with railing or low wall, pergolas, fences (green mesh, mesh on wooden posts, iron, wooden rail, low wall with railing) with gates and driveway gates, new walls and rooms, *Undo*, a 3D preview and a colour legend; look (facade, shutters, doors, stairs, pergola colours, floor of each room); red rooms. Start from the picture (*Turn into a project*) or import an **ArchiFacile** or **Sweet Home 3D** project.
 - **Outputs**: all outputs and shutters; the ⭐ picks the ones shown on the Dashboard, the **hand** the ones switched by **holding** them (gates, doors). Shutters show their estimated position and "Closing… 60%" while moving.
 - **Cameras**: which cameras to use and, per zone, which one to show when it raises an alarm (*Automatic*: the nearest on the floor plan).
 - **Thermostats** (24 h chart), **Radio** (signal and battery), **Terminals** (resistances and the terminals not at rest).
@@ -295,11 +296,13 @@ Only Home Assistant admins can change favourites, long press, cameras, notificat
 
 <img width="900" alt="Alarm going off" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-scattato.png" />
 <img width="900" alt="3D floor plan" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-piantina-3d.png" />
+<img width="900" alt="House 3D" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-3d.png" />
+<img width="900" alt="Editing the House 3D: fence, preview and legend" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-casa-editor.png" />
 <img width="900" alt="Cameras tab" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-telecamere.png" />
 <img width="900" alt="Full Dashboard with favourite cameras" src="https://raw.githubusercontent.com/Skacco/inim-prime/main/docs/pannello-dashboard-intera.png" />
 
 ### Cards for your dashboards
-The integration registers three cards (no resource to add):
+The integration registers these cards (no resource to add):
 
 ```yaml
 type: custom:inim-alarm-card
@@ -328,6 +331,12 @@ type: custom:inim-cover-card
 entity: cover.tenda_sala
 name: Living room                     # optional
 icon_style: filled                    # as above (optional)
+```
+
+```yaml
+type: custom:inim-house-card          # the House 3D
+floor: Ground floor                   # only this floor, by name or number (optional: without it, the other floors small beside it)
+height: 420                           # height in px (optional)
 ```
 
 The shutter card shows the estimated position and the movement ("Closing… 60%", with a bar at the bottom) and has up/down arrows; when narrow (half a column) the arrows go away and a tap on the icon opens or closes it. Tapping the name opens the details.

@@ -5268,7 +5268,7 @@ const STYLE = `
   .dfloors button { all: unset; cursor: pointer; padding: 3px 10px; border-radius: 12px; font-size: 12px; color: #1c2533; background: rgba(255, 255, 255, .75); }
   .dfloors button.sel { background: var(--primary-color); color: #fff; }
   .dhouse.three { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, .45fr) minmax(0, 1fr); gap: 10px; }
-  .dthumbs.col { grid-template-columns: 1fr; grid-auto-rows: calc((320px - (var(--n, 3) - 1) * 10px) / var(--n, 3)); }
+  .dthumbs.col { grid-template-columns: 1fr; grid-auto-rows: min(160px, calc((320px - (var(--n, 3) - 1) * 10px) / var(--n, 3))); }
   .dcams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-content: start; }
   .dname { position: absolute; top: 8px; left: 8px; padding: 2px 10px; border-radius: 12px; font-size: 12px; background: rgba(0, 0, 0, .45); color: #fff; pointer-events: none; }
   .dthumbs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 165px; gap: 10px; }
@@ -5506,7 +5506,7 @@ const STYLE = `
     .sidecol.dash .sidebox > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .sidecol.dash .sidebox.short { height: auto; } .sidecol.dash .sidebox.short > .side { position: static; }
     .okmain { display: none !important; }
-    .wkside { margin: 0; } .wkside > h2 { margin-top: 0; }
+    .wkside { margin: 0; display: flex; flex-direction: column; gap: 10px; } .wkside > h2 { margin: 0; }
     .sidecol > .side { position: absolute; inset: 0; display: flex; flex-direction: column; }
     .side .events { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
   }
