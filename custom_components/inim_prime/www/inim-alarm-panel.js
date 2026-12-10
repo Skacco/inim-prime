@@ -2590,7 +2590,7 @@ class InimAlarmPanel extends HTMLElement {
     return { ...pl, zones: we.zones || pl.zones, walls: { ...(we.dirs || pl.walls?.dirs ? { dirs: { ...(pl.walls?.dirs || {}), ...(we.dirs || {}) } } : {}),
       ...(we.ranges || pl.walls?.ranges ? { ranges: { ...(pl.walls?.ranges || {}), ...(we.ranges || {}) } } : {}),
       ...(we.kinds || pl.walls?.kinds ? { kinds: { ...(pl.walls?.kinds || {}), ...(we.kinds || {}) } } : {}), sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
-      ...(we.model ? { model: we.model, fit: we.fit } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
+      ...(we.model ? { model: we.model, ...(we.fit ? { fit: we.fit } : {}) } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
 
@@ -2600,7 +2600,7 @@ class InimAlarmPanel extends HTMLElement {
     const sens = plan.walls?.sens ?? W3D_SENS, color = plan.walls?.color || null, tol = plan.walls?.tol ?? 20;
     const base = await w3dAuto(plan.image, { sens, color, tol });
     this._wallEdit = { idx: this._planIdx, plan, sens, color, tol, base, tool: color ? "add" : "pick", size: 2, preview: true,
-      model: plan.walls?.model || null, fit: plan.walls?.fit || null, mtool: "walls", hot: this._hotZones(plan),
+      model: plan.walls?.model || null, fit: plan.walls?.fit || (plan.walls?.model?.walls?.length ? afFit(plan.walls.model, base) : null), mtool: "walls", hot: this._hotZones(plan),
       clean: plan.walls?.clean ? rleDec(plan.walls.clean, base.w * base.h) : new Uint8Array(base.w * base.h),
       edits: plan.walls?.edits ? rleDec(plan.walls.edits, base.w * base.h) : new Uint8Array(base.w * base.h) };
     this._sig = ""; this._maybeRender();
