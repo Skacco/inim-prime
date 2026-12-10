@@ -303,6 +303,7 @@ const EN = {
   "Tocca un muro": "Tap a wall",
   "Muri": "Walls",
   "Anteprima 3D": "3D preview",
+  "Trascina un sensore per spostarlo.": "Drag a sensor to move it.",
   "Torna a modificare": "Back to editing",
   "Anteprima: le modifiche non sono ancora salvate": "Preview: the changes are not saved yet",
   "Finestre e porte": "Windows and doors",
@@ -1076,6 +1077,20 @@ class Walls3D {
       gl.depthMask(true); gl.disable(gl.BLEND);
     }
     this._place(r.width, r.height);
+  }
+
+  // a point on the screen -> where it falls on the plan (%), at the height the zones float
+  toPlan(clientX, clientY) {
+    if (!this.m || !this.host || !this.data) return null;
+    const r = this.host.getBoundingClientRect(), m = this.m, y = (this.wallH || 0.075) * 1.3;
+    const nx = (clientX - r.left) / r.width * 2 - 1, ny = 1 - (clientY - r.top) / r.height * 2;
+    // clip = m·(x, y, z, 1); x and z from ndc·w = clip
+    const a1 = m[0] - nx * m[3], b1 = m[8] - nx * m[11], c1 = nx * (m[7] * y + m[15]) - (m[4] * y + m[12]);
+    const a2 = m[1] - ny * m[3], b2 = m[9] - ny * m[11], c2 = ny * (m[7] * y + m[15]) - (m[5] * y + m[13]);
+    const det = a1 * b2 - a2 * b1;
+    if (Math.abs(det) < 1e-9) return null;
+    const x = (c1 * b2 - c2 * b1) / det, z = (a1 * c2 - a2 * c1) / det;
+    return [+((x + 0.5) * 100).toFixed(2), +((z / this.data.aspect + 0.5) * 100).toFixed(2)];
   }
 
   // the zones (HTML, so they keep their colours, blinking and tap) follow the floor
@@ -2264,7 +2279,8 @@ class InimAlarmPanel extends HTMLElement {
           <button class="small" data-wprev="0"><ha-icon icon="mdi:pencil"></ha-icon>${t("Torna a modificare")}</button>
           <button class="small" data-wact="cancel">${t("Annulla")}</button>
           <button class="small primary" data-wact="save">${t("Salva")}</button>
-        </div></div><div class="planwrap pl-w3">${dots(plans[this._planIdx], false)}</div>`;
+        </div><div class="muted">${t("Trascina un sensore per spostarlo.")}</div></div>
+        <div class="planwrap pl-w3">${dots(this._wallDraft(), false).replaceAll('data-more="', 'data-p3drag="')}</div>`;
     } else if (layout === "casa" && this._wallEdit) {
       // fixing the walls found in the picture: a brush adds, an eraser removes
       const we = this._wallEdit;
@@ -2354,7 +2370,7 @@ class InimAlarmPanel extends HTMLElement {
   // the floor plan as it would be saved (for the preview and the save)
   _wallDraft() {
     const we = this._wallEdit, pl = (this._plans || [])[we.idx] || we.plan;
-    return { ...pl, walls: { sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
+    return { ...pl, zones: we.zones || pl.zones, walls: { sens: we.sens, ...(we.color ? { color: we.color, tol: we.tol } : {}),
       ...(we.model ? { model: we.model, fit: we.fit } : {}), clean: we.clean.some((v) => v) ? rleEnc(we.clean) : "",
       hot: [...we.hot], edits: we.edits.some((v) => v) ? rleEnc(we.edits) : "" } };
   }
@@ -2710,6 +2726,28 @@ class InimAlarmPanel extends HTMLElement {
         } catch (err) { this._toast(`${t("Muri non salvati")}: ${err?.message || ""}`); return; }
       }
       this._wallEdit = null; this._sig = ""; this._maybeRender();
+    }));
+    // preview: a sensor dragged on the 3D goes where the finger leaves it
+    root.querySelectorAll("[data-p3drag]").forEach((el) => el.addEventListener("pointerdown", (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const id = el.dataset.p3drag, we2 = this._wallEdit;
+      el.setPointerCapture(e.pointerId); this._dragging = true;
+      const move = (ev) => {
+        const p = this._w3?.toPlan(ev.clientX, ev.clientY);
+        if (!p) return;
+        el.style.left = `${p[0]}%`; el.style.top = `${p[1]}%`;
+        this._w3.draw();
+      };
+      const up = (ev) => {
+        el.removeEventListener("pointermove", move); el.removeEventListener("pointerup", up);
+        this._dragging = false;
+        const p = this._w3?.toPlan(ev.clientX, ev.clientY);
+        if (p && p[0] >= 0 && p[0] <= 100 && p[1] >= 0 && p[1] <= 100) {
+          we2.zones = { ...(we2.zones || this._wallDraft().zones), [id]: p };
+        }
+        this._sig = ""; this._maybeRender();
+      };
+      el.addEventListener("pointermove", move); el.addEventListener("pointerup", up);
     }));
     const w3 = root.querySelector(".pl-w3");
     if (w3) {
@@ -4028,6 +4066,7 @@ const STYLE = `
   .pl-w3 .pdot:not([style*="translate("]) { visibility: hidden; }
   .pl-w3 .pdot ha-icon { --mdc-icon-size: 14px; }
   .pl-w3 .plab { font-size: 11px; }
+  .pl-w3 .pdot[data-p3drag] { cursor: grab; touch-action: none; }
   .plan.cur { outline: 3px solid var(--primary-color); outline-offset: -3px; }
   @media (max-width: 700px) {
     .pl-main { flex-direction: column; align-items: stretch; }
